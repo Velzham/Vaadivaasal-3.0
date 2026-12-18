@@ -54,3 +54,106 @@ func _process_modification():
 	offset(sk,"ear_L",Vector3.FORWARD,load_shift+lag*.65)
 	offset(sk,"ear_R",Vector3.FORWARD,-load_shift+lag*.65)
 	for j in 6:offset(sk,"tail"+str(j+1),Vector3.RIGHT,lag*(.4+.13*j))
+	# Rotate around skeleton up, independent of each bone's local rest axes.
+	for part in ["spine2","neck1","head"]:
+		var id=bones.get(part,-1)
+		if id<0:continue
+		var pose=sk.get_bone_global_pose(id)
+		pose.basis=pose.basis.rotated(Vector3.UP,-turn*(.26 if part=="spine2" else .55))
+		sk.set_bone_global_pose(id,pose)
+	update_legs(sk)
+
+# Stride03 has a three-link leg. The imported IK bake leaves the cannon
+# vertical through much of the swing. Solve to the authored pastern instead.
+var legs=[]
+func build_legs(sk:Skeleton3D):
+	for prefix in ["fN","fF","hN","hF"]:
+		var ids=[]
+		var front=prefix.begins_with("f")
+		for part in (["hum","rad","can","pas","hoof"] if front else ["fem","tib","mt","pas","hoof"]):
+			ids.append(sk.find_bone(prefix+"_"+part))
+		legs.append(ids)
+
+func orient(sk:Skeleton3D,id:int,pose:Transform3D,src:Vector3,dst:Vector3):
+	pose.basis=Basis(Quaternion(src.normalized(),dst.normalized()))*pose.basis
+	sk.set_bone_global_pose(id,pose)
+
+func solve(sk:Skeleton3D,ids:Array,front:bool,hoof:Vector3):
+	var a=sk.get_bone_global_pose(ids[0])
+	var b=sk.get_bone_global_pose(ids[1])
+	var c=sk.get_bone_global_pose(ids[2])
+	var end=sk.get_bone_global_pose(ids[3])
+	var ab=b.origin-a.origin
+	var bc=c.origin-b.origin
+	var cd=end.origin-c.origin
+	var l=sk.get_bone_rest(ids[1]).origin.length()
+	var m=sk.get_bone_rest(ids[2]).origin.length()
+	var n=sk.get_bone_rest(ids[3]).origin.length()
+	sk.set_bone_pose_position(ids[4],sk.get_bone_rest(ids[4]).origin)
+	var delta=hoof-sk.get_bone_global_pose(ids[4]).origin+end.origin-a.origin
+	var axis=delta.normalized()
+	var d=clampf(delta.length(),.25,l+m+n-.001)
+	var pole=Vector3.BACK.slide(axis).normalized()
+	if not front:pole=-pole
+	# Reserve extension for the elbow. The carpus folds forward, hock back.
+	var max_flex=acos(clampf((d*d+n*n-pow(l+m-.001,2))/(2*d*n),-1,1))
+	var flex=max_flex*(.58 if front else .42)
+	var lower=n*(axis*cos(flex)-pole*sin(flex))
+	var knee=axis*d-lower
+	var u=knee.normalized()
+	var along=(l*l-m*m+knee.length_squared())/(2*knee.length())
+	var elbow=u*along-pole.slide(u).normalized()*sqrt(maxf(0,l*l-along*along))
+	orient(sk,ids[0],a,ab,elbow)
+	b.origin=a.origin+elbow
+	orient(sk,ids[1],b,bc,knee-elbow)
+	c.origin=a.origin+knee
+	orient(sk,ids[2],c,cd,lower)
+	end.origin=a.origin+axis*d
+	sk.set_bone_global_pose(ids[3],end)
+
+var turn=0.0
+var pivot_rate=0.0
+var phase=0.0
+var plant_weight=0.0
+var anchors=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+var swinging=[false,false,false,false]
+
+func update_legs(sk:Skeleton3D):
+	if legs.is_empty():build_legs(sk)
+	var dt=minf(get_process_delta_time(),.05)
+	var stepping=absf(pivot_rate)>.55
+	var start=plant_weight==0.0
+	plant_weight=move_toward(plant_weight,1.0 if stepping else 0.0,dt*9)
+	var rate=clampf(absf(pivot_rate)*.84,2.1,4.6)
+	phase=fmod(phase+dt*rate,1.0)
+	if plant_weight>0:
+		var com=sk.find_bone("com")
+		var pose=sk.get_bone_global_pose(com)
+		pose.origin.y-=.062*plant_weight
+		sk.set_bone_global_pose(com,pose)
+	var frame=sk.global_transform
+	var inv=frame.affine_inverse()
+	for j in (4 if plant_weight>0 else 2):
+		var ids=legs[j]
+		var target=sk.get_bone_global_pose(ids[4]).origin
+		if plant_weight>0:
+			# Diagonal support pairs alternate. Keep the stance target in
+			# world space until lift, then land ahead of the rotating trunk.
+			var t=fmod(phase+(.5 if j==1 or j==2 else 0.0),1.0)
+			if start:
+				anchors[j]=frame*target
+				swinging[j]=false
+			var planted=inv*anchors[j]
+			if t<.5:
+				var home=Vector3(.13 if j%2==0 else -.13,.085,.37 if j<2 else -.46)
+				var landing=home.rotated(Vector3.UP,-pivot_rate*.22/rate)
+				var u=t*2.0
+				planted=planted.lerp(landing,smoothstep(0,1,u))
+				planted.y+=sin(PI*u)*.085
+				swinging[j]=true
+			elif swinging[j]:
+				anchors[j]=frame*Vector3(.13 if j%2==0 else -.13,.085,.37 if j<2 else -.46).rotated(Vector3.UP,-pivot_rate*.22/rate)
+				planted=inv*anchors[j]
+				swinging[j]=false
+			target=target.lerp(planted,smoothstep(0,1,plant_weight))
+		solve(sk,ids,j<2,target)

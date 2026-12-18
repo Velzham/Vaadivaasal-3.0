@@ -403,6 +403,7 @@ var bank=0.0
 var pitch=0.0
 var last_speed=0.0
 var last_heading=0.0
+var body_lag=0.0
 var release_offset=Vector3.ZERO
 var rider_roll=0.0
 
@@ -975,13 +976,17 @@ func draw_game(move):
  var accel=(speed-last_speed)*120.0
  last_speed=speed
  last_heading=h
- bank=lerpf(bank,clampf(omega*minf(speed,3.0)*.016,-.105,.105),.085)
+ # Heading is authoritative for attacks. The shoulder follows the head.
+ body_lag=clampf((body_lag+omega/120.0)*.90,-.24,.24)
+ emph.turn=body_lag
+ emph.pivot_rate=clampf(omega,-6,6) if speed<2.4 else 0.0
+ bank=lerpf(bank,clampf(omega*clampf(speed,1.0,3.0)*.016,-.105,.105),.085)
  pitch=lerpf(pitch,clampf(-accel*.004,-.055,.075),.075)
- bull.rotation=Vector3(pitch,PI/2-h+yaw_off,bank)
+ bull.rotation=Vector3(pitch,PI/2-h+yaw_off+body_lag,bank)
  emph.sway=bank
  emph.load_shift=pitch
  if caught:
-  hvw=Vector3(cos(h-yaw_off),0,sin(h-yaw_off))
+  hvw=Vector3(cos(h-yaw_off-body_lag),0,sin(h-yaw_off-body_lag))
   nw=Vector3(-hvw.z,0,hvw.x)
  var t=Time.get_ticks_msec()/1000.0
  shake=move_toward(shake,0.0,.0035)
