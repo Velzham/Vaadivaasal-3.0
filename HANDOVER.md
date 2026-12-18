@@ -119,6 +119,12 @@ Now: `vv_theme.gd` (class VVTheme) holds every UI colour, font size and the styl
 Left outside the theme on purpose: arena scene art colours (rails, gate wood, banners) in arena.gd field() are 3D materials, not UI. A later restyle of those needs a palette dict there. Menus checked by screenshot after the change (Home, Sandhai, Training, Tholuvam, result): no visual change.
 Save hygiene: test bulls (VV_TEST_BULLS) are now flagged `test` and never written to the save. Env `VV_NO_SAVE=1` blocks all saves (use it for scripted runs). Before this fix, earlier scripted runs on this Mac wrote test bulls and bot progress into `user://save.json` (Godot user data folder). Use Home > New game to reset it if the numbers look wrong.
 
+## Round 2 fix 1: dodge
+Causes found (three): (a) the old dodge key Shift became sprint last round, so Viki's Shift press only ran faster (cue line now reads "SHIFT Sprint, E Dodge roll"); (b) the dodge lasted 0.16 s, so the Roll clip, played at 3x, showed only its first third; (c) a quick tap could fall between two 120 Hz physics polls, because the key was read with is_key_pressed.
+Fix: E taps are buffered for 0.15 s (also catches a press just before the cooldown ends). Dodge = full 0.42 s Roll at 3.5x, 640 px/s easing out (about 115 px of travel), direction = stick, else a sidestep away from the bull's line, else ahead. Invulnerable from 0.04 to 0.34 s. Cooldown 0.5 s after the roll ends; the touch DODGE button dims while cooling down. Tunables: DODGE_* constants in arena.gd.
+Test (scripted): rider stands in a charge. No dodge: knocked down. Dodge pressed at 115 px: not hit. Frame strip checkpoint-c1/dodge-roll.png shows a forward roll off the line. Human feel on keyboard or touch: NOT RUN.
+What a player sees: press E, Veeran tumbles sideways out of the bull's path with a dust puff and a small camera kick, then gets up running.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

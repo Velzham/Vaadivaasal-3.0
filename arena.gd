@@ -35,7 +35,13 @@ var stam=ColorRect.new()
 # Rider movement (px/s). 50 px = 1 m. Clip native speeds: walk 1.1, jog 5.25, sprint 6.6 m/s.
 const RUN_V=290.0
 const SPRINT_V=420.0
-const DASH_V=505.0
+const DODGE_V=640.0   # px/s at the start of the roll, eases out
+const DODGE_T=.42     # whole roll
+const DODGE_INV=Vector2(.04,.34)   # invulnerable window inside the roll (s from start)
+const DODGE_CD=.5     # cooldown after the roll ends
+var dodge_dir=Vector2(1,0)
+var dodge_inv=false
+var dodge_buf=0.0   # a tap is remembered for 0.15 s so a quick press is never lost
 const ACC=1500.0     # speeding up
 const DEC=2300.0     # braking and reversing
 var vel=Vector2.ZERO
@@ -370,7 +376,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
  if states.has("hold"):
   tree.set("parameters/hold/reach/blend_amount",1.0)
   tree.set("parameters/hold/pace/scale",.55)
-  tree.set("parameters/dodge/speed/scale",3.0)
+  tree.set("parameters/dodge/speed/scale",1.46/DODGE_T)
   tree.set("parameters/fall/speed/scale",1.6)
   tree.set("parameters/getup/speed/scale",2.4)
   tree.set("parameters/jump/speed/scale",3.0)
@@ -652,6 +658,7 @@ func kick(node:GPUParticles3D,pos:Vector3):
 func _input(event):
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_SPACE:ready_to_start=false
+  if event.keycode==KEY_E:dodge_buf=.15
   if event.keycode==KEY_R: get_tree().reload_current_scene()
   if event.keycode==KEY_P:
    paused=not paused
@@ -679,7 +686,8 @@ func _physics_process(dt):
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
  if touch.move.length()>0:move=touch.move
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
- var dash_pressed=Input.is_key_pressed(KEY_E) or touch.take_dash()
+ dodge_buf=maxf(0.0,dodge_buf-dt)
+ var dash_pressed=dodge_buf>0 or Input.is_key_pressed(KEY_E) or touch.take_dash()
  var sprint=Input.is_key_pressed(KEY_SHIFT) or touch.sprint
 
  if ready_to_start:
@@ -693,9 +701,22 @@ func _physics_process(dt):
   begin_emerge()
  dash=maxf(0,dash-dt)
  cooldown=maxf(0,cooldown-dt)
- if dash_pressed and cooldown<=0 and not caught and fall_t<=0:
-  dash=.16
-  cooldown=.85
+ if dash_pressed and cooldown<=0 and dash<=0 and not caught and fall_t<=0 and getup_t<=0:
+  dash=DODGE_T
+  cooldown=DODGE_T+DODGE_CD
+  dodge_buf=0.0
+  # Direction: the stick, else a sidestep away from the bull's line, else straight ahead.
+  if move.length()>.1:dodge_dir=move.normalized()
+  elif brain!=null and brain.st!="emerge":
+   var hn=brain.hv()
+   var nn=Vector2(-hn.y,hn.x)
+   var sd=signf((p-b).dot(nn))
+   dodge_dir=nn*(sd if sd!=0 else 1.0)
+  elif vel.length()>10:dodge_dir=vel.normalized()
+  vel=dodge_dir*DODGE_V
+  shake=maxf(shake,.02)
+ var el=DODGE_T-dash
+ dodge_inv=dash>0 and el>=DODGE_INV.x and el<=DODGE_INV.y
  var down=fall_t>0 or getup_t>0
  if caught:
   vel=Vector2.ZERO
@@ -704,8 +725,8 @@ func _physics_process(dt):
   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
  else:
   if dash>0:
-   var dd=move if move.length()>.1 else (vel.normalized() if vel.length()>10 else Vector2(1,0))
-   vel=dd.normalized()*DASH_V
+   var k=clampf(1.0-el/DODGE_T,0,1)
+   vel=dodge_dir*DODGE_V*(.15+.85*k*k)
   else:
    var tv=move*(SPRINT_V if sprint else RUN_V)
    var rate=ACC if tv.length()>.1 else DEC
@@ -762,7 +783,7 @@ func _physics_process(dt):
    jump_t=JUMP_TIME
    jump_from=man_prev
    brain.grab()
-  elif brain.gore_open and not down and dash<=0 and rel.length()<30.0:
+  elif brain.gore_open and not down and not dodge_inv and rel.length()<30.0:
    # Gored: knocked down. The bull keeps hunting.
    fall_t=1.45
    shake=.09
@@ -861,9 +882,12 @@ func draw_game(move):
    var w=1.0-clampf(jump_t/JUMP_TIME,0,1)
    veeran.position=jump_from.lerp(veeran.position,smoothstep(0,1,w))+Vector3(0,sin(w*PI)*.6,0)
    action="jump"
+ elif dash>0:
+  aim=dodge_dir
+  action="dodge"
  elif move.length()>0 or vel.length()>25.0:
   aim=move if move.length()>0 else vel.normalized()
-  action="dodge" if dash>0 else "loco"
+  action="loco"
  if fall_t>0:
   fall_t-=1.0/120.0
   action="fall"
@@ -888,7 +912,7 @@ func draw_game(move):
   man_motion.travel(action)
   man_state=action
  var yaw_prev=veeran.rotation.y
- veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.28)
+ veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.55 if action=="dodge" else .28)
  turn_rate=lerpf(turn_rate,wrapf(veeran.rotation.y-yaw_prev,-PI,PI)*120.0,.2)
  veeran.rotation.z=lerpf(veeran.rotation.z,clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
  var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
@@ -929,6 +953,7 @@ func draw_game(move):
   prompt.scale=Vector2.ONE*(1.0+.08*sin(Time.get_ticks_msec()*.012))
   prompt.pivot_offset=Vector2(100,30)
  touch.prompt=in_zone and not caught
+ touch.dodge_ready=cooldown<=0
  touch.queue_redraw()
  hud.text="VAADI VAASAL      /      JALLIKATTU                   HOLD THE BULL BEFORE IT ESCAPES                    %d FPS" % Engine.get_frames_per_second()
  var hint=HINTS.get(st,"")
@@ -937,6 +962,6 @@ func draw_game(move):
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
- cue.text="WASD / arrows   Move      SHIFT   Sprint      E   Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+ cue.text="WASD Move    SHIFT Sprint    E Dodge roll           •           "+hint+"           •           P   Pause      R   Retry"
 
 const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you"}

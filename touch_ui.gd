@@ -12,6 +12,7 @@ const SPRINT_R=62.0
 var move=Vector2.ZERO
 var grip=false
 var sprint=false
+var dodge_ready=true
 var _sprint_id=-1
 var prompt=false
 var dash_req=false
@@ -67,7 +68,7 @@ func _draw():
 	draw_circle(HOLD_C,HOLD_R,Color(VVTheme.TOUCH_GOLD,.55 if grip else (.45+.35*pulse if prompt else .28)))
 	if prompt:draw_arc(HOLD_C,HOLD_R+8,0,TAU,48,Color(VVTheme.TOUCH_GOLD,.5+.5*pulse),6.0)
 	draw_arc(HOLD_C,HOLD_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
-	draw_circle(DODGE_C,DODGE_R,Color(VVTheme.TOUCH_TEAL,.55 if _dodge_id!=-1 else .35))
+	draw_circle(DODGE_C,DODGE_R,Color(VVTheme.TOUCH_TEAL,.55 if _dodge_id!=-1 else (.35 if dodge_ready else .12)))
 	draw_arc(DODGE_C,DODGE_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
 	draw_circle(SPRINT_C,SPRINT_R,Color(VVTheme.TOUCH_TEAL,.6 if sprint else .35))
 	draw_arc(SPRINT_C,SPRINT_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
