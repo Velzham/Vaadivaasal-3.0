@@ -32,6 +32,11 @@ var jump_t=0.0
 var jump_from=Vector3.ZERO
 var man_prev=Vector3.ZERO
 var stam=ColorRect.new()
+var prompt=Label.new()
+var in_zone=false
+# Grab zone in the bull's frame (px): from behind the hips to the shoulder, beside the flank. Not in front of the head.
+const ZONE_F=Vector2(-115.0,45.0)
+const ZONE_L=Vector2(26.0,105.0)
 const JUMP_TIME=.22
 # THROW RULE: OPEN – needs decision (docs/design not available). Placeholder: grip stamina drains with the
 # bull's temper and drains fast while it bucks. Stamina at zero throws the rider.
@@ -502,6 +507,15 @@ func _ready():
   label.modulate=Color(IVORY)
  overlay.add_child(meter)
  overlay.add_child(stam)
+ overlay.add_child(prompt)
+ prompt.text="HOLD"
+ prompt.add_theme_font_size_override("font_size",40)
+ prompt.add_theme_color_override("font_color",Color(GOLD))
+ prompt.add_theme_color_override("font_outline_color",Color("103631"))
+ prompt.add_theme_constant_override("outline_size",10)
+ prompt.size=Vector2(200,60)
+ prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ prompt.visible=false
  stam.position.y=652
  meter.color=Color(GOLD)
  meter.position.y=665
@@ -638,6 +652,7 @@ func _physics_process(dt):
  emph_tick(dt)
  cue_tick(dt)
  mv_t=maxf(0.0,mv_t-dt)
+ in_zone=false
  if score>=3 or passes>=5:
   over_t+=dt
   if over_t>1.5 and not result_shown:show_result()
@@ -703,8 +718,9 @@ func _physics_process(dt):
    else:
     missed=true
     caught=false
-  elif not missed and dash<=0:
-   if grip and dx>=-28 and dx<=48 and dy>=35 and dy<=88:
+  elif not missed:
+   in_zone=dx>=ZONE_F.x and dx<=ZONE_F.y and dy>=ZONE_L.x and dy<=ZONE_L.y and fall_t<=0 and getup_t<=0
+   if grip and in_zone:
     caught=true
     grips+=1
     stamina=1.0
@@ -712,7 +728,7 @@ func _physics_process(dt):
     jump_t=JUMP_TIME
     jump_from=man_prev
     speed=minf(145,(830-b.x if dir==1 else b.x-10)/(.65+dt))
-   elif p.distance_to(b)<35:
+   elif p.distance_to(b)<30 and dash<=0:
     missed=true
     fall_t=1.45
   if not caught and not missed and not jink_done and dx>70 and dx<230 and mv_t<=0:
@@ -945,12 +961,20 @@ func draw_game(move):
  lane.position=world(Vector2(420,b.y))+Vector3.UP*.008
  lane.visible=phase!="rest"
  lane.material_override.albedo_color=Color(.76,.15,.025,.10 if timer>.66 else .29)
+ prompt.visible=in_zone and not caught
+ if prompt.visible:
+  var sp=camera.unproject_position(veeran.position+Vector3(0,2.5,0))*Vector2(1280.0/get_viewport().get_visible_rect().size.x,720.0/get_viewport().get_visible_rect().size.y)
+  prompt.position=sp-Vector2(100,30)
+  prompt.scale=Vector2.ONE*(1.0+.08*sin(Time.get_ticks_msec()*.012))
+  prompt.pivot_offset=Vector2(100,30)
+ touch.prompt=in_zone and not caught
+ touch.queue_redraw()
  meter.size=Vector2(1280*hold/.65,5)
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
  hud.text="VAADI VAASAL      /      JALLIKATTU                   %d / 3  HOLDS               PASS  %d / 5                    %d FPS" % [score,mini(5,passes+int(phase!="rest")),Engine.get_frames_per_second()]
  var hint="Wait for the lane to lock" if timer>.66 else "Step just outside the stripe"
- if phase=="charge":hint="Hold SPACE beside the hump" if not missed else "Missed"
+ if phase=="charge":hint=("Get beside the bull, then SPACE / HOLD" if not in_zone else "Press SPACE / HOLD now") if not missed else "Missed"
  if caught:hint="HOLD %d%%    GRIP %d%%" % [int(hold/.65*100),int(maxf(stamina,0)*100)]
  if phase=="rest":hint="Clean hold!" if hold>=.65 else ("Thrown!" if thrown else "Missed")
  if passes>=5 or score>=3:hint="VAAGAI!    Victory" if score>=3 else "Round over"

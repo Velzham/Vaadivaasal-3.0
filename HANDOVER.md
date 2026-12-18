@@ -95,6 +95,10 @@ Fall now plays Death01 to its end (1.45 s), then a get-up (0.7 s) built at load 
 - All bulls use the same model, so only the Uyir card tells them apart. No per-bull visual variation (no new art). Astra/design: decide on tint or scale by Uyir.
 - Item 5: economy, throw and drain values were not touched and stay OPEN.
 
+## Playtest fix 1: HOLD did not grab (root cause and fix)
+Space key itself was read correctly (Input.is_key_pressed(KEY_SPACE)). The grab failed because of the rules: it worked only while the bull charged, only inside a 76 px forward window (dx -28..48) and a flank band of 35-88 px, and Veeran inside 35 px was knocked down. Nothing on screen showed the zone, so most presses landed outside it.
+Fix: grab zone now follows the bull's frame, from behind the hips to the shoulder (-115..+45 px) and 26-105 px to the side (ZONE_F, ZONE_L in arena.gd). While Veeran stands in it a pulsing "HOLD" prompt shows over him, the touch HOLD button pulses, and the hint line says "Press SPACE / HOLD now". Press starts the jump to the hump. Bot test (scripted): in zone, prompt visible, Space press, caught next frame, hold running. PASS in editor. Not tested on the Mac by hand or on the Pixel.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

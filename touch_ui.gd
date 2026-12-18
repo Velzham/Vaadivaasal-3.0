@@ -9,6 +9,7 @@ const DODGE_C=Vector2(950,600)
 const DODGE_R=66.0
 var move=Vector2.ZERO
 var grip=false
+var prompt=false
 var dash_req=false
 var _stick_id=-1
 var _hold_id=-1
@@ -55,7 +56,9 @@ func _draw():
 	draw_circle(STICK_C,STICK_R,Color(1,.94,.8,.10))
 	draw_arc(STICK_C,STICK_R,0,TAU,48,Color(1,.94,.8,a),3.0)
 	draw_circle(STICK_C+_knob,46,Color(1,.94,.8,.45 if _stick_id!=-1 else .28))
-	draw_circle(HOLD_C,HOLD_R,Color(.94,.67,.2,.55 if grip else .28))
+	var pulse=.5+.5*sin(Time.get_ticks_msec()*.012)
+	draw_circle(HOLD_C,HOLD_R,Color(.94,.67,.2,.55 if grip else (.45+.35*pulse if prompt else .28)))
+	if prompt:draw_arc(HOLD_C,HOLD_R+8,0,TAU,48,Color(.94,.67,.2,.5+.5*pulse),6.0)
 	draw_arc(HOLD_C,HOLD_R,0,TAU,48,Color(1,.94,.8,.6),3.0)
 	draw_circle(DODGE_C,DODGE_R,Color(.08,.33,.3,.55 if _dodge_id!=-1 else .35))
 	draw_arc(DODGE_C,DODGE_R,0,TAU,48,Color(1,.94,.8,.6),3.0)
