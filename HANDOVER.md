@@ -125,6 +125,10 @@ Fix: E taps are buffered for 0.15 s (also catches a press just before the cooldo
 Test (scripted): rider stands in a charge. No dodge: knocked down. Dodge pressed at 115 px: not hit. Frame strip checkpoint-c1/dodge-roll.png shows a forward roll off the line. Human feel on keyboard or touch: NOT RUN.
 What a player sees: press E, Veeran tumbles sideways out of the bull's path with a dust puff and a small camera kick, then gets up running.
 
+## Round 2 fix 2: more aggressive bulls
+Changes in bull_brain.gd: assess 0.4-0.8 s (was 1.0-1.7), stalk speed 95-205 px/s (was 62-150) and turns faster, threat range 250-340 px, displays 1.0 s at most with 2x clip speed, windup 0.48 s down to 0.26 s with aggression (was 0.55), charge speed 310 + 26 per charge + 50 x aggression, charge steers toward Veeran (1.1-3.0 rad/s, softer when within 170 px so it commits, so charges curve), charge range 680 px. After a charge the bull skids 0.5 s, pivots 0.45 s, then chains: probability 0.2 + 0.65 x aggression, up to 2 in a row, into a hook (if he is within 175 px in front) or an immediate second charge (windup 0.22 s, no display). Hook is 0.55 s (was 0.8) with a 0.9-1.8 s cooldown; when the hook is cooling down and he is within 150 px the bull charges instead. Hunt limit 14-38 s, max charges 2-7.
+Scripted test, idle rider, 4x time, charges per round before the bull gives up: Calm 3-6, Fierce 8, Cunning 6. An earlier version looped 19 hooks; fixed with the cooldown. Human feel: NOT RUN. Fierce is dangerous in the bot run; calm still hunts. Numbers are first guesses, OPEN.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

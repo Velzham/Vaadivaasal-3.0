@@ -38,14 +38,17 @@ var gore_open=false    # true while horns/charge can hurt
 var after_skid=true
 var turn_dir=1.0
 var log={}
+var chain=0              # attacks chained without a pause
+var chain_next=""
+var hook_cd=0.0
 
 func _init(a:BullAI,mult:float):
 	ai=a
 	speed_mult=mult
 	var ag=ai.aggression()
 	var stb=ai.stubborn()
-	hunt_limit=lerpf(9.0,26.0,clampf(ag*.6+stb*.4,0,1))
-	max_charges=2+int(round(ag*4.0))
+	hunt_limit=lerpf(14.0,38.0,clampf(ag*.6+stb*.4,0,1))
+	max_charges=2+int(round(ag*5.0))
 
 func note(k:String):
 	log[k]=log.get(k,0)+1
@@ -97,6 +100,7 @@ func start_calm():
 
 func tick(dt:float,p:Vector2,knocked:bool):
 	t-=dt
+	hook_cd=maxf(0.0,hook_cd-dt)
 	gore_open=false
 	if st in ["stalk","display","windup","charge","hook","recover","pivot"]:hunt_t+=dt
 	var d=b.distance_to(p)
@@ -118,18 +122,18 @@ func tick(dt:float,p:Vector2,knocked:bool):
 			b.x+=spd*dt
 			set_clip("sudden_brake",1.0,.1)
 			if t<=0:
-				go("assess",1.0+ai.rng.randf()*.7)
+				go("assess",.4+ai.rng.randf()*.4)
 		"assess":
 			# Freeze, look for Veeran.
 			spd=0.0
-			face(a,2.4,dt)
+			face(a,3.0,dt)
 			set_clip("alert_scan",1.0,.3)
 			if t<=0:
 				go("stalk")
 		"stalk":
 			if hunt_t>hunt_limit or charges>=max_charges:
 				return begin_escape()
-			var spd_t=lerpf(62.0,150.0,ag)
+			var spd_t=lerpf(95.0,205.0,ag)
 			var aim=a+approach_off
 			var diff=absf(wrap_a(aim-h))
 			if diff>1.25:
@@ -137,37 +141,41 @@ func tick(dt:float,p:Vector2,knocked:bool):
 				turn_dir=1.0 if wrap_a(aim-h)>0 else -1.0
 				go("pivot",.9)
 				return
-			face(aim,1.5+1.2*ag,dt)
-			spd=move_toward(spd,spd_t*(1.0-diff*.35),180.0*dt)
+			face(aim,1.9+1.7*ag,dt)
+			spd=move_toward(spd,spd_t*(1.0-diff*.35),260.0*dt)
 			b+=hv()*spd*dt
-			if spd>105.0:set_clip("trot",spd/150.0,.3)
+			if spd>105.0:set_clip("trot",spd/150.0,.25)
 			else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
 			clamp_inside()
-			if d<85.0 and front_diff(p)<.9:
+			if d<85.0 and front_diff(p)<.9 and hook_cd<=0:
 				return begin_hook()
-			if d<215.0+60.0*ag and diff<.55:
+			if d<150.0 and hook_cd>0 and diff<.6 and charges<max_charges:
+				feints=1
+				go("windup",.2)
+				return
+			if d<250.0+90.0*ag and diff<.6:
 				approach_off=0.0
 				enter_display()
 		"display":
 			spd=move_toward(spd,0.0,300.0*dt)
 			b+=hv()*spd*dt
-			face(a,1.4,dt)
-			if d<85.0 and front_diff(p)<.9:
+			face(a,2.0+1.0*ag,dt)
+			if d<95.0 and front_diff(p)<.9 and hook_cd<=0:
 				return begin_hook()
 			if t<=0:
 				displays+=1
 				# Cunning bulls wait through one more display before they commit.
-				if displays<2 and ai.rng.randf()<cun*.7:
+				if displays<2 and ai.rng.randf()<cun*.45:
 					enter_display()
 				else:
 					displays=0
-					go("windup",.55)
+					go("windup",lerpf(.48,.26,ag))
 		"windup":
 			spd=0.0
 			set_clip("load",1.0,.25)
-			if t>.18:face(a,4.0,dt)
+			if t>.12:face(a,5.0,dt)
 			if t<=0:
-				if feints<1 and ai.rng.randf()<cun*.55:
+				if feints<1 and ai.rng.randf()<cun*.4:
 					# Feint: do not commit. Come back at an angle.
 					feints+=1
 					approach_off=(1.0 if ai.rng.randf()<.5 else -1.0)*(.7+.5*cun)
@@ -176,12 +184,14 @@ func tick(dt:float,p:Vector2,knocked:bool):
 					feints=0
 					charges+=1
 					travelled=0.0
-					go("charge",1.9)
+					go("charge",2.3)
 					events.append("dust_burst")
 		"charge":
-			var cs=(300.0+22.0*charges)*speed_mult
-			spd=move_toward(spd,cs,900.0*dt)
-			face(a,.55+.5*cun,dt)
+			var cs=(310.0+26.0*charges+50.0*ag)*speed_mult
+			spd=move_toward(spd,cs,1100.0*dt)
+			# Curving charge: it keeps steering toward the rider, less when it is nearly on him (committed).
+			var commit=clampf(d/170.0,.3,1.0)
+			face(a,(1.1+1.3*ag+.6*cun)*commit,dt)
 			var step=spd*dt
 			b+=hv()*step
 			travelled+=step
@@ -190,36 +200,45 @@ func tick(dt:float,p:Vector2,knocked:bool):
 			if b.y<Y_MIN or b.y>Y_MAX or b.x>=RING_X:
 				clamp_inside()
 				end_charge()
-			elif travelled>520.0 or t<=0:
+			elif travelled>680.0 or t<=0:
 				end_charge()
 		"hook":
 			# Horn hook: short lunge and a sweep of the head.
-			var lunge=t>.4
+			var lunge=t>.3
 			spd=70.0 if lunge else 0.0
 			b+=hv()*spd*dt
 			face(a,3.5,dt)
-			gore_open=t<.6 and t>.18
-			yaw_bump=(.5*sin(PI*(1.0-t/.8)))*turn_dir
+			gore_open=t<.42 and t>.1
+			yaw_bump=(.5*sin(PI*(1.0-t/.55)))*turn_dir
 			set_clip("horn_sweep",1.0,.1)
 			if t<=0:
 				yaw_bump=0.0
 				after_skid=false
-				go("recover",.8)
+				chain+=1
+				go("recover",.65)
 		"recover":
-			# Skid, then pivot back toward the rider (the rider dodged).
-			spd=move_toward(spd,0.0,420.0*dt)
+			# Skid, then pivot back toward the rider (he dodged), then chain: hook or a second charge.
+			spd=move_toward(spd,0.0,700.0*dt)
 			b+=hv()*spd*dt
 			clamp_inside()
-			if after_skid and t>1.0:
-				set_clip("sudden_brake",1.0,.1)
-			elif t>0:
-				var s=turn_dir
-				set_clip("pivot_left" if s<0 else "pivot_right",1.4,.15)
-				face(a,2.2,dt)
-				yaw_bump=0.0
+			if after_skid and t>.5:
+				set_clip("sudden_brake",1.3,.1)
+			else:
+				set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.8,.12)
+				face(a,4.2,dt)
 			if t<=0:
-				go("stalk")
+				var was_skid=after_skid
 				after_skid=true
+				if chain<2 and charges<max_charges and ai.rng.randf()<.2+.65*ag:
+					chain+=1
+					if d<175.0 and front_diff(p)<1.2:
+						return begin_hook()
+					feints=1
+					displays=0
+					go("windup",.22)
+				else:
+					chain=0
+					go("stalk")
 		"pivot":
 			spd=move_toward(spd,0.0,300.0*dt)
 			set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.4,.15)
@@ -274,8 +293,8 @@ var clip_len=Callable()
 func enter_display():
 	var c=ai.pick_display()
 	var l=clip_len.call(c) if clip_len.is_valid() else 1.5
-	var sc=clampf(l/1.49,.85,1.6)
-	go("display",minf(l/sc,2.3))
+	var sc=clampf(l/1.0,1.0,2.0)
+	go("display",minf(l/sc,1.0))
 	set_clip(c,sc,.3)
 
 func pick_display_clip():
@@ -287,13 +306,14 @@ func on_gore():
 
 func begin_hook():
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
-	go("hook",.8)
+	hook_cd=lerpf(1.8,.9,ai.aggression())
+	go("hook",.55)
 
 func end_charge():
 	after_skid=true
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
 	events.append("skid")
-	go("recover",1.7)
+	go("recover",.95)
 
 func begin_escape():
 	go("escape",.5)
