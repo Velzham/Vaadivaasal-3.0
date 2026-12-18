@@ -22,6 +22,13 @@ var last_reward={}
 
 func _ready():
 	if not load_game():new_game()
+	if OS.has_environment("VV_TEST_BULLS") and bulls.size()<4:add_test_bulls()
+
+# Test aid, enabled by env VV_TEST_BULLS. Not saved to disk until the next normal save.
+func add_test_bulls():
+	bulls.append(make_bull("Test Calm",{"udal":35,"iyal":15,"arivu":30,"uravu":90}))
+	bulls.append(make_bull("Test Fierce",{"udal":90,"iyal":95,"arivu":40,"uravu":10}))
+	bulls.append(make_bull("Test Cunning",{"udal":60,"iyal":50,"arivu":95,"uravu":45}))
 
 func new_game():
 	coins=600;xp=0;reputation=0;day=1;care_points=3;train_points=3;rounds=0;wins=0;selected=0;next_id=1

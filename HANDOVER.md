@@ -88,6 +88,13 @@ Gains raised (head toss head x5.5, neck x4.5; horn sweep neck x3.2, chest x2). B
 ## Item 3 (Veeran get-up)
 Fall now plays Death01 to its end (1.45 s), then a get-up (0.7 s) built at load by reversing Death01 (`reversed_clip` in arena.gd, resting tail trimmed 0.9 s), then crossfades to idle. No new rig, no new clip file. Frame sheet: checkpoint-c1/veeran-getup.png. Reversed Death01 is a placeholder motion: it rises with a slight backward arm swing. Astra: replace with a hand-keyed get-up.
 
+## Item 4 (selection screen test)
+- Test bulls: run with env `VV_TEST_BULLS=1` to add Test Calm (35/15/30/90), Test Fierce (90/95/40/10) and Test Cunning (60/50/95/45). Not written to the save until the next normal save. Remove or keep as a debug aid.
+- Browsing 4 bulls with `>`: PASS in editor (screenshots checkpoint-c1/select-4bulls.png). Drag-to-rotate with a synthetic mouse drag: PASS (yaw changes 0.57 rad). Real touch drag: NOT RUN.
+- Lighting now matches arena.gd (ambient ffeddb 0.40, sun fff3dd 0.72 at -41/-128, shadows on). Camera is perspective, so the match is approximate.
+- All bulls use the same model, so only the Uyir card tells them apart. No per-bull visual variation (no new art). Astra/design: decide on tint or scale by Uyir.
+- Item 5: economy, throw and drain values were not touched and stay OPEN.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

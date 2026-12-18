@@ -38,19 +38,25 @@ func make_preview():
 	var env=Environment.new()
 	env.background_mode=Environment.BG_CLEAR_COLOR
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color(1,.93,.82)
-	env.ambient_light_energy=.8
+	# Same light as the arena (arena.gd field()): ambient ffeddb 0.40, sun fff3dd 0.72 at (-41,-128).
+	env.ambient_light_color=Color("ffeddb")
+	env.ambient_light_energy=.40
 	var we=WorldEnvironment.new()
 	we.environment=env
 	vp.add_child(we)
 	var sun=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-50,-35,0)
-	sun.light_energy=1.3
+	sun.rotation_degrees=Vector3(-41,-128,0)
+	sun.light_color=Color("fff3dd")
+	sun.light_energy=.72
+	sun.shadow_enabled=true
+	sun.shadow_opacity=.77
+	sun.shadow_bias=0.018
+	sun.shadow_normal_bias=0.35
 	vp.add_child(sun)
 	var cam=Camera3D.new()
 	cam.fov=34
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0,1.5,4.3),Vector3(0,1.15,0))
+	cam.look_at_from_position(Vector3(0,2.5,4.6),Vector3(0,1.0,0))
 	var pivot=Node3D.new()
 	pivot.name="Pivot"
 	vp.add_child(pivot)
