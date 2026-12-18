@@ -1288,7 +1288,7 @@ func draw_game(move):
   if launch_kind=="toss":
    # Keep the fall clip clear of the horns without moving the gameplay target.
    var u=1.0-launch_t/launch_dur
-   veeran.position+=(hvw*1.68+Vector3.UP*.24)*(1.0-smoothstep(.08,.68,u))
+   veeran.position+=(hvw*1.38+Vector3.UP*.24)*(1.0-smoothstep(.08,.68,u))
  # Contact feedback: dust, impact shake and grip strain.
  bull_dust.global_position=bull.position-hvw*.55+Vector3(0,.06,0)
  bull_dust.process_material.direction=Vector3(-hvw.x*.8,.7,-hvw.z*.8)
@@ -1329,6 +1329,8 @@ func draw_game(move):
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
  prompt.visible=false
+ # Fade unavailable controls during flight, retaining multi-touch ownership.
+ touch.modulate.a=move_toward(touch.modulate.a,0.0 if launch_t>0 else 1.0,.08)
  touch.tapping=caught and brain.ev_kind!=""
  touch.prompt=(focusing or in_zone) and not caught or touch.tapping
  touch.horn_mode=caught
