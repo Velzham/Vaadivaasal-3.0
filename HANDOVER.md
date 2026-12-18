@@ -60,6 +60,13 @@ The 41 library clips below are the retargeted set. The brief counts 44: the 3 co
 - gallop: Stride 03 rig native (bull/clips_codex.glb, rest-pose diff 0). Keep, not a retarget
 - jump: Stride 03 rig native (bull/clips_codex.glb, rest-pose diff 0). Keep, not a retarget
 
+## Step 3-4 status (readability, core mechanic)
+- Root cause of tiny head/ear/tail motion found and fixed: Blender rotation_mode XYZ on 55 bones dropped quaternion keys in the retarget bake (bull_lib.py now forces QUATERNION). Re-baked clips. Head, neck, ear and tail now move.
+- `bull_emphasis.gd` (SkeletonModifier3D) scales display-clip rotations (EMPH table in arena.gd). Paw/scrape/root/snort/head-lower add dust or breath cues. Display window lengthened to 2.15 s. Phone-size sheets (1080p scaled to 854x480): /tmp/vv-c6/phone_after2.png. Result: snort vapour and paw/root dust read; head toss and horn sweep are visible but still subtle. Device legibility NOT RUN.
+- Jump to hump: 0.22 s arc on grip catch (Jump_Start clip). Grip meter: gold bar above the hold bar, HUD shows GRIP %. Stamina drains with aggression and fast during a buck. Stamina 0 before the hold is complete = thrown (Death01 fall, "Thrown!"). Retreat: after a pass the rider walks back to his side unless steered.
+- **OPEN – needs decision:** docs/design does not exist on this machine (checked the repo, REF, Volumes, home). The throw rule, drain rates, Uyir ranges, economy, drill costs, XP curve and ring tiers are still placeholders. Nothing could be reconciled. Provide the files (git add docs/design may be missing from the commit).
+- Bot test: thrown fires rarely (1 of 4 runs at iyal 100). Win rate unchanged for the scripted bot.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

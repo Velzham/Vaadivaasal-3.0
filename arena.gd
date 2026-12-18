@@ -17,6 +17,17 @@ var hump_bone=-1
 var hand_pick=0
 var side_lock=1.0
 var fall_t=0.0
+var stamina=1.0
+var thrown=false
+var jump_t=0.0
+var jump_from=Vector3.ZERO
+var man_prev=Vector3.ZERO
+var stam=ColorRect.new()
+const JUMP_TIME=.22
+# THROW RULE: OPEN – needs decision (docs/design not available). Placeholder: grip stamina drains with the
+# bull's temper and drains fast while it bucks. Stamina at zero throws the rider.
+const GRIP_DRAIN=.55
+const BUCK_DRAIN=1.6
 var touch:TouchUI
 var overlay:CanvasLayer
 var doors={}
@@ -252,7 +263,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
    combo.connect_node("output",0,"speed")
    machine.add_node(state,combo)
    continue
-  if state=="dodge" or state=="fall":
+  if state=="dodge" or state=="fall" or state=="jump":
    var combo=AnimationNodeBlendTree.new()
    combo.add_node("clip",node)
    combo.add_node("speed",AnimationNodeTimeScale.new())
@@ -310,6 +321,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
   tree.set("parameters/hold/pace/scale",.55)
   tree.set("parameters/dodge/speed/scale",3.0)
   tree.set("parameters/fall/speed/scale",1.6)
+  tree.set("parameters/jump/speed/scale",3.0)
   man_tree=tree
  if states.has("carry"):tree.set("parameters/carry/speed/scale",.6)
  var playback=tree.get("parameters/playback")
@@ -426,7 +438,7 @@ func _ready():
  build_bull_tree(master)
  veeran=load("res://Veeran.glb").instantiate()
  add_child(veeran)
- man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01"})
+ man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","jump":"Jump_Start"})
  veeran.rotation.y=-PI/2
  skin_fix()
  make_ik()
@@ -447,6 +459,8 @@ func _ready():
   label.add_theme_font_size_override("font_size",22)
   label.modulate=Color(IVORY)
  overlay.add_child(meter)
+ overlay.add_child(stam)
+ stam.position.y=652
  meter.color=Color(GOLD)
  meter.position.y=665
  touch=TouchUI.new()
@@ -588,6 +602,10 @@ func _physics_process(dt):
   return
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
  if touch.move.length()>0:move=touch.move
+ # Retreat: after a pass the rider walks back to his side unless the player steers.
+ if phase=="rest" and move.length()==0 and fall_t<=0:
+  var home_x=115.0 if dir==1 else 725.0
+  if absf(p.x-home_x)>10:move=Vector2(signf(home_x-p.x),0)*.8
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
  var dash_pressed=Input.is_key_pressed(KEY_SHIFT) or touch.take_dash()
 
@@ -631,6 +649,13 @@ func _physics_process(dt):
    if grip:
     hold+=dt
     best_hold=maxf(best_hold,hold)
+    stamina-=(GRIP_DRAIN*(.8+.6*ai.aggression())+(BUCK_DRAIN if buck_t>0 else 0.0))*dt
+    if stamina<=0 and hold<.65:
+     thrown=true
+     missed=true
+     caught=false
+     fall_t=1.3
+     shake=.1
    else:
     missed=true
     caught=false
@@ -638,6 +663,10 @@ func _physics_process(dt):
    if grip and dx>=-28 and dx<=48 and dy>=35 and dy<=88:
     caught=true
     grips+=1
+    stamina=1.0
+    thrown=false
+    jump_t=JUMP_TIME
+    jump_from=man_prev
     speed=minf(145,(830-b.x if dir==1 else b.x-10)/(.65+dt))
    elif p.distance_to(b)<35:
     missed=true
@@ -658,6 +687,8 @@ func begin_emerge():
  phase="emerge"
  emerge_t=0.0
  bull_display=ai.pick_display()
+ stamina=1.0
+ thrown=false
  buck_done=false
  buck_t=0.0
  missed=false
@@ -764,6 +795,7 @@ func draw_game(move):
   bk=ai.pick_after(hold>=.65) if bull_key not in ["snort","weight_shift","head_toss","horn_sweep"] else bull_key
  bull_play(bk,bf,bs)
  veeran.position=world(p)
+ if not caught:man_prev=veeran.position
  var action="brace" if phase=="charge" and absf(b.x-p.x)<155 and not missed else "loco"
  var aim=Vector2(signf(b.x-p.x),.22)
  if caught:
@@ -771,6 +803,11 @@ func draw_game(move):
   veeran.position=bull.position+Vector3(dir*.14,-.025,side*.59)
   aim=Vector2(dir*.54,-side)
   action="hold"
+  if jump_t>0:
+   jump_t-=1.0/120.0
+   var w=1.0-clampf(jump_t/JUMP_TIME,0,1)
+   veeran.position=jump_from.lerp(veeran.position,smoothstep(0,1,w))+Vector3(0,sin(w*PI)*.6,0)
+   action="jump"
  elif move.length()>0:
   aim=move
   action="dodge" if dash>0 else "loco"
@@ -823,11 +860,13 @@ func draw_game(move):
  lane.visible=phase!="rest"
  lane.material_override.albedo_color=Color(.76,.15,.025,.10 if timer>.66 else .29)
  meter.size=Vector2(1280*hold/.65,5)
+ stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
+ stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
  hud.text="VAADI VAASAL      /      JALLIKATTU                   %d / 3  HOLDS               PASS  %d / 5                    %d FPS" % [score,mini(5,passes+int(phase!="rest")),Engine.get_frames_per_second()]
  var hint="Wait for the lane to lock" if timer>.66 else "Step just outside the stripe"
  if phase=="charge":hint="Hold SPACE beside the hump" if not missed else "Missed"
- if caught:hint="HOLD   %d%%" % int(hold/.65*100)
- if phase=="rest":hint="Clean hold!" if hold>=.65 else "Missed"
+ if caught:hint="HOLD %d%%    GRIP %d%%" % [int(hold/.65*100),int(maxf(stamina,0)*100)]
+ if phase=="rest":hint="Clean hold!" if hold>=.65 else ("Thrown!" if thrown else "Missed")
  if passes>=5 or score>=3:hint="VAAGAI!    Victory" if score>=3 else "Round over"
  if phase=="emerge":hint="The bull is released"
  if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
