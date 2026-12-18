@@ -53,7 +53,7 @@ func _process_modification():
 	offset(sk,"head",Vector3.RIGHT,-load_shift*.35)
 	offset(sk,"ear_L",Vector3.FORWARD,load_shift+lag*.65)
 	offset(sk,"ear_R",Vector3.FORWARD,-load_shift+lag*.65)
-	for j in 6:offset(sk,"tail"+str(j+1),Vector3.RIGHT,lag*(.4+.13*j))
+	flow_tail(sk,minf(get_process_delta_time(),.06))
 	# Rotate around skeleton up, independent of each bone's local rest axes.
 	for part in ["spine2","neck1","head"]:
 		var id=bones.get(part,-1)
@@ -62,6 +62,31 @@ func _process_modification():
 		pose.basis=pose.basis.rotated(Vector3.UP,-turn*(.26 if part=="spine2" else .55))
 		sk.set_bone_global_pose(id,pose)
 	update_legs(sk)
+
+# The six tail links are nearly vertical in skeleton space. Propagate
+# changes in speed and direction from the dock toward the switch.
+var speed=0.0
+var tail_time=0.0
+var tail_ids=[]
+var trail=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+
+func flow_tail(sk:Skeleton3D,dt:float):
+	if tail_ids.is_empty():
+		for i in 6:tail_ids.append(sk.find_bone("tail"+str(i+1)))
+	var pace=clampf(speed/8.0,0,1)
+	tail_time+=dt*(3.6+pace*3.8)
+	var flick=pow(maxf(0,sin(tail_time*.33)),6)*sin(tail_time*2.2)
+	var side=.25*sin(tail_time)+.32*flick+turn*1.65
+	var lift=.10+.61*pace+.11*absf(flick)+.065*sin(tail_time*1.7)
+	var drive=Vector2(lift,side)
+	for j in 6:
+		trail[j]=trail[j].lerp(drive,1.0-exp(-16.0*dt))
+		drive=trail[j]
+		var pose=sk.get_bone_global_pose(tail_ids[j])
+		var weight=.52 if j==0 else .12
+		pose.basis=pose.basis.rotated(Vector3.RIGHT,drive.x*weight)
+		pose.basis=pose.basis.rotated(Vector3.BACK,drive.y*weight)
+		sk.set_bone_global_pose(tail_ids[j],pose)
 
 # Stride03 has a three-link leg. The imported IK bake leaves the cannon
 # vertical through much of the swing. Solve to the authored pastern instead.
@@ -97,12 +122,32 @@ func solve(sk:Skeleton3D,ids:Array,front:bool,hoof:Vector3):
 	if not front:pole=-pole
 	# Reserve extension for the elbow. The carpus folds forward, hock back.
 	var max_flex=acos(clampf((d*d+n*n-pow(l+m-.001,2))/(2*d*n),-1,1))
-	var flex=max_flex*(.58 if front else .42)
-	var lower=n*(axis*cos(flex)-pole*sin(flex))
-	var knee=axis*d-lower
-	var u=knee.normalized()
-	var along=(l*l-m*m+knee.length_squared())/(2*knee.length())
-	var elbow=u*along-pole.slide(u).normalized()*sqrt(maxf(0,l*l-along*along))
+	var lower:Vector3
+	var elbow:Vector3
+	var knee:Vector3
+	var swing=smoothstep(.095,.205,hoof.y)
+	if front:
+		# Treat radius and cannon as one support in stance. Only fold the
+		# carpus on lift, solving the elbow behind the shoulder-hoof line.
+		var bend=lerpf(.10,1.04,swing)
+		var reach=sqrt(m*m+n*n+2*m*n*cos(bend))
+		reach=maxf(reach,d-l+.001)
+		var along=(l*l-reach*reach+d*d)/(2*d)
+		elbow=axis*along-pole*sqrt(maxf(0,l*l-along*along))
+		var distal=axis*d-elbow
+		var split=(m*m-n*n+distal.length_squared())/(2*distal.length())
+		knee=elbow+distal.normalized()*split+pole.slide(distal.normalized()).normalized()*sqrt(maxf(0,m*m-split*split))
+		lower=axis*d-knee
+		var hoof_pose=sk.get_bone_global_pose(ids[4])
+		hoof_pose.basis=Basis.IDENTITY.slerp(Basis(Quaternion(cd.normalized(),lower.normalized())),swing*.82)*hoof_pose.basis
+		sk.set_bone_global_pose(ids[4],hoof_pose)
+	else:
+		var flex=max_flex*.42
+		lower=n*(axis*cos(flex)-pole*sin(flex))
+		knee=axis*d-lower
+		var u=knee.normalized()
+		var along=(l*l-m*m+knee.length_squared())/(2*knee.length())
+		elbow=u*along-pole.slide(u).normalized()*sqrt(maxf(0,l*l-along*along))
 	orient(sk,ids[0],a,ab,elbow)
 	b.origin=a.origin+elbow
 	orient(sk,ids[1],b,bc,knee-elbow)

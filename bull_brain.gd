@@ -60,6 +60,7 @@ var blind_t=0.0        # time Veeran has stood in the blind catch zone
 var scan_t=0.0
 var cone=1.1           # half angle of vision (rad)
 var sight=360.0
+const GRAB_RADIUS=186.0 # two 1.86 m Veeran heights at 50 arena units/m
 const ZONE_F=Vector2(-115.0,45.0)   # catch zone in the bull's frame (px): hips to shoulder
 const ZONE_L=Vector2(26.0,105.0)    # beside the flank
 const BLIND=1.0        # rad from the heading: beyond this he is in the blind spot
@@ -168,7 +169,10 @@ func zone_geometry(p:Vector2)->bool:
 
 func catchable(p:Vector2)->bool:
 	if st in ["emerge","brake","calm","carry"]:return false
-	return zone_geometry(p) and front_diff(p)>=BLIND
+	var rel=p-b
+	var forward=rel.dot(hv())
+	var lateral=absf(rel.cross(hv()))
+	return rel.length_squared()<=GRAB_RADIUS*GRAB_RADIUS and (lateral>=ZONE_L.x or forward<=-60.0) and front_diff(p)>=BLIND
 
 func sense(dt:float,p:Vector2,noise:float):
 	var dp=b.distance_to(p)
@@ -193,7 +197,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	var dp=b.distance_to(p)
 	var a=ang_to(tp)
 	# Blind-spot reaction: if he lingers in the blind zone without grabbing, the bull spins on him.
-	if catchable(p):blind_t+=dt
+	if zone_geometry(p) and catchable(p):blind_t+=dt
 	else:blind_t=maxf(0.0,blind_t-dt*2.0)
 	var react=lerpf(.9,.35,clampf(ai.aggression()*.5+ai.cunning()*.5,0,1)) if alert>=.5 else 1.6
 	if blind_t>react and st in ["stalk","display","windup","pivot","search","assess"]:

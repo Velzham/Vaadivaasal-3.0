@@ -1,2 +1,3 @@
-# Round 3 review · gameplay/round3-review
-From 2b8e1f3. Six review fixes only. PASS on Mac for arena, scripted dodge, foreleg direction and reach limits across 48 clips, planted turn, stealth and automatic reach on both sides, all six resistance types, keyboard and simulated touch wins, and held-only loss. Physical mobile and Round 3 APK NOT RUN. Visual acceptance pending.
+## Round 3 follow-up
+Forelegs now support weight with a straighter radius and cannon. Hoof rotation follows swing. Six tail links follow speed and turns with delayed sway. Veeran raises one hand within 186 arena units (two heights). Blind side and underbody restrictions remain. The old close zone only governs bull awareness. Long grabs extend to 0.43 s.
+PASS on Mac for 48-clip foreleg sampling, side review, tail travel, 186/187 boundary, arm exit, re-entry and catch, pivot, keyboard and simulated touch wins and missed-tap throw. See build/round3-motion. Visual approval pending. No device test.

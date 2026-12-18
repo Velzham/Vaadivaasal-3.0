@@ -1,3 +1,7 @@
+## Round 3 follow-up
+Forelegs now support weight with a straighter radius and cannon. Hoof rotation follows swing. Six tail links follow speed and turns with delayed sway. Veeran raises one hand within 186 arena units (two heights). Blind side and underbody restrictions remain. The old close zone only governs bull awareness. Long grabs extend to 0.43 s.
+PASS on Mac for 48-clip foreleg sampling, side review, tail travel, 186/187 boundary, arm exit, re-entry and catch, pivot, keyboard and simulated touch wins and missed-tap throw. See build/round3-motion. Visual approval pending. No device test.
+
 ## Round 3 · gameplay/round3-review
 Run godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4. Hold C/Ctrl or SNEAK, or use a light stick. Approach the flank or rear. The near arm reaches automatically. Hold Space or GRAB, then lean and tap twice per resistance cue. Resume holding between cues. Arena exports taps_per_move (2) and missed_tap_drain (0.55). Existing lean penalties and six-move win remain.
 

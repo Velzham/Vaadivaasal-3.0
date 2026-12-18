@@ -63,9 +63,7 @@ const HOLD_WIN=1.5   # OPEN – needs decision (design docs)
 var prompt=Label.new()
 var in_zone=false
 # Grab zone in the bull's frame (px): from behind the hips to the shoulder, beside the flank. Not in front of the head.
-const ZONE_F=Vector2(-115.0,45.0)
-const ZONE_L=Vector2(26.0,105.0)
-const JUMP_TIME=.22
+var jump_duration=.22
 # THROW RULE: OPEN – needs decision (docs/design not available). Placeholder: grip stamina drains with the
 # bull's temper and drains fast while it bucks. Stamina at zero throws the rider.
 const GRIP_DRAIN=.04    # per second while holding (OPEN)
@@ -664,6 +662,9 @@ func grip_ik(side:float,dt:float):
   var hp=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
   var nr=Vector3(-hvw.z,0,hvw.x)
   var tgt=hp+Vector3(0,.46,0)+nr*sd*.16-hvw*.05
+  # At the outer boundary, keep the hand above the shoulder even
+  # though the hump itself is still several metres away.
+  tgt.y=maxf(tgt.y,veeran.position.y+1.40+Vector2(tgt.x-veeran.position.x,tgt.z-veeran.position.z).length()*.72)
   if entering:
    var sk2:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
    var hl=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("upperarm_l")).origin
@@ -949,7 +950,8 @@ func _physics_process(dt):
    stamina=1.0
    thrown=false
    missed=false
-   jump_t=JUMP_TIME
+   jump_duration=clampf(rel.length()*.0023,.22,.43)
+   jump_t=jump_duration
    jump_from=man_prev
    brain.grab()
   elif brain.gore_open and not down and not dodge_inv and rel.length()<30.0:
@@ -1030,6 +1032,7 @@ func draw_game(move):
  # Heading is authoritative for attacks. The shoulder follows the head.
  body_lag=clampf((body_lag+omega/120.0)*.90,-.24,.24)
  emph.turn=body_lag
+ emph.speed=speed
  emph.pivot_rate=clampf(omega,-6,6) if speed<2.4 else 0.0
  bank=lerpf(bank,clampf(omega*clampf(speed,1.0,3.0)*.016,-.105,.105),.085)
  pitch=lerpf(pitch,clampf(-accel*.004,-.055,.075),.075)
@@ -1091,7 +1094,7 @@ func draw_game(move):
   action="hold"
   if jump_t>0:
    jump_t-=1.0/120.0
-   var w=1.0-clampf(jump_t/JUMP_TIME,0,1)
+   var w=1.0-clampf(jump_t/jump_duration,0,1)
    veeran.position=jump_from.lerp(veeran.position,smoothstep(0,1,w))+Vector3(0,sin(w*PI)*.6,0)
    action="jump"
  elif dash>0:
