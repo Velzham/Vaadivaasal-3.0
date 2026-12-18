@@ -10,7 +10,7 @@ func build():
 	UI.bar(self,Vector2(420,208),330,gs.xp%100)
 	UI.label(self,"Reputation  %d" % gs.reputation,Vector2(420,240),24)
 	UI.label(self,"Rounds  %d     Wins  %d" % [gs.rounds,gs.wins],Vector2(420,280),24)
-	UI.button(self,"ARENA",Vector2(820,130),Vector2(420,120),func():go("arena"),true)
+	UI.button(self,"ARENA",Vector2(820,130),Vector2(420,120),func():go("screens/pre_match"),true)
 	UI.button(self,"Tholuvam  (care)",Vector2(420,350),Vector2(400,100),func():go("tholuvam"))
 	UI.button(self,"Training",Vector2(840,350),Vector2(400,100),func():go("training"))
 	UI.button(self,"Sandhai  (market)",Vector2(420,470),Vector2(400,100),func():go("sandhai"))

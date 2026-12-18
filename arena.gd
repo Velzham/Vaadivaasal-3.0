@@ -98,8 +98,20 @@ var emerge_t=0.0
 var started=false
 var over_t=0.0
 var result_shown=false
+var result_recorded=false
 var best_hold=0.0
 var grips=0
+var match_time=0.0
+var moves_survived_total=0
+var prev_brain_survived=0
+var horn_counters_hit=0
+var horn_counters_missed=0
+var knockdowns=0
+var thrown_count=0
+var dodges_performed=0
+var pause_overlay:PauseMenuOverlay
+var active_event_title=""
+var active_bull_name=""
 var round_hint=""
 var ai:BullAI
 var bull_tree:AnimationTree
@@ -617,6 +629,10 @@ func _ready():
  bull_uyir=GameState.uyir()
  speed_mult=GameState.charge_speed_mult(bull_uyir)
  lane_mult=GameState.lane_track_mult(bull_uyir)
+ GameState.start_arena_round()
+ active_bull_name=str(GameState.bull().get("name","Kaalai"))
+ var ev_def=GameState.get_active_event()
+ active_event_title=ev_def.title if ev_def!=null else "Vaadi Vaasal"
  ai=BullAI.new(bull_uyir)
  build_bull_tree(master)
  veeran=load("res://Veeran.glb").instantiate()
@@ -672,6 +688,14 @@ func _ready():
  touch.grab_pressed.connect(grip_press)
  touch.visible=DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch") or OS.get_environment("VV_TOUCH")!=""
  overlay.add_child(touch)
+ pause_overlay=PauseMenuOverlay.new()
+ pause_overlay.visible=false
+ pause_overlay.setup(func():_toggle_pause(),func():
+  get_tree().paused=false
+  get_tree().reload_current_scene(),func():
+  get_tree().paused=false
+  GameState.reset_nav_to("res://home.tscn"))
+ overlay.add_child(pause_overlay)
  draw_game(Vector2.ZERO)
 
 func make_ik():
@@ -755,9 +779,11 @@ func horn_tick(dt:float,move:Vector2,pressed:bool):
   horn_tried=true
   if perfect:
    horn_left=.93
+   horn_counters_hit+=1
    stamina=minf(1,stamina+.22)
   else:
    horn_miss=.46
+   horn_counters_missed+=1
    stamina-=.12
  horn_weight=smoothstep(0,1,clampf(minf(.93-horn_left,horn_left)/.19,0,1))
 
@@ -881,18 +907,26 @@ func grip_press():
  if brain.ev_kind=="":return
  taps=mini(taps+1,taps_per_move)
 
+func _toggle_pause():
+ if round_done() or result_shown:return
+ paused=not paused
+ for actor in [bull,veeran]:
+  if is_instance_valid(actor):actor.process_mode=Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+ get_tree().paused=paused
+ if pause_overlay:
+  pause_overlay._subview="main"
+  pause_overlay._rebuild()
+  pause_overlay.visible=paused
+
 func _input(event):
+ if pause_overlay and pause_overlay.visible:return
  if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_SPACE:
    ready_to_start=false
    grip_press()
   if event.keycode==KEY_E:dodge_buf=.15
-  if event.keycode==KEY_R: get_tree().reload_current_scene()
-  if event.keycode==KEY_P:
-   paused=not paused
-   for actor in [bull,veeran]:actor.process_mode=Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
-   if paused: cue.text="PAUSED     /     P to resume"
-  if event.keycode==KEY_ESCAPE: get_tree().quit()
+  if event.keycode==KEY_R and not result_shown: get_tree().reload_current_scene()
+  if event.keycode==KEY_P or event.keycode==KEY_ESCAPE:_toggle_pause()
 
 func round_done()->bool:
  return outcome!=""
@@ -932,10 +966,12 @@ func _physics_process(dt):
  if not started:
   started=true
   begin_emerge()
+ match_time+=dt
  dash=maxf(0,dash-dt)
  cooldown=maxf(0,cooldown-dt)
  if dash_pressed and cooldown<=0 and dash<=0 and not caught and fall_t<=0 and getup_t<=0:
   dash=DODGE_T
+  dodges_performed+=1
   cooldown=DODGE_T+DODGE_CD
   dodge_buf=0.0
   # Direction: the stick, else a sidestep away from the bull's line, else straight ahead.
@@ -1032,6 +1068,9 @@ func _physics_process(dt):
    hold+=dt
    best_hold=maxf(best_hold,hold)
    best_events=maxi(best_events,brain.survived)
+   if brain.survived>prev_brain_survived:
+    moves_survived_total+=brain.survived-prev_brain_survived
+    prev_brain_survived=brain.survived
    stamina-=GRIP_DRAIN*dt
    if brain.survived>=HOLD_EVENTS and stamina>0:
     caught=false
@@ -1040,6 +1079,7 @@ func _physics_process(dt):
     brain.start_calm()
    elif stamina<=0:
     thrown=true
+    thrown_count+=1
     # Release along the last impulse and carry momentum into the fall.
     var outward=Vector2(-hvp.y,hvp.x)*side_lock
     p=(b+outward*27.5).clamp(Vector2(30,30),Vector2(830,460))
@@ -1056,6 +1096,7 @@ func _physics_process(dt):
    brain.release()
   if brain.escaped and outcome=="":outcome="escaped"
  else:
+  prev_brain_survived=0
   in_zone=brain.catchable(p) and not down
   if (grip or catch_buffer>0) and in_zone and dash<.12:
    caught=true
@@ -1110,26 +1151,44 @@ func begin_emerge():
 func show_result():
  result_shown=true
  var won=score>=1
- GameState.record_round(won,3 if won else (1 if grips>0 else 0),passes)
+ var defeat_reason=""
+ if won:
+  defeat_reason="Bull tamed cleanly through all %d resistance moves!" % HOLD_EVENTS
+ elif thrown_count>0:
+  defeat_reason="Thrown from the hump before the bull escaped."
+ elif knockdowns>0:
+  defeat_reason="Knocked down (%d×) and the bull escaped out the far side." % knockdowns
+ elif grips>0:
+  defeat_reason="Lost grip on the hump and the bull broke away."
+ else:
+  defeat_reason="Bull escaped after %d charges without a successful catch." % maxi(1,passes)
  var rw=GameState.last_reward
- var res=Control.new()
- res.theme=VVTheme.shared()
- res.set_anchors_preset(Control.PRESET_FULL_RECT)
+ if not result_recorded:
+  result_recorded=true
+  rw=GameState.record_match_result({
+   "won":won,
+   "reason":defeat_reason,
+   "grips":grips,
+   "best_hold_secs":best_hold,
+   "best_events":best_events,
+   "hold_events_target":HOLD_EVENTS,
+   "moves_survived_total":moves_survived_total,
+   "horn_counters_hit":horn_counters_hit,
+   "horn_counters_missed":horn_counters_missed,
+   "knockdowns":knockdowns,
+   "thrown_count":thrown_count,
+   "dodges_performed":dodges_performed,
+   "passes":passes,
+   "duration":match_time,
+   "event_id":GameState.active_event_id
+  })
+  var audio=get_node_or_null("/root/Audio")
+  if audio:
+   if won and audio.has_method("play_victory"):audio.play_victory()
+   elif not won and audio.has_method("play_defeat"):audio.play_defeat()
+ var res=MatchResultOverlay.new()
+ res.setup(rw,func():get_tree().reload_current_scene(),func():GameState.reset_nav_to("res://home.tscn"))
  overlay.add_child(res)
- var dim=ColorRect.new()
- dim.color=Color(.04,.12,.11,.72)
- dim.size=Vector2(1280,720)
- res.add_child(dim)
- var panel=UI.panel(res,Vector2(360,150),Vector2(560,420))
- var title=UI.label(panel,"VAAGAI!" if won else "Bull escaped",Vector2(0,24),VVTheme.FS_TITLE,UI.GOLD if won else UI.IVORY,560,HORIZONTAL_ALIGNMENT_CENTER)
- title.size.y=80
- var stats=UI.label(panel,"Bull held         %s\nGrabs              %d\nBest hold        %d%%\n+%d xp   +%d coins   +%d reputation%s" % ["YES" if won else "NO",grips,int(minf(float(best_events)/HOLD_EVENTS,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""],Vector2(0,112),VVTheme.FS_BUTTON,UI.IVORY,560,HORIZONTAL_ALIGNMENT_CENTER)
- stats.size.y=170
- var again=UI.button(panel,"Retry",Vector2(50,310),Vector2(220,84),func():get_tree().reload_current_scene(),true)
- UI.button(panel,"Home",Vector2(290,310),Vector2(220,84),func():
-  if ResourceLoader.exists("res://home.tscn"):get_tree().change_scene_to_file("res://home.tscn")
-  else:get_tree().reload_current_scene())
- again.grab_focus()
 
 func world(pos):
  return Vector3((pos.x-420)*.02,0,(pos.y-245)*.02)
@@ -1139,7 +1198,7 @@ func draw_game(move):
  var d_bp=b.distance_to(p)
  # TV telecast: the tower camera pans and zooms with the action. See broadcast_cam.gd.
  var hv3=Vector3(cos(brain.h),0,sin(brain.h)) if hunting else Vector3.RIGHT
- rig.shake=shake
+ rig.shake=shake*GameState.camera_shake_scale()
  rig.update(1.0/120.0,{"b":world(b),"p":world(p),"hv":hv3,"st":brain.st if hunting else "idle",
   "caught":caught,"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
  bull.position=world(b)
@@ -1350,7 +1409,7 @@ func draw_game(move):
  touch.horn_mode=caught
  touch.dodge_ready=horn_open() if caught else cooldown<=0
  touch.queue_redraw()
- hud.text="VAADI VAASAL      /      JALLIKATTU                   HOLD THE BULL BEFORE IT ESCAPES                    %d FPS" % Engine.get_frames_per_second()
+ hud.text="%s  •  %s    |    HOLD THE BULL BEFORE IT ESCAPES    |    %d FPS" % [active_event_title,active_bull_name,Engine.get_frames_per_second()]
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
@@ -1404,6 +1463,7 @@ func launch_rider(kind:String):
  launch_t=c.dur
  fall_t=c.dur+c.lie
  thrown=kind!="flick"
+ knockdowns+=1
  vel=Vector2.ZERO
  shake=.09 if kind=="toss" else .06
  BullMoves.rider_down(brain,fall_t+.7)
@@ -1478,6 +1538,7 @@ func broadcast_tick(dt:float):
  banner_t=maxf(0.0,banner_t-dt)
  banner_bar.modulate.a=clampf(banner_t/.35,0,1)
  banner_bar.position.x=lerpf(-470.0,0.0,smoothstep(0.0,.25,2.2-banner_t)) if banner_t>.35 else banner_bar.position.x
- flash.color=Color(1,.7,.25,power.screen_flash*.6)
+ flash.color=Color(1,.7,.25,power.screen_flash*.6*GameState.flash_scale())
 func _exit_tree():
  Engine.time_scale=1.0
+ if get_tree():get_tree().paused=false
