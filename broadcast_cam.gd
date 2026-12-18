@@ -1,10 +1,10 @@
 class_name BroadcastCam
 extends RefCounted
-# TV telecast camera. A fixed tower camera in the top-left corner pans, tilts and zooms its lens like a
+# TV telecast camera. A fixed tower camera above the middle of the long rail pans, tilts and zooms its lens like a
 # football or cricket broadcast. A low iso camera is cut to for impacts. The tower position is fixed, so
 # screen up is always the same world direction. screen_to_world() maps keys and stick to it.
 # Units: metres (arena px x 0.02), seconds. fov is horizontal degrees.
-const TOWER=Vector3(-17.0,12.0,-11.0)
+const TOWER=Vector3(-3.0,11.5,15.5)   # top centre of the old view: the far rail, slightly toward the gate
 const FOV_WIDE=50.0
 const FOV_MED=27.0
 const FOV_TIGHT=15.0
@@ -48,12 +48,12 @@ func _init(c:Camera3D):
 func cut(b:Vector3,p:Vector3,hv:Vector3,secs:float):
 	var c=(b+p)*.5
 	var n=Vector3(-hv.z,0,hv.x)
-	# Stay on the tower side (low -z rail) so the far crowd is the backdrop.
-	var side=1.0 if n.z<0.0 else -1.0
-	if absf(n.z)<.35:side=1.0 if n.x<0.0 else -1.0
+	# Stay on the tower side (low rail) so the far crowd is the backdrop.
+	var side=1.0 if n.z*signf(TOWER.z)>0.0 else -1.0
+	if absf(n.z)<.35:side=1.0 if n.x*signf(TOWER.x)>0.0 else -1.0
 	cut_pos=c+n*side*CUT_DIST+Vector3(0,CUT_HEIGHT,0)
 	cut_pos.x=clampf(cut_pos.x,-14.0,14.0)
-	cut_pos.z=clampf(cut_pos.z,-14.0,14.0)
+	cut_pos.z=clampf(cut_pos.z,-16.0,16.0)
 	cut_look=c+hv*.5+Vector3(0,1.3,0)
 	cut_fov=40.0
 	cut_t=secs
@@ -66,8 +66,8 @@ func plan(s:Dictionary)->Dictionary:
 	var mid=(b+p)*.5+Vector3(0,.8,0)
 	var out={"look":mid,"fov":FOV_WIDE,"rate":2.6,"zoom":1.8,"shot":"wide"}
 	if not s.started:
-		out.look=Vector3(-4.0,.8,0)
-		out.fov=FOV_WIDE
+		out.look=Vector3(-6.0,1.2,0)
+		out.fov=FOV_WIDE+4.0
 		return out
 	if s.caught:
 		# The hold: tight on the pair at hump height, with a slow breathing push.

@@ -19,7 +19,7 @@ func _initialize():
 	var rig=BroadcastCam.new(cam)
 	for hv in [Vector3(1,0,0),Vector3(-1,0,0),Vector3(0,0,1),Vector3(.7,0,-.7)]:
 		rig.cut(Vector3(0,0,0),Vector3(1,0,0),hv,1.0)
-		check("iso cut stays on the tower side for heading "+str(hv),rig.cut_pos.z<=0.6 or absf(hv.z)>.9,str(rig.cut_pos))
+		check("iso cut stays on the tower side for heading "+str(hv),rig.cut_pos.z*signf(BroadcastCam.TOWER.z)>=-0.6 or absf(hv.z)>.9,str(rig.cut_pos))
 	var s={"b":Vector3(-5,0,0),"p":Vector3(-1,0,0),"hv":Vector3.RIGHT,"st":"windup","caught":false,"air":0.0,"spd":0.0,"started":true}
 	for i in 240:rig.update(1.0/120.0,s)
 	var tight=rig.fov

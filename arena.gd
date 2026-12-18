@@ -219,16 +219,17 @@ func field():
  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  lane.material_override=mat
  lane.cast_shadow=0
- # The tower camera sits at the -z side. That rail stays a low plinth so it never hides the sand.
+ # The tower camera sits on one long side. That rail stays a low plinth so it never hides the sand.
+ var low=int(signf(BroadcastCam.TOWER.z))
  for side in [-1,1]:
   var z=side*5.65
   for i in range(-16,17):
    box(Vector3(i*.72,.23,z),Vector3(.72,.46,.38),IVORY if i%2 else RED)
-   if side==-1:continue
+   if side==low:continue
    if i%2==0:
     box(Vector3(i*.72,.88,z),Vector3(.17,1.82,.18),"744629")
     box(Vector3(i*.72,1.72,z),Vector3(.19,.11,.2),GOLD)
-  if side==-1:continue
+  if side==low:continue
   for h in [.64,1.04,1.45]:
    box(Vector3(0,h,z),Vector3(24,.12,.12),"90502c")
   for i in range(-43,44):
@@ -238,8 +239,8 @@ func field():
  # Crowd stands behind the far rail. The camera side is open sand.
  for i in range(-18,19):
   var x=i*.68
-  box(Vector3(x,1.15,7.6),Vector3(.66,2.3,.4),[TEAL,"ae5429","c77f38"][abs(i/4)%3])
-  box(Vector3(x,2.28,7.6),Vector3(.67,.26,1.55),IVORY if i%2 else RED).rotation.x=-.21
+  box(Vector3(x,1.15,-low*7.6),Vector3(.66,2.3,.4),[TEAL,"ae5429","c77f38"][abs(i/4)%3])
+  box(Vector3(x,2.28,-low*7.6),Vector3(.67,.26,1.55),IVORY if i%2 else RED).rotation.x=.21*low
 
  # Batch static rails and decorations by material. The clay and charge lane stay independent.
  for material in materials.values():

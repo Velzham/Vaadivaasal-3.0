@@ -1,3 +1,6 @@
+## Tower moved to top centre · feature/tower-top-center
+Owner marked the tower at the top centre of the corner view. TOWER is now (-3, 11.5, 15.5): above the middle of the +z rail, turned slightly toward the gate. The +z rail is the low plinth and the crowd stands moved to -z. Everything else is unchanged. Change BroadcastCam.TOWER to try other spots: rails, stands, iso side and controls follow the sign of TOWER.z. NOT RUN: device. Visual approval pending.
+
 ## Broadcast camera, gate and bull power · branch feature/broadcast-cam-vfx (from feature/bull-moves d8e7c83)
 Camera: fixed tower camera at the top-left corner (BroadcastCam.TOWER) with a perspective lens. It pans and zooms like a TV telecast: wide while stalking, medium on windup, tight on holds, a tracking lens on charges, a gate establishing shot on release. Impacts (toss, hook hit, kick) cut to a low iso camera for 1.2-1.5 s with 0.35x slow motion on gore, plus a lower-third banner. Tunables at the top of broadcast_cam.gd.
 Controls are now screen relative: up is away from the tower. BroadcastCam.screen_to_world maps keys and stick. lean_word() converts back for prompts. Brain and arena logic stay in world space.
