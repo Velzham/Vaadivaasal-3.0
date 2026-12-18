@@ -309,6 +309,10 @@ func enter_display(force:String=""):
 	go("display",minf(l/sc,1.0))
 	set_clip(c,sc,.3)
 
+# Horns or body connected with the rider.
+func on_gore():
+	if st=="charge":end_charge()
+
 func begin_hook():
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
 	hook_cd=lerpf(1.8,.9,ai.aggression())
