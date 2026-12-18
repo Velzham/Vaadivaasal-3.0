@@ -18,6 +18,7 @@ var sneak=false
 var _sneak_id=-1
 var sprint=false
 var dodge_ready=true
+var horn_mode=false
 var _sprint_id=-1
 var prompt=false
 var dash_req=false
@@ -76,7 +77,7 @@ func _draw():
 	draw_circle(HOLD_C,HOLD_R,Color(VVTheme.TOUCH_GOLD,.55 if grip else (.5 if prompt else .28)))
 	if prompt:draw_arc(HOLD_C,HOLD_R+6,0,TAU,48,Color(VVTheme.TOUCH_GOLD,.8),4.0)
 	draw_arc(HOLD_C,HOLD_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
-	draw_circle(DODGE_C,DODGE_R,Color(VVTheme.TOUCH_TEAL,.55 if _dodge_id!=-1 else (.35 if dodge_ready else .12)))
+	draw_circle(DODGE_C,DODGE_R,Color(VVTheme.TOUCH_GOLD if horn_mode and dodge_ready else VVTheme.TOUCH_TEAL,.55 if _dodge_id!=-1 else (.35 if dodge_ready else .12)))
 	draw_arc(DODGE_C,DODGE_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
 	draw_circle(SPRINT_C,SPRINT_R,Color(VVTheme.TOUCH_TEAL,.6 if sprint else .35))
 	draw_arc(SPRINT_C,SPRINT_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
@@ -86,4 +87,4 @@ func _draw():
 	draw_string(f,SNEAK_C+Vector2(-52,8),"SNEAK",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
 	draw_string(f,SPRINT_C+Vector2(-52,8),"SPRINT",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
 	draw_string(f,HOLD_C+Vector2(-52,9),("TAP" if tapping else ("GRAB" if prompt else "HOLD")),HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
-	draw_string(f,DODGE_C+Vector2(-52,8),"DODGE",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
+	draw_string(f,DODGE_C+Vector2(-52,8),("HORN" if horn_mode else "DODGE"),HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)

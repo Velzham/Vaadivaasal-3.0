@@ -6,6 +6,8 @@ var prepare=0.0
 var forward=Vector3.BACK
 var lead=0
 var near_hand=0
+var along=Vector3.RIGHT
+var power=0.0
 var arms=[]   # {a,b,c,target:Node3D,pole:Vector3 (model-space hint)}
 
 func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
@@ -41,7 +43,11 @@ func _process_modification():
 		var T=inv*arm.t.global_position
 		var l1=S.distance_to(E)
 		var l2=E.distance_to(H)
-		var pole=arm.pole
+		var tangent=(inv.basis*along).normalized()
+		var direction=1.0 if i==near_hand else -1.0
+		var pole=-tangent*direction+Vector3.DOWN*.36
+		if i!=near_hand:pole=pole.lerp(arm.pole,power)
+		else:pole=pole.lerp(-tangent+Vector3.DOWN*1.1,power)
 		if prepare>0:
 			# Shoulder-relative targets remain in front even through a reversal.
 			var front=(inv.basis*forward).normalized()
@@ -73,7 +79,9 @@ func _process_modification():
 			var vertical=(inv.basis*Vector3.UP).normalized()
 			# Palm out in the guard. Lay the fingers over the hump at contact.
 			var guard=vertical*.84+ahead*.54 if i==lead else vertical*.54+ahead*.84
-			var wrap=ahead-vertical*(.08 if i==near_hand else .32)
+			var wrap=tangent*direction+ahead*.3-vertical*.3
+			if i!=near_hand:wrap=wrap.lerp(ahead-vertical*.48,power)
+			else:wrap=wrap.lerp(ahead+tangent*.18-vertical*.16,power)
 			_swing(sk,arm.c,knuckle-wrist,wrap.lerp(guard,prepare),1.0)
 			if prepare>0 and i==lead:
 				for id in arm.digits:
