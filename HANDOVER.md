@@ -22,3 +22,8 @@ Completed: skin.gdshader remaps only Veeran skin vertex colour (red → natural 
 Verified: PASS play.gd run, 3 holds win, 81 FPS avg (baseline 84), 58 MiB static. PASS close-up and grip captures in REF/.../checkpoint-c1 (arena.before.gd = rollback). NOT RUN: M3 hardware, owner visual review.
 Defects: CPUParticles3D rendered a black ball at the emitter. Use GPUParticles3D only. Dome-hands over hump still approximate. This folder is not a git repo, so no commit exists.
 Next: owner reviews skin tone (skin_tone in skin.gdshader). Then hold-pose hand contact and bull respiration tracks.
+
+## C2 · Stride 03 corrective shape keys
+Git repo started (tag godot-c1 = baseline). Stride03.glb re-exported by bull_c2.py (ext.py samples weights; both in REF/.../Godot-Stride03-20261218) with 36 morph targets (no normals): Flank expansion, Triceps bearing N/F (idle), C Load 01–15 (charge), R Load 01–18 (run). morph.json holds 30 fps weights. arena.gd morph_tracks() injects them as blend-shape tracks. Master never saved.
+Verified: PASS 3-hold run, 80 FPS avg (C1 81), morph values seen live in idle and charge. Run-clip loads not observed live. glb 15→30 MB. Owner visual review pending.
+Pending (priority order): speed-driven locomotion blend and foot planting; hand-to-hump grip contact (IK); bull behaviours; secondary motion. Reference clips exist only for idle, ready_stance, charge and run, so pawing, head toss, buck and jump need new source motion.

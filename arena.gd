@@ -141,6 +141,16 @@ const FADE={"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,
 func fade_time(src,dst):
  return FADE.get(str(src)+">"+str(dst),.2)
 
+# Stride 03 corrective shape keys, sampled from the master and step8 Blender actions at 30 fps.
+func morph_tracks(actor:Node3D,clip_name:String,weights:Dictionary):
+ var clip:Animation=actor.get_node("AnimationPlayer").get_animation(clip_name)
+ for shape in weights:
+  var idx=clip.add_track(Animation.TYPE_BLEND_SHAPE)
+  clip.track_set_path(idx,NodePath("Rig/Skeleton3D/Bull:"+shape))
+  clip.track_set_interpolation_type(idx,Animation.INTERPOLATION_LINEAR)
+  var vals=weights[shape]
+  for i in vals.size():clip.track_insert_key(idx,i/30.0,float(vals[i]))
+
 func motion_tree(actor:Node3D,states:Dictionary):
  var player:AnimationPlayer=actor.get_node("AnimationPlayer")
  var machine=AnimationNodeStateMachine.new()
@@ -204,6 +214,10 @@ func _ready():
  add_child(bull)
  bull.scale=Vector3.ONE*1.49
  var master="Delhi • Rig | Walk 1–48  Idle 61–138"
+ var morph=JSON.parse_string(FileAccess.get_file_as_string("res://morph.json"))
+ morph_tracks(bull,master,morph.idle)
+ morph_tracks(bull,"charge",morph.charge)
+ morph_tracks(bull,"run",morph.run)
  bull_motion=motion_tree(bull,{"breathe":master,"load":"ready_stance","dash":"charge","carry":"run"})
  veeran=load("res://Veeran.glb").instantiate()
  add_child(veeran)
