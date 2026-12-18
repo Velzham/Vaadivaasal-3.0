@@ -35,6 +35,11 @@ var stam=ColorRect.new()
 # Rider movement (px/s). 50 px = 1 m. Clip native speeds: walk 1.1, jog 5.25, sprint 6.6 m/s.
 const RUN_V=290.0
 const SPRINT_V=420.0
+const SNEAK_V=115.0   # hold C or Ctrl: quiet. Touch: a light push on the stick walks quietly
+var noise_r=0.0
+var cone_mesh:MeshInstance3D
+var cone_mat:StandardMaterial3D
+var alert_lbl=Label.new()
 const DODGE_V=640.0   # px/s at the start of the roll, eases out
 const DODGE_T=.42     # whole roll
 const DODGE_INV=Vector2(.04,.34)   # invulnerable window inside the roll (s from start)
@@ -535,8 +540,16 @@ func _ready():
  skin_fix()
  make_ik()
  make_dust()
+ make_cone()
  overlay=CanvasLayer.new()
  add_child(overlay)
+ overlay.add_child(alert_lbl)
+ alert_lbl.add_theme_font_size_override("font_size",54)
+ alert_lbl.add_theme_color_override("font_outline_color",VVTheme.DEEP)
+ alert_lbl.add_theme_constant_override("outline_size",10)
+ alert_lbl.size=Vector2(80,70)
+ alert_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ alert_lbl.visible=false
  for y in [0,670]:
   var bar=ColorRect.new()
   bar.color=VVTheme.BAR_BG
@@ -656,6 +669,31 @@ func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot
  add_child(d)
  return d
 
+func make_cone():
+ # Awareness cone on the ground: shows where the bull is looking. Built once per bull.
+ var half=BullBrain.new(ai,1.0).cone
+ var sight=BullBrain.new(ai,1.0).sight
+ var st_=SurfaceTool.new()
+ st_.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var seg=14
+ for i in seg:
+  var a0=-half+2.0*half*i/seg
+  var a1=-half+2.0*half*(i+1)/seg
+  st_.add_vertex(Vector3.ZERO)
+  st_.add_vertex(Vector3(sin(a1),0,cos(a1)))
+  st_.add_vertex(Vector3(sin(a0),0,cos(a0)))
+ cone_mat=StandardMaterial3D.new()
+ cone_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ cone_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ cone_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+ cone_mesh=MeshInstance3D.new()
+ cone_mesh.mesh=st_.commit()
+ cone_mesh.material_override=cone_mat
+ cone_mesh.scale=Vector3.ONE*sight*.02
+ cone_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ cone_mesh.visible=false
+ add_child(cone_mesh)
+
 func make_dust():
  var gt=GradientTexture2D.new()
  gt.fill=GradientTexture2D.FILL_RADIAL
@@ -721,6 +759,7 @@ func _physics_process(dt):
  dodge_buf=maxf(0.0,dodge_buf-dt)
  var dash_pressed=dodge_buf>0 or Input.is_key_pressed(KEY_E) or touch.take_dash()
  var sprint=Input.is_key_pressed(KEY_SHIFT) or touch.sprint
+ var sneak=Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)
 
  if ready_to_start:
   if grip or move.length()>0:
@@ -760,13 +799,14 @@ func _physics_process(dt):
    var k=clampf(1.0-el/DODGE_T,0,1)
    vel=dodge_dir*DODGE_V*(.15+.85*k*k)
   else:
-   var tv=move*(SPRINT_V if sprint else RUN_V)
+   var tv=move*(SNEAK_V if sneak else (SPRINT_V if sprint else RUN_V))
    var rate=ACC if tv.length()>.1 else DEC
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
    vel=vel.move_toward(tv,rate*dt)
   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
  # --- bull
- brain.tick(dt,p,down)
+ noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
+ brain.tick(dt,p,down,noise_r)
  b=brain.b
  for ev in brain.events:
   if ev=="skid":kick(burst,bull.position+Vector3(0,.1,0))
@@ -805,7 +845,7 @@ func _physics_process(dt):
    brain.release()
   if brain.escaped and outcome=="":outcome="escaped"
  else:
-  in_zone=brain.st!="emerge" and brain.st!="brake" and fwd>=ZONE_F.x and fwd<=ZONE_F.y and lat>=ZONE_L.x and lat<=ZONE_L.y and not down and brain.st!="calm"
+  in_zone=brain.catchable(p) and not down
   if grip and in_zone:
    caught=true
    grips+=1
@@ -975,6 +1015,19 @@ func draw_game(move):
  was_caught=caught
  was_dash=dash>0
  lane.visible=false
+ var show_cone=hunting and st in ["stalk","search","display","windup","assess","pivot","counter"]
+ cone_mesh.visible=show_cone
+ if show_cone:
+  cone_mesh.position=bull.position+Vector3(0,.04,0)
+  cone_mesh.rotation.y=PI/2-h
+  var al=brain.alert
+  cone_mat.albedo_color=Color(VVTheme.IVORY,.16).lerp(Color(VVTheme.RED,.28),clampf(al*1.4-.2,0,1))
+ alert_lbl.visible=hunting and st in ["stalk","search","display","windup","assess","pivot","counter"] and brain.alert>.12
+ if alert_lbl.visible:
+  var ap=camera.unproject_position(bull.position+Vector3(0,3.0,0))*Vector2(1280.0/get_viewport().get_visible_rect().size.x,720.0/get_viewport().get_visible_rect().size.y)
+  alert_lbl.position=ap-Vector2(40,35)
+  alert_lbl.text="!" if brain.alert>=.5 else "?"
+  alert_lbl.add_theme_color_override("font_color",VVTheme.RED if brain.alert>=.5 else VVTheme.GOLD)
  meter.size=Vector2(1280*clampf(hold/HOLD_WIN,0,1),5)
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
@@ -995,6 +1048,6 @@ func draw_game(move):
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
- cue.text="WASD Move    SHIFT Sprint    E Dodge roll           •           "+hint+"           •           P   Pause      R   Retry"
+ cue.text="WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
 
-const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you"}
+const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!"}

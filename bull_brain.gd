@@ -41,6 +41,16 @@ var log={}
 var chain=0              # attacks chained without a pause
 var chain_next=""
 var hook_cd=0.0
+# Awareness. The bull sees inside a cone and hears footsteps inside a noise radius.
+var alert=0.0          # 0 unaware .. 1 locked on. Hunts at 0.5 or more.
+var known=Vector2(560,245)   # last place it sensed Veeran
+var blind_t=0.0        # time Veeran has stood in the blind catch zone
+var scan_t=0.0
+var cone=1.1           # half angle of vision (rad)
+var sight=360.0
+const ZONE_F=Vector2(-115.0,45.0)   # catch zone in the bull's frame (px): hips to shoulder
+const ZONE_L=Vector2(26.0,105.0)    # beside the flank
+const BLIND=1.0        # rad from the heading: beyond this he is in the blind spot
 var root_mode=false     # true while the bull roots: the warning before a charge
 
 func _init(a:BullAI,mult:float):
@@ -50,6 +60,8 @@ func _init(a:BullAI,mult:float):
 	var stb=ai.stubborn()
 	hunt_limit=lerpf(14.0,38.0,clampf(ag*.6+stb*.4,0,1))
 	max_charges=2+int(round(ag*5.0))
+	cone=lerpf(.95,1.25,ag)
+	sight=lerpf(320.0,430.0,ai.cunning())
 
 func note(k:String):
 	log[k]=log.get(k,0)+1
@@ -99,13 +111,51 @@ func start_calm():
 	calm=true
 	go("calm",3.0)
 
-func tick(dt:float,p:Vector2,knocked:bool):
+# Geometry of the catch zone: beside or behind the shoulder, outside the bull's line of sight.
+func zone_geometry(p:Vector2)->bool:
+	var hh=hv()
+	var rel=p-b
+	var f=rel.dot(hh)
+	var l=absf(rel.x*hh.y-rel.y*hh.x)
+	return f>=ZONE_F.x and f<=ZONE_F.y and l>=ZONE_L.x and l<=ZONE_L.y
+
+func catchable(p:Vector2)->bool:
+	if st in ["emerge","brake","calm","carry"]:return false
+	return zone_geometry(p) and front_diff(p)>=BLIND
+
+func sense(dt:float,p:Vector2,noise:float):
+	var dp=b.distance_to(p)
+	var rate=0.0
+	if dp<sight and front_diff(p)<cone:rate=2.2 if dp<200.0 else 1.1
+	if dp<noise:rate=maxf(rate,clampf(noise/90.0,.5,3.2))
+	if rate>0.0:
+		alert=minf(1.0,alert+rate*dt)
+		known=p
+	else:
+		alert=maxf(0.0,alert-.3*dt)
+
+func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0):
 	t-=dt
 	hook_cd=maxf(0.0,hook_cd-dt)
 	gore_open=false
-	if st in ["stalk","display","windup","charge","hook","recover","pivot"]:hunt_t+=dt
-	var d=b.distance_to(p)
-	var a=ang_to(p)
+	if st in ["stalk","display","windup","charge","hook","recover","pivot","search","counter"]:hunt_t+=dt
+	if st!="carry":sense(dt,p,noise)
+	# It aims at Veeran only while alert; otherwise at the last place it sensed him.
+	var tp=p if (alert>=.5 or st in ["charge","hook"]) else known
+	var d=b.distance_to(tp)
+	var dp=b.distance_to(p)
+	var a=ang_to(tp)
+	# Blind-spot reaction: if he lingers in the blind zone without grabbing, the bull spins on him.
+	if catchable(p):blind_t+=dt
+	else:blind_t=maxf(0.0,blind_t-dt*2.0)
+	var react=lerpf(.9,.35,clampf(ai.aggression()*.5+ai.cunning()*.5,0,1)) if alert>=.5 else 1.6
+	if blind_t>react and st in ["stalk","display","windup","pivot","search","assess"]:
+		blind_t=0.0
+		alert=1.0
+		known=p
+		turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
+		go("counter",.5)
+		return
 	var ag=ai.aggression()
 	var cun=ai.cunning()
 	match st:
@@ -131,9 +181,40 @@ func tick(dt:float,p:Vector2,knocked:bool):
 			set_clip("alert_scan",1.0,.3)
 			if t<=0:
 				go("stalk")
+		"search":
+			if hunt_t>hunt_limit:return begin_escape()
+			if alert>=.5:
+				go("stalk")
+				return
+			if b.distance_to(known)>45.0:
+				face(ang_to(known),1.5,dt)
+				spd=move_toward(spd,70.0,220.0*dt)
+				b+=hv()*spd*dt
+				set_clip("walk",maxf(spd,30.0)/55.0,.3)
+				clamp_inside()
+			else:
+				# At the last known spot: look left and right.
+				spd=move_toward(spd,0.0,300.0*dt)
+				scan_t+=dt
+				h+=cos(scan_t*1.7)*1.1*dt
+				set_clip("alert_scan",1.0,.3)
+		"counter":
+			# Spin on a rider in the blind zone, then hook or stalk.
+			spd=move_toward(spd,0.0,500.0*dt)
+			set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.9,.1)
+			face(ang_to(p),6.0,dt)
+			if t<=0:
+				if dp<150.0 and front_diff(p)<1.3:
+					hook_cd=0.0
+					return begin_hook()
+				go("stalk")
 		"stalk":
 			if hunt_t>hunt_limit or charges>=max_charges:
 				return begin_escape()
+			if alert<.5:
+				scan_t=0.0
+				go("search")
+				return
 			var spd_t=lerpf(95.0,205.0,ag)
 			var aim=a+approach_off
 			var diff=absf(wrap_a(aim-h))
@@ -148,7 +229,7 @@ func tick(dt:float,p:Vector2,knocked:bool):
 			if spd>105.0:set_clip("trot",spd/150.0,.25)
 			else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
 			clamp_inside()
-			if d<85.0 and front_diff(p)<.9 and hook_cd<=0:
+			if dp<85.0 and front_diff(p)<.9 and hook_cd<=0:
 				return begin_hook()
 			if d<150.0 and hook_cd>0 and diff<.6 and charges<max_charges:
 				feints=1
@@ -161,7 +242,7 @@ func tick(dt:float,p:Vector2,knocked:bool):
 			spd=move_toward(spd,0.0,300.0*dt)
 			b+=hv()*spd*dt
 			face(a,(.8 if root_mode else 2.0+1.0*ag),dt)
-			if d<95.0 and front_diff(p)<.9 and hook_cd<=0:
+			if dp<95.0 and front_diff(p)<.9 and hook_cd<=0:
 				return begin_hook()
 			if t<=0:
 				root_mode=false
@@ -233,7 +314,7 @@ func tick(dt:float,p:Vector2,knocked:bool):
 				after_skid=true
 				if chain<2 and charges<max_charges and ai.rng.randf()<.2+.65*ag:
 					chain+=1
-					if d<175.0 and front_diff(p)<1.2:
+					if dp<175.0 and front_diff(p)<1.2:
 						return begin_hook()
 					feints=1
 					displays=0
