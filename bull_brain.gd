@@ -41,6 +41,7 @@ var log={}
 var chain=0              # attacks chained without a pause
 var chain_next=""
 var hook_cd=0.0
+var root_mode=false     # true while the bull roots: the warning before a charge
 
 func _init(a:BullAI,mult:float):
 	ai=a
@@ -155,14 +156,15 @@ func tick(dt:float,p:Vector2,knocked:bool):
 				return
 			if d<250.0+90.0*ag and diff<.6:
 				approach_off=0.0
-				enter_display()
+				enter_display("root_ground" if ai.rng.randf()<root_chance() else "")
 		"display":
 			spd=move_toward(spd,0.0,300.0*dt)
 			b+=hv()*spd*dt
-			face(a,2.0+1.0*ag,dt)
+			face(a,(.8 if root_mode else 2.0+1.0*ag),dt)
 			if d<95.0 and front_diff(p)<.9 and hook_cd<=0:
 				return begin_hook()
 			if t<=0:
+				root_mode=false
 				displays+=1
 				# Cunning bulls wait through one more display before they commit.
 				if displays<2 and ai.rng.randf()<cun*.45:
@@ -290,19 +292,22 @@ func tick(dt:float,p:Vector2,knocked:bool):
 			set_clip("weight_shift",1.0,.4)
 
 var clip_len=Callable()
-func enter_display():
-	var c=ai.pick_display()
+func root_chance()->float:
+	return clampf(.5+.4*ai.aggression()+.1*ai.stubborn(),0,.97)
+
+func enter_display(force:String=""):
+	var c=force if force!="" else ai.pick_display()
+	root_mode=(c=="root_ground")
 	var l=clip_len.call(c) if clip_len.is_valid() else 1.5
+	if root_mode:
+		# Held long enough to read: 1.15 s (fierce) to 1.4 s (calm).
+		var dur=lerpf(1.4,1.15,ai.aggression())
+		go("display",dur)
+		set_clip(c,clampf(l/dur,.5,1.6),.2)
+		return
 	var sc=clampf(l/1.0,1.0,2.0)
 	go("display",minf(l/sc,1.0))
 	set_clip(c,sc,.3)
-
-func pick_display_clip():
-	return ai.pick_display()
-
-# Horns or body connected with the rider.
-func on_gore():
-	if st=="charge":end_charge()
 
 func begin_hook():
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0

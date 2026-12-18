@@ -82,7 +82,7 @@ var emph_on=false
 # Gains per display clip (rotation away from first frame) tuned to read on a phone in landscape.
 const EMPH={
  "head_toss":{"neck1":4.5,"neck2":4.5,"head":5.5,"ear_L":2.5,"ear_R":2.5,"dew1":2.0},
- "root_ground":{"neck1":1.9,"neck2":1.9,"head":2.0,"fN_hum":1.3},
+ "root_ground":{"neck1":3.4,"neck2":3.4,"head":3.8,"chest":1.6,"fN_hum":1.5,"fN_rad":1.3,"fN_can":1.3},
  "snort":{"neck1":4.0,"neck2":4.0,"head":3.6,"ear_L":2.5,"ear_R":2.5,"dew1":2.0,"dew2":2.0},
  "paw_ground":{"fN_hum":1.8,"fN_rad":1.5,"fN_can":1.5,"neck1":2.4,"neck2":2.4,"head":2.6},
  "scrape_ground":{"fN_hum":1.5,"fN_rad":1.4,"neck1":1.8,"head":1.9},
@@ -125,6 +125,9 @@ var puff:GPUParticles3D
 var vapor:GPUParticles3D
 var hoofdust:GPUParticles3D
 var cue_clock=0.0
+var soil:GPUParticles3D
+var root_clock=0.0
+var root_beat=0
 var cue_fired=0
 var dust_tex:Texture2D
 const TEAL=VVTheme.HEX_TEAL
@@ -451,8 +454,30 @@ func bull_play(key:String,fade:float=.3,scale:float=1.0):
   emph_on=EMPH.has(key)
  bull_tree.set("parameters/pace/scale",scale)
 
-const CUES={"paw_ground":[["hoof",.30],["hoof",.62],["hoof",.94]],"scrape_ground":[["hoof",.35],["hoof",.7]],"root_ground":[["head",.45],["head",.85]],"snort":[["vapor",.35],["vapor",.8]],"head_lower_raise":[["head",.5]],"head_toss":[["vapor",.3]],"horn_sweep":[["hoof",.35]]}
+const CUES={"paw_ground":[["hoof",.30],["hoof",.62],["hoof",.94]],"scrape_ground":[["hoof",.35],["hoof",.7]],"snort":[["vapor",.35],["vapor",.8]],"head_lower_raise":[["head",.5]],"head_toss":[["vapor",.3]],"horn_sweep":[["hoof",.35]]}
+func root_fx(dt:float):
+ # Rooting: head down, horns dig, soil is thrown and the front hoof scrapes. Beats every 0.2 s.
+ if brain==null or brain.st!="display" or not brain.root_mode:
+  root_clock=0.0
+  root_beat=0
+  return
+ root_clock+=dt
+ var sk=bull_skel
+ var hp=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("head")).origin
+ while root_clock>=.18*root_beat+.12:
+  root_beat+=1
+  var ground=Vector3(hp.x+hvw.x*.5,.05,hp.z+hvw.z*.5)
+  soil.process_material.direction=Vector3(-hvw.x*.6,1.0,-hvw.z*.6)
+  kick(soil,ground)
+  if root_beat%2==0:
+   var fh=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("fN_hoof")).origin
+   kick(hoofdust,Vector3(fh.x,.06,fh.z))
+  if root_beat%2==1:kick(puff,ground+Vector3(0,.15,0))
+  if root_beat%3==0:kick(burst,ground+Vector3(hvw.x*.2,.1,hvw.z*.2))
+  shake=maxf(shake,.012)
+
 func cue_tick(dt:float):
+ root_fx(dt)
  # Dust and breath cues make pitch-only motions readable from the high game camera.
  if brain==null or not CUES.has(bull_key) or brain.st!="display":return
  cue_clock+=dt*bull_scale
@@ -649,6 +674,13 @@ func make_dust():
  burst=dust_node(34,.9,.9,Vector2(1.2,3.0),.46,true)
  vapor=dust_node(12,.7,.45,Vector2(.5,1.2),.55,true,Color(1,.97,.9))
  hoofdust=dust_node(14,.55,.55,Vector2(.7,1.7),.5,true)
+ soil=dust_node(48,.9,.5,Vector2(2.6,5.2),.95,true,Color(.33,.18,.08))
+ soil.process_material.gravity=Vector3(0,-9.0,0)
+ soil.process_material.damping_min=.2
+ soil.process_material.damping_max=.5
+ soil.process_material.spread=70
+ soil.process_material.scale_curve=null
+ soil.process_material.emission_sphere_radius=.18
 
 func kick(node:GPUParticles3D,pos:Vector3):
  node.global_position=pos
@@ -957,6 +989,7 @@ func draw_game(move):
  touch.queue_redraw()
  hud.text="VAADI VAASAL      /      JALLIKATTU                   HOLD THE BULL BEFORE IT ESCAPES                    %d FPS" % Engine.get_frames_per_second()
  var hint=HINTS.get(st,"")
+ if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if in_zone:hint="Press SPACE / HOLD now"
  if caught:hint="HOLD %d%%    GRIP %d%%" % [int(hold/HOLD_WIN*100),int(maxf(stamina,0)*100)]
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
