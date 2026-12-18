@@ -51,6 +51,13 @@ func run():
 				var sy=absf(l.y/-l.z)/tan(deg_to_rad(cam.fov*.5))*asp
 				worst=maxf(worst,maxf(sx,sy))
 	check("both actors inside the frame in every shot",worst<=1.0,"worst %.2f of half frame"%worst)
+	var edge=Vector3(7,0,4.8)
+	rig.cut(edge,edge+Vector3.RIGHT,Vector3.RIGHT,1.5)
+	check("rail cut keeps working distance",rig.cut_pos.distance_to(edge)>7 and absf(rig.cut_pos.z)<Gallery.RAIL_Z)
+	rig.punch=4.0
+	s.merge({"b":edge,"p":edge+Vector3.RIGHT,"caught":false,"air":2.0,"st":"toss"},true)
+	rig.update(1.0/120.0,s)
+	check("impact fits hooves and airborne rider",cam.fov+.01>=BroadcastCam.fit_fov(cam.position,rig.cut_look,[edge,s.p+Vector3.UP*3.85],root.get_visible_rect().size.aspect()))
 	var far={"b":Vector3(12,0,0),"p":Vector3(-6,0,0),"hv":Vector3.RIGHT,"st":"escape","caught":false,"air":0.0,"spd":8.0,"started":true}
 	for i in 600:rig.update(1.0/120.0,far)
 	check("escape follows the bull alone",rig.fov<45.0,"%.1f"%rig.fov)

@@ -9,7 +9,7 @@ const FOV_WIDE=50.0
 const FOV_MED=27.0
 const FOV_TIGHT=15.0
 const CUT_DIST=11.0       # iso camera distance from the action
-const CUT_HEIGHT=3.4
+const CUT_HEIGHT=4.2
 
 var cam:Camera3D
 var look=Vector3(0,.8,0)
@@ -54,8 +54,11 @@ func cut(b:Vector3,p:Vector3,hv:Vector3,secs:float):
 	cut_pos=c+n*side*CUT_DIST+Vector3(0,CUT_HEIGHT,0)
 	cut_pos.x=clampf(cut_pos.x,Gallery.X0+.5,Gallery.X1-.5)
 	cut_pos.z=clampf(cut_pos.z,-(Gallery.RAIL_Z-.7),Gallery.RAIL_Z-.7)   # inside the rails, never in the galleries
-	cut_look=c+hv*.5+Vector3(0,1.3,0)
-	cut_fov=40.0
+	# If the rail shortens the boom, slide downfield for an oblique view.
+	if cut_pos.distance_to(c)<8.0:
+		cut_pos.x=c.x+(6.5 if c.x<Gallery.X1-7.0 else -6.5)
+	cut_look=c+hv*.35+Vector3(0,1.5,0)
+	cut_fov=51.0
 	cut_t=secs
 
 func plan(s:Dictionary)->Dictionary:
@@ -150,22 +153,28 @@ func update(dt:float,s:Dictionary):
 		pl.look=mid.lerp(s.b+Vector3(0,.9,0),.25)
 	pl.fov=maxf(pl.fov,fit_fov(TOWER,pl.look,pts,aspect))
 	look=look.lerp(pl.look,1.0-exp(-dt*pl.rate))
-	var k=pl.zoom*2.0 if pl.fov>fov else pl.zoom*.7
-	fov=lerpf(fov,pl.fov,1.0-exp(-dt*k))
-	fov=clampf(maxf(fov,fit_fov(TOWER,look,pts,aspect)),8.0,75.0)
+	var k=pl.zoom*1.45 if pl.fov>fov else pl.zoom*.72
+	fov=move_toward(fov,lerpf(fov,pl.fov,1.0-exp(-dt*k)),dt*32.0)
+	var safe=fit_fov(TOWER,look,pts,aspect)
+	fov=clampf(maxf(fov,safe),8.0,75.0)
 	punch=lerpf(punch,0.0,1.0-exp(-dt*5.5))
 	var jitter=Vector3(sin(clock*91.0),cos(clock*77.0),0)*shake*.012
 	if cut_t>0.0:
 		cut_t-=dt
-		if pts.size()>=2:cut_look=cut_look.lerp((s.b+s.p)*.5+Vector3(0,1.2,0),1.0-exp(-dt*5.0))
-		cut_fov=maxf(lerpf(cut_fov,34.0,1.0-exp(-dt*1.5)),fit_fov(cut_pos,cut_look,pts,aspect))
+		if pts.size()>=2:
+			var centre=(s.b+s.p)*.5+Vector3.UP*(1.25+s.air*.5)
+			cut_look=cut_look.lerp(centre,1.0-exp(-dt*6.0))
+			pts.append(s.b)
+			pts.append(s.p+Vector3.UP*(1.85+s.air))
+		var required=fit_fov(cut_pos,cut_look,pts,aspect)
+		cut_fov=maxf(lerpf(cut_fov,44.0,1.0-exp(-dt*1.3)),required)
 		cam.position=cut_pos
 		cam.look_at(cut_look)
-		cam.fov=minf(cut_fov-punch*.5,75.0)
+		cam.fov=minf(maxf(required,cut_fov-punch*.5),85.0)
 		shot="iso"
 	else:
 		cam.position=TOWER
 		cam.look_at(look)
-		cam.fov=maxf(8.0,fov-punch)
+		cam.fov=clampf(fov-punch,minf(safe,75.0),75.0)
 	cam.rotate_object_local(Vector3.RIGHT,jitter.y)
 	cam.rotate_object_local(Vector3.UP,jitter.x)
