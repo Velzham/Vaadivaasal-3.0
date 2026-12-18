@@ -27,3 +27,9 @@ Next: owner reviews skin tone (skin_tone in skin.gdshader). Then hold-pose hand 
 Git repo started (tag godot-c1 = baseline). Stride03.glb re-exported by bull_c2.py (ext.py samples weights; both in REF/.../Godot-Stride03-20261218) with 36 morph targets (no normals): Flank expansion, Triceps bearing N/F (idle), C Load 01–15 (charge), R Load 01–18 (run). morph.json holds 30 fps weights. arena.gd morph_tracks() injects them as blend-shape tracks. Master never saved.
 Verified: PASS 3-hold run, 80 FPS avg (C1 81), morph values seen live in idle and charge. Run-clip loads not observed live. glb 15→30 MB. Owner visual review pending.
 Pending (priority order): speed-driven locomotion blend and foot planting; hand-to-hump grip contact (IK); bull behaviours; secondary motion. Reference clips exist only for idle, ready_stance, charge and run, so pawing, head toss, buck and jump need new source motion.
+
+## C3 · Speed-driven locomotion
+Veeran.glb rebuilt by h3_c3.py (adds Walk_Loop; same rig). arena.gd: "loco" state = BlendSpace1D Idle 0 / Walk 1.6 / Jog 4.2 m/s plus TimeScale. vis_v follows the player with 22 m/s² acceleration and 34 m/s² braking. Pace = speed ÷ native clip speed (Jog 5.25, Walk about 1.1 m/s, estimated from clips). Dodge Sprint ×1.6. Hold legs ×0.55 to match the 2.9 m/s carry. Gameplay and positions unchanged.
+Verified: PASS 3-hold run, 79 FPS avg. Foot slip (slip.gd, stance foot world speed at 4.2 m/s): about 0.4–1.0 m/s, was about 1.9. Small sample, noisy. PASS 8-frame run strip (checkpoint-c1/run-strip-c3.png) shows no clipping. NOT RUN: slow-motion review against reference footage, owner review, M3 hardware.
+Known limits: Walk/Jog blend is not phase-matched (only used during ramps). Native speeds are estimates. Turn speed is still the old 0.21 lerp.
+Pending: hand-to-hump IK, bull behaviour clips (only idle, ready_stance, charge, run exist), ear/tail/dewlap/towel secondary motion.

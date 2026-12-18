@@ -3,7 +3,9 @@ var bull:Node3D
 var bull_motion:AnimationNodeStateMachinePlayback
 var man_motion:AnimationNodeStateMachinePlayback
 var bull_state="breathe"
-var man_state="stand"
+var man_state="loco"
+var man_tree:AnimationTree
+var vis_v=0.0
 var veeran:Node3D
 var camera=Camera3D.new()
 var lane:MeshInstance3D
@@ -134,7 +136,7 @@ func field():
    add_child(combined)
 
 var ease_curve=Curve.new()
-const FADE={"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,"brace>run":.16,"run>brace":.18,
+const FADE={"loco>brace":.26,"brace>loco":.30,"loco>dodge":.07,"dodge>loco":.20,"loco>hold":.10,"hold>loco":.30,"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,"brace>run":.16,"run>brace":.18,
 "run>dodge":.07,"dodge>run":.16,"stand>dodge":.07,"dodge>stand":.20,"brace>dodge":.06,"dodge>brace":.18,
 "run>hold":.10,"stand>hold":.10,"brace>hold":.08,"dodge>hold":.08,"hold>stand":.34,"hold>run":.26,"hold>brace":.30,"hold>dodge":.10,
 "breathe>load":.34,"load>breathe":.40,"load>dash":.10,"dash>carry":.16,"carry>dash":.16,"carry>breathe":.45,"dash>breathe":.40,"breathe>dash":.12,"load>carry":.14,"carry>load":.30,"dash>load":.30,"breathe>carry":.14}
@@ -166,6 +168,32 @@ func motion_tree(actor:Node3D,states:Dictionary):
    node.loop_mode=Animation.LOOP_LINEAR
   elif state in ["load","dash","carry"]:
    clip.length={"load":36,"dash":15,"carry":18}[state]/30.0
+  if state=="loco":
+   # Speed-driven locomotion: idle, walk and jog blend by ground speed. Time scale follows speed to plant feet.
+   var combo=AnimationNodeBlendTree.new()
+   var space=AnimationNodeBlendSpace1D.new()
+   space.min_space=0.0
+   space.max_space=4.5
+   space.sync=true
+   for pair in [["Idle",0.0],["Walk",1.6],["Jog_Fwd",4.2]]:
+    var an=AnimationNodeAnimation.new()
+    an.animation=pair[0]
+    player.get_animation(pair[0]).loop_mode=Animation.LOOP_LINEAR
+    space.add_blend_point(an,pair[1])
+   combo.add_node("space",space)
+   combo.add_node("speed",AnimationNodeTimeScale.new())
+   combo.connect_node("speed",0,"space")
+   combo.connect_node("output",0,"speed")
+   machine.add_node(state,combo)
+   continue
+  if state=="dodge":
+   var combo=AnimationNodeBlendTree.new()
+   combo.add_node("clip",node)
+   combo.add_node("speed",AnimationNodeTimeScale.new())
+   combo.connect_node("speed",0,"clip")
+   combo.connect_node("output",0,"speed")
+   machine.add_node(state,combo)
+   continue
   if state=="hold":
    # Keep running below the waist while reaching over the hump.
    var combo=AnimationNodeBlendTree.new()
@@ -180,9 +208,11 @@ func motion_tree(actor:Node3D,states:Dictionary):
     if not (bone in ["pelvis","root"] or bone.begins_with("thigh") or bone.begins_with("calf") or bone.begins_with("foot") or bone.begins_with("ball")):
      reach.set_filter_path(path,true)
    combo.add_node("stride",legs)
+   combo.add_node("pace",AnimationNodeTimeScale.new())
+   combo.connect_node("pace",0,"stride")
    combo.add_node("upper",node)
    combo.add_node("reach",reach)
-   combo.connect_node("reach",0,"stride")
+   combo.connect_node("reach",0,"pace")
    combo.connect_node("reach",1,"upper")
    combo.connect_node("output",0,"reach")
    machine.add_node(state,combo)
@@ -201,7 +231,11 @@ func motion_tree(actor:Node3D,states:Dictionary):
  tree.anim_player=tree.get_path_to(player)
  tree.tree_root=machine
  tree.active=true
- if states.has("hold"):tree.set("parameters/hold/reach/blend_amount",1.0)
+ if states.has("hold"):
+  tree.set("parameters/hold/reach/blend_amount",1.0)
+  tree.set("parameters/hold/pace/scale",.55)
+  tree.set("parameters/dodge/speed/scale",1.6)
+  man_tree=tree
  var playback=tree.get("parameters/playback")
  playback.start(states.keys()[0])
  return playback
@@ -221,7 +255,7 @@ func _ready():
  bull_motion=motion_tree(bull,{"breathe":master,"load":"ready_stance","dash":"charge","carry":"run"})
  veeran=load("res://Veeran.glb").instantiate()
  add_child(veeran)
- man_motion=motion_tree(veeran,{"stand":"Idle","brace":"Crouch_Idle","run":"Jog_Fwd","dodge":"Sprint","hold":"Push"})
+ man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Sprint","hold":"Push"})
  veeran.rotation.y=-PI/2
  skin_fix()
  make_dust()
@@ -407,7 +441,7 @@ func draw_game(move):
   bull_motion.travel(clip)
   bull_state=clip
  veeran.position=world(p)
- var action="brace" if phase=="charge" and absf(b.x-p.x)<155 and not missed else "stand"
+ var action="brace" if phase=="charge" and absf(b.x-p.x)<155 and not missed else "loco"
  var aim=Vector2(signf(b.x-p.x),.22)
  if caught:
   var side=signf(p.y-b.y)
@@ -416,13 +450,20 @@ func draw_game(move):
   action="hold"
  elif move.length()>0:
   aim=move
-  action="dodge" if dash>0 else "run"
+  action="dodge" if dash>0 else "loco"
  if action=="brace":veeran.position.y=-.038
+ # Visual ground speed follows the player with short acceleration and braking ramps.
+ var run_v=210*.02 if (move.length()>0 and action=="loco") else 0.0
+ vis_v=move_toward(vis_v,run_v,(22.0 if run_v>vis_v else 34.0)/120.0)
+ var native=lerpf(1.1,5.25,clampf((vis_v-1.6)/2.6,0,1))
+ var pace=lerpf(1.0,vis_v/native,smoothstep(.1,.7,vis_v))
+ man_tree.set("parameters/loco/space/blend_position",vis_v)
+ man_tree.set("parameters/loco/speed/scale",pace)
  if action!=man_state:
   man_motion.travel(action)
   man_state=action
  veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.21)
- var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07 if action=="run" else 0.0)))
+ var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07*clampf(vis_v/4.2,0,1))))
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
  # Contact feedback: dust, impact shake and grip strain.
  bull_dust.global_position=bull.position+Vector3(-dir*.55,.06,0)
