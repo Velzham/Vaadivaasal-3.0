@@ -1,3 +1,6 @@
+## Tower at the south-east, facing west · feature/tower-top-center
+Owner: when the bull runs east, the tower faces west from the south edge. TOWER is now (16, 11.5, 8.5): beyond the open east end, beside the south wall, looking west down the run at the gate. Charges come toward the camera. Screen up is west-north-west, screen right is north. Move it with BroadcastCam.TOWER. NOT RUN: device. Visual approval pending.
+
 ## Tower moved to top centre · feature/tower-top-center
 Owner marked the tower at the top centre of the corner view. TOWER is now (-3, 11.5, 15.5): above the middle of the +z rail, turned slightly toward the gate. The +z rail is the low plinth and the crowd stands moved to -z. Everything else is unchanged. Change BroadcastCam.TOWER to try other spots: rails, stands, iso side and controls follow the sign of TOWER.z. NOT RUN: device. Visual approval pending.
 

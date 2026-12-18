@@ -4,7 +4,7 @@ extends RefCounted
 # football or cricket broadcast. A low iso camera is cut to for impacts. The tower position is fixed, so
 # screen up is always the same world direction. screen_to_world() maps keys and stick to it.
 # Units: metres (arena px x 0.02), seconds. fov is horizontal degrees.
-const TOWER=Vector3(-3.0,11.5,15.5)   # top centre of the old view: the far rail, slightly toward the gate
+const TOWER=Vector3(16.0,11.5,8.5)   # south-east, on the open east end beside the south wall, looking west down the run
 const FOV_WIDE=50.0
 const FOV_MED=27.0
 const FOV_TIGHT=15.0
