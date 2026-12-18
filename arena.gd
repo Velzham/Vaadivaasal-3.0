@@ -16,6 +16,7 @@ var bull_skel:Skeleton3D
 var hump_bone=-1
 var hand_pick=0
 var side_lock=1.0
+var fall_t=0.0
 var touch:TouchUI
 var overlay:CanvasLayer
 var doors={}
@@ -235,7 +236,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
    combo.connect_node("output",0,"speed")
    machine.add_node(state,combo)
    continue
-  if state=="dodge":
+  if state=="dodge" or state=="fall":
    var combo=AnimationNodeBlendTree.new()
    combo.add_node("clip",node)
    combo.add_node("speed",AnimationNodeTimeScale.new())
@@ -291,7 +292,8 @@ func motion_tree(actor:Node3D,states:Dictionary):
  if states.has("hold"):
   tree.set("parameters/hold/reach/blend_amount",1.0)
   tree.set("parameters/hold/pace/scale",.55)
-  tree.set("parameters/dodge/speed/scale",1.6)
+  tree.set("parameters/dodge/speed/scale",3.0)
+  tree.set("parameters/fall/speed/scale",1.6)
   man_tree=tree
  if states.has("carry"):tree.set("parameters/carry/speed/scale",.6)
  var playback=tree.get("parameters/playback")
@@ -379,7 +381,7 @@ func _ready():
  build_bull_tree(master)
  veeran=load("res://Veeran.glb").instantiate()
  add_child(veeran)
- man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Sprint","hold":"Push"})
+ man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01"})
  veeran.rotation.y=-PI/2
  skin_fix()
  make_ik()
@@ -588,7 +590,9 @@ func _physics_process(dt):
     caught=true
     grips+=1
     speed=minf(145,(830-b.x if dir==1 else b.x-10)/(.65+dt))
-   elif p.distance_to(b)<35:missed=true
+   elif p.distance_to(b)<35:
+    missed=true
+    fall_t=1.25
   if hold>=.65 or b.x>=830 or b.x<=10:
    if hold>=.65:score+=1
    passes+=1
@@ -721,6 +725,13 @@ func draw_game(move):
  elif move.length()>0:
   aim=move
   action="dodge" if dash>0 else "loco"
+ if fall_t>0:
+  fall_t-=1.0/120.0
+  action="fall"
+  aim=Vector2(-dir,.0)
+ if (score>=3 or passes>=5) and over_t>.4 and not caught:
+  action="celebrate" if score>=3 else "loco"
+  aim=Vector2(0,1)
  if action=="brace":veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
  var run_v=210*.02 if (move.length()>0 and action=="loco") else 0.0

@@ -11,6 +11,8 @@ Earlier: skin shader, corrective shape keys (morph.json), speed-driven locomotio
 P3–P6 (functional, first pass): Home is now the main scene. Autoload GameState (game_state.gd) holds coins, xp, level, reputation, day, care/training points, bull roster, market. It saves to user://save.json after every change and loads on start. Screens share ui.gd and screen.gd: home, tholuvam (feed, groom, rest), training (4 drills, gains scale with condition), sandhai (buy/sell, up to 5 bulls, stock rerolls each day and scales with level). Home: switch bull, next day, new game. Arena reads the selected bull: Uyir feeds BullAI (displays, buck chance) and difficulty (charge speed from Body and level, lane tracking from Mind). Arena result records xp, coins, reputation, level-up and saves.
 ASSUMPTIONS (design V1.2 and the decision register are missing): Uyir = உடல் Body, இயல்பு Nature, அறிவு Mind, உறவு Bond, 0–100. Economy numbers, drill costs, XP curve (100 xp per level) and the three ring tiers are placeholders. Check them against the design documents.
 
+Veeran states added (Veeran.glb rebuilt by h3_c5.py with UAL clips): dodge = Roll (x3), fall = Death01 (x1.6) triggered when the charging bull hits him, celebrate = Dance on a win result. Jump_Start/Loop/Land and Hit_Chest are in the GLB but not wired (jump to hump, flinch, retreat). Thrown by a bucking bull is NOT bound to gameplay: buck is visual only, because a real throw would change win rates. Decide with the design documents.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.
@@ -26,6 +28,9 @@ Not verified: any run on a physical Android device or emulator (none attached). 
 | Veeran has no towel bone | Veeran.glb | minor | rig change needs approval |
 | Run-clip shape keys not observed live | morph tracks | minor | verify |
 | FPS dips to about 30 on first seconds (shader and particle compile) | startup | minor | pre-warm |
+| Fall recovery is an abrupt crossfade to idle, no get-up clip | arena.gd fall state | visible | add get-up (reverse Death01 or new clip) |
+| Roll dodge cut after about 0.16 s | arena.gd dodge state | visible | tune scale or lengthen dash |
+| No grip/stamina meter beyond the hold bar, no jump-to-hump | arena.gd | visible | per design |
 | Market can list a bull with the same name as an owned bull | game_state.gd | minor | unique names |
 | No unlock gating besides ring name and market quality; reputation unused | game_state.gd | visible | define per design |
 | Bull selection is a cycle button on Home, no preview of the bull model | home.gd | visible | selection screen with 3D preview |
