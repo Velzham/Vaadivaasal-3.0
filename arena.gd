@@ -15,6 +15,7 @@ var grip_w=0.0
 var ready_w=0.0         # one arm raised toward the hump: the catch cue
 var ready_hand=0
 var reaching=false
+var focusing=false
 var sneaking=false
 var bull_skel:Skeleton3D
 var hump_bone=-1
@@ -643,35 +644,22 @@ func make_ik():
 
 func grip_ik(side:float,dt:float):
  var catching=caught
- var ready=in_zone and not caught and fall_t<=0 and getup_t<=0
- var entering=ready and not reaching
- reaching=ready
- grip_w=move_toward(grip_w,1.0 if catching else 0.0,dt/(.16 if catching else .14))
- ready_w=move_toward(ready_w,1.0 if ready else 0.0,dt/(.2 if ready else .16))
- var any=maxf(grip_w,ready_w)
+ # Keep the lead arm up until the jump has brought the hump within reach.
+ var approach=catching and jump_t>jump_duration*.52
+ if focusing and not reaching:
+  var side_to_bull=(b-p).normalized()
+  ready_hand=1 if side_to_bull.x>=0 else 0
+ reaching=focusing
+ var prepare=focusing or approach
+ grip_w=move_toward(grip_w,1.0 if catching and not approach else 0.0,dt/(.12 if catching else .14))
+ ready_w=move_toward(ready_w,1.0 if prepare else 0.0,dt/(.13 if prepare else .14))
+ var any=minf(1.0,grip_w+ready_w)
  hand_ik.active=any>.001
  hand_ik.influence=smoothstep(0,1,any)
- for i in 2:
-  var w=grip_w
-  if i==ready_hand:w=any
-  hand_ik.arms[i].w=1.0 if any<.001 else clampf(w/any,0,1)
- if ready:
-  # Ready-to-grab pose: the near arm reaches up and out toward the hump.
-  var sd=signf((p-b).x*-sin(brain.h)+(p-b).y*cos(brain.h))
-  if sd==0:sd=1.0
-  var hp=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
-  var nr=Vector3(-hvw.z,0,hvw.x)
-  var tgt=hp+Vector3(0,.46,0)+nr*sd*.16-hvw*.05
-  # At the outer boundary, keep the hand above the shoulder even
-  # though the hump itself is still several metres away.
-  tgt.y=maxf(tgt.y,veeran.position.y+1.40+Vector2(tgt.x-veeran.position.x,tgt.z-veeran.position.z).length()*.72)
-  if entering:
-   var sk2:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
-   var hl=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("upperarm_l")).origin
-   var hr=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("upperarm_r")).origin
-   ready_hand=0 if hl.distance_to(tgt)<=hr.distance_to(tgt) else 1
-  var mark=hand_mark[ready_hand]
-  mark.global_position=tgt if entering else mark.global_position.lerp(tgt,1.0-exp(-32.0*dt))
+ hand_ik.lead=ready_hand
+ hand_ik.prepare=1.0-grip_w if ready_w>0 else 0.0
+ hand_ik.forward=Vector3(sin(veeran.rotation.y),0,cos(veeran.rotation.y))
+ for arm in hand_ik.arms:arm.w=1.0
  if not catching:return
  var h=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
  # One hand on the near flank, one on the crest. Pick the pairing once per grip.
@@ -1121,6 +1109,12 @@ func draw_game(move):
  if round_done() and over_t>.4 and not caught:
   action="celebrate" if outcome=="won" else "loco"
   aim=Vector2(0,1)
+ # Anticipation is visible even on the approach to the blind side.
+ focusing=hunting and not ready_to_start and not caught and not round_done() and action in ["loco","sneak","brace"] and d_bp<=BullBrain.GRAB_RADIUS
+ if focusing:
+  var hp=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
+  var toward=Vector2(hp.x-veeran.position.x,hp.z-veeran.position.z)
+  if toward.length()>.15:aim=toward.normalized()
  if action in ["brace","sneak"]:veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
  var run_v=vel.length()*.02 if action=="loco" else 0.0
@@ -1138,6 +1132,7 @@ func draw_game(move):
  if not caught:rider_roll=lerpf(rider_roll,0.0,.1)
  veeran.rotation.z=lerpf(veeran.rotation.z,rider_roll+clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
  var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
+ if focusing:lean=.115
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
  # Contact feedback: dust, impact shake and grip strain.
  bull_dust.global_position=bull.position-hvw*.55+Vector3(0,.06,0)

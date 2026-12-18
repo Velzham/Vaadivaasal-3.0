@@ -1,3 +1,7 @@
+## Round 3 · focus and tail follow-up
+Within 186 units Veeran faces the hump and raises one arm, including from the front. Only the grab prompt indicates a valid catch. Elbow and wrist follow a shoulder-relative guard until the jump blends into grip IK. The tail now bends progressively down all six links, with a higher carriage at speed. Foreleg solve unchanged.
+PASS on Mac for eight approach angles, arm drop, planted turn, both grip sides, simulated touch and failure. Physical Android not run. See build/round3-focus for the review video and stills. Visual review pending.
+
 ## Round 3 follow-up
 Forelegs now support weight with a straighter radius and cannon. Hoof rotation follows swing. Six tail links follow speed and turns with delayed sway. Veeran raises one hand within 186 arena units (two heights). Blind side and underbody restrictions remain. The old close zone only governs bull awareness. Long grabs extend to 0.43 s.
 PASS on Mac for 48-clip foreleg sampling, side review, tail travel, 186/187 boundary, arm exit, re-entry and catch, pivot, keyboard and simulated touch wins and missed-tap throw. See build/round3-motion. Visual approval pending. No device test.

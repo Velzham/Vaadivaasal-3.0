@@ -63,29 +63,31 @@ func _process_modification():
 		sk.set_bone_global_pose(id,pose)
 	update_legs(sk)
 
-# The six tail links are nearly vertical in skeleton space. Propagate
-# changes in speed and direction from the dock toward the switch.
+# A travelling bend, with a quieter dock and a loose switch. Set each
+# segment direction independently so the tip can curl back against the base.
 var speed=0.0
 var tail_time=0.0
 var tail_ids=[]
-var trail=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+var tail_pace=0.0
+var tail_turn=0.0
 
 func flow_tail(sk:Skeleton3D,dt:float):
 	if tail_ids.is_empty():
 		for i in 6:tail_ids.append(sk.find_bone("tail"+str(i+1)))
-	var pace=clampf(speed/8.0,0,1)
-	tail_time+=dt*(3.6+pace*3.8)
-	var flick=pow(maxf(0,sin(tail_time*.33)),6)*sin(tail_time*2.2)
-	var side=.25*sin(tail_time)+.32*flick+turn*1.65
-	var lift=.10+.61*pace+.11*absf(flick)+.065*sin(tail_time*1.7)
-	var drive=Vector2(lift,side)
+	tail_pace=lerpf(tail_pace,clampf(speed/7.4,0,1),1.0-exp(-9*dt))
+	tail_turn=lerpf(tail_turn,turn,1.0-exp(-11*dt))
+	tail_time+=dt*(4.9+tail_pace*4.3)
 	for j in 6:
-		trail[j]=trail[j].lerp(drive,1.0-exp(-16.0*dt))
-		drive=trail[j]
+		var f=j*.2
+		var wave=tail_time-3.8*f
+		var flick=pow(maxf(0,sin(wave*.37)),5)*sin(wave*1.9)
+		var sweep=(.22+.48*f)*sin(wave)+.42*flick+tail_turn*(1.2+f)
+		var lift=.36+.82*tail_pace-.32*f+(.09+.31*f)*sin(wave+1.1)+.22*absf(flick)
+		var tangent=Vector3(sin(sweep),-cos(lift)*cos(sweep),-sin(lift)*cos(sweep))
 		var pose=sk.get_bone_global_pose(tail_ids[j])
-		var weight=.52 if j==0 else .12
-		pose.basis=pose.basis.rotated(Vector3.RIGHT,drive.x*weight)
-		pose.basis=pose.basis.rotated(Vector3.BACK,drive.y*weight)
+		var axis=sk.get_bone_rest(tail_ids[j+1]).origin.normalized() if j<5 else Vector3.UP
+		var direction=(pose.basis*axis).normalized()
+		pose.basis=Basis(Quaternion(direction,tangent))*pose.basis
 		sk.set_bone_global_pose(tail_ids[j],pose)
 
 # Stride03 has a three-link leg. The imported IK bake leaves the cannon
