@@ -113,7 +113,8 @@ const EMPH={
  "paw_ground":{"fN_hum":1.8,"fN_rad":1.5,"fN_can":1.5,"neck1":2.4,"neck2":2.4,"head":2.6},
  "scrape_ground":{"fN_hum":1.5,"fN_rad":1.4,"neck1":1.8,"head":1.9},
  "horn_sweep":{"neck1":3.2,"neck2":3.2,"head":2.6,"chest":2.0},
- "head_lower_raise":{"neck1":2.0,"neck2":2.0,"head":1.9}}
+ "head_lower_raise":{"neck1":2.0,"neck2":2.0,"head":1.9},
+ "kick_hind":{"hF_fem":1.6,"hF_mt":1.5,"hN_tib":1.5,"head":1.8,"chest":1.4}}
 var bull_display="paw_ground"
 var buck_t=0.0
 var best_events=0
@@ -538,7 +539,7 @@ func root_fx(dt:float):
 func cue_tick(dt:float):
  root_fx(dt)
  # Dust and breath cues make pitch-only motions readable from the high game camera.
- if brain==null or not CUES.has(bull_key) or brain.st!="display":return
+ if brain==null or not CUES.has(bull_key) or not (brain.st in ["display","intimidate"]):return
  cue_clock+=dt*bull_scale
  var list=CUES[bull_key]
  while cue_fired<list.size() and cue_clock>=list[cue_fired][1]:
@@ -920,8 +921,10 @@ func _physics_process(dt):
  if caught:
   vel=Vector2.ZERO
  elif fall_t>0:
-  vel=vel.move_toward(Vector2.ZERO,(560.0 if thrown else 900.0)*dt)
-  p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
+  if launch_t>0:launch_step(dt)
+  else:
+   vel=vel.move_toward(Vector2.ZERO,(560.0 if thrown else 900.0)*dt)
+   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
  else:
   if cut_t>0:
    var forward=brain.hv()
@@ -961,6 +964,7 @@ func _physics_process(dt):
    stamina-=FAIL_DRAIN
    shake=.07
   elif ev=="counter_ok":kick(puff,bull.position+Vector3(0,.2,0))
+  else:move_fx(ev)
  brain.events.clear()
  if brain.st=="emerge":
   emerge_t+=dt
@@ -1024,12 +1028,14 @@ func _physics_process(dt):
    jump_from=man_prev
    brain.grab()
   elif brain.gore_open and not down and not dodge_inv and rel.length()<30.0:
-   # Gored: knocked down. The bull keeps hunting.
-   fall_t=1.45
-   shake=.09
-   p+=hvp*30.0
-   missed=true
+   # Gored: the charge tosses him, a hook flicks him. The bull keeps hunting after a grace period.
+   var gore_kind="toss" if brain.st=="charge" else "flick"
    brain.on_gore()
+   launch_rider(gore_kind)
+   missed=true
+  elif BullMoves.kick_hits(brain,p) and not down and not dodge_inv:
+   launch_rider("kick")
+   missed=true
   if brain.escaped and outcome=="":outcome="escaped"
  if outcome!="":
   passes=maxi(1,brain.charges)
@@ -1150,7 +1156,7 @@ func draw_game(move):
  if was_caught and not caught:
   release_offset=veeran.position-world(p)
  release_offset=release_offset.lerp(Vector3.ZERO,.12)
- veeran.position=world(p)+release_offset
+ veeran.position=world(p)+release_offset+Vector3(0,air_h,0)
  if not caught:man_prev=veeran.position
  var action="brace" if hunting and st in ["charge","hook","windup"] and d_bp<155 and not caught else "loco"
  var aim=Vector2(b.x-p.x,b.y-p.y).normalized() if hunting else Vector2(1,0)
@@ -1246,6 +1252,7 @@ func draw_game(move):
  var lean=.25 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  if focusing:lean=.13 if cut_t<=0 else .21
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
+ if launch_t>0:veeran.rotation.x=launch_pitch()
  # Contact feedback: dust, impact shake and grip strain.
  bull_dust.global_position=bull.position-hvw*.55+Vector3(0,.06,0)
  bull_dust.process_material.direction=Vector3(-hvw.x*.8,.7,-hvw.z*.8)
@@ -1318,4 +1325,54 @@ func lean_word(v:Vector2)->String:
  if absf(v.x)>absf(v.y):return "RIGHT" if v.x>0 else "LEFT"
  return "DOWN" if v.y>0 else "UP"
 
-const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!"}
+const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!","intimidate":"It is trying to scare you. Keep your nerve","circle":"It circles you. Face it, then dodge the charge","kick":"Hind kick! Step out from behind it","toss":"Tossed!"}
+
+# --- Rider launches: toss (charge gore), flick (hook gore) and hind-leg kick. See bull_moves.gd.
+# dur is the flight, lie is time on the ground before the existing GetUp, dist is metres x 50 px, height is metres.
+const LAUNCH={"toss":{"dur":1.0,"lie":.55,"dist":170.0,"height":2.0,"pitch":-1.3},
+ "flick":{"dur":.7,"lie":.5,"dist":90.0,"height":.9,"pitch":-.7},
+ "kick":{"dur":.75,"lie":.5,"dist":150.0,"height":.8,"pitch":-.9}}
+var launch_t=0.0
+var launch_dur=1.0
+var launch_kind=""
+var launch_from=Vector2.ZERO
+var launch_to=Vector2.ZERO
+var air_h=0.0
+func launch_rider(kind:String):
+ var c=LAUNCH[kind]
+ var hv=brain.hv()
+ # A kick sends him straight back from the hips. A gore carries him along the bull's line, away from the near horn.
+ var away=-hv if kind=="kick" else hv
+ var side=Vector2(-hv.y,hv.x)*signf((p-b).cross(hv)) * -1.0
+ launch_kind=kind
+ launch_dur=c.dur
+ launch_from=p
+ launch_to=(p+away*c.dist+(side*30.0 if kind!="kick" else Vector2.ZERO)).clamp(Vector2(30,30),Vector2(830,460))
+ launch_t=c.dur
+ fall_t=c.dur+c.lie
+ thrown=kind!="flick"
+ vel=Vector2.ZERO
+ shake=.09 if kind=="toss" else .06
+ BullMoves.rider_down(brain,fall_t+.7)
+ kick(burst,veeran.position+Vector3(0,.1,0))
+func launch_step(dt:float):
+ launch_t=maxf(0.0,launch_t-dt)
+ var u=1.0-launch_t/launch_dur
+ p=launch_from.lerp(launch_to,u*(2.0-u))
+ air_h=LAUNCH[launch_kind].height*4.0*u*(1.0-u)
+ if launch_t<=0:
+  air_h=0.0
+  kick(puff,veeran.position+Vector3(0,.05,0))
+  shake=maxf(shake,.04)
+func launch_pitch()->float:
+ var u=1.0-launch_t/launch_dur
+ return LAUNCH[launch_kind].pitch*sin(PI*u)
+func move_fx(ev:String):
+ var sk=bull_skel
+ if ev=="kick_tell":
+  kick(hoofdust,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hF_hoof")).origin+Vector3(0,.08,0))
+ elif ev=="kick_hit":
+  kick(hoofdust,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hN_hoof")).origin+Vector3(0,.08,0))
+  shake=maxf(shake,.03)
+ elif ev=="toss_hit":
+  kick(burst,bull.position+hvw*.9+Vector3(0,.3,0))

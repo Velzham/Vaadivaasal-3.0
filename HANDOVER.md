@@ -1,3 +1,15 @@
+## Bull moves · branch feature/bull-moves (from 6375f7b)
+Four behaviours in new bull_moves.gd (BullMoves). Hooks: bull_brain.gd (about 20 lines), arena.gd (about 60 lines, launch section at the end). Existing clips only, no new assets.
+- Toss: a charge that connects brakes, tosses the head (head_toss) and launches Veeran 2.0 m high and 170 px along the line. Hook gore flicks him lower (0.9 m). He lands, lies, then uses the existing GetUp.
+- Hind kick: a rider within 160 px behind the hips is kicked. kick_hind at 0.8x: tell 0.41 s, hoof out 0.41-0.63 s. Hit box 35-175 px behind the hips, 55 px wide. Sidestep or dodge roll avoids it. 3.5 s cooldown.
+- Circle: orbit about 190 px from Veeran for about 250 degrees (3.5 s), then a 0.55 s windup and a charge. Closing in gives a flank catch.
+- Intimidate: head_lower_raise, snort, paw_ground over 2.65 s with dust and vapour cues, then windup 0.32-0.5 s.
+Fair recovery: after a toss or kick the bull may not start any attack until Veeran has been up for 0.7 s (BullMoves.GRACE, brain.mv.recovery). It keeps 240 px away meanwhile.
+Pick rules: stalk to display slot. Circle 8% + 45% x arivu, only after one charge, 14 s cooldown. Intimidate 15% + 35% x iyal, 9 s cooldown. Kick fires from stalk (pivot branch) and from the blind-spot reaction.
+Tests: tests/moves.gd, MODE=toss|kick|kick_dodge|circle|intimidate|natural. Run with VV_NO_SAVE=1 godot --headless --path . --fixed-fps 120 -s tests/moves.gd. Run godot --headless --import once so the BullMoves class registers.
+Integration dependencies for Astra: (1) arena.gd gore branch, the fall_t branch in _physics_process, two lines in draw_game (air_h, launch_pitch), CUES gate, HINTS and EMPH lines all changed. (2) bull_brain.gd tick hooks plus on_gore now calls BullMoves.begin_toss instead of end_charge. (3) Any new bull state needs an entry in BullMoves.STATES-style handling or the match default sends it to BullMoves.tick. (4) Round3 catch and wrap logic untouched. (5) Death01 is reused for the air phase, with a pitch swing; no dedicated toss clip.
+Limits: no device test, no perf test, balance numbers are first guesses. Human feel NOT RUN. Visual approval pending.
+
 ## Round 3 · wrap and horn counter
 The normal grip now hugs the hump, with elbows around the sides, hands meeting over the crest and hips trailing. Keep the existing lean and taps. Optional power move once per resistance event: maintain a precise lean after two taps and press E or the contextual HORN button during HORN NOW (0.74–0.88 s into the event). A hit restores up to 22 grip points and briefly transfers the forward hand to the near horn. A mistimed attempt costs 12. E still rolls outside a hold.
 PASS for normal holds, timed counters on both flanks, simulated touch, early attempts and missed-tap throws. Local build/round3-wrap contains the review capture and logs. Physical Android not run. Visual approval pending.

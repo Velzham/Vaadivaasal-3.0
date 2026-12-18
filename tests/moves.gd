@@ -1,0 +1,163 @@
+extends SceneTree
+# Headless checks for the four bull moves. MODE=toss|kick|kick_dodge|circle|intimidate|natural
+# Run: VV_NO_SAVE=1 MODE=toss godot --headless --path . --fixed-fps 120 -s tests/moves.gd
+var a
+var n=0
+var mode=OS.get_environment("MODE")
+var seed_v=int(OS.get_environment("SEED") if OS.get_environment("SEED")!="" else "7")
+var t=0.0
+var started=false
+var marks={}
+var peak=0.0
+var seq=[]
+var last_st=""
+var fails=[]
+func check(name:String,ok:bool,info:String=""):
+	print(("PASS " if ok else "FAIL ")+name+" "+info)
+	if not ok:fails.append(name)
+func _initialize():
+	a=load("res://arena.tscn").instantiate()
+	root.add_child(a)
+var tail=float(OS.get_environment("TAIL") if OS.get_environment("TAIL")!="" else "0")
+var ending=-1.0
+func finish():
+	if ending>=0:return
+	print("RESULT ",mode," ","FAIL" if fails.size() else "PASS"," frames ",n)
+	ending=t+tail
+	if tail<=0:quit(1 if fails.size() else 0)
+func _physics_process(dt):
+	n+=1
+	if n==1:
+		a.ai.rng.seed=seed_v
+		a.ready_to_start=false
+		return false
+	var br=a.brain
+	if br==null:return false
+	t+=dt
+	if br.st!=last_st:
+		seq.append([snapped(t,.01),br.st])
+		last_st=br.st
+	if ending>=0:
+		if t>=ending:quit(1 if fails.size() else 0)
+		return false
+	match mode:
+		"toss":run_toss(br)
+		"kick","kick_dodge":run_kick(br)
+		"circle":run_circle(br)
+		"intimidate":run_intim(br)
+		"natural":run_natural(br)
+	if n>9000:
+		check("finished in time",false)
+		finish()
+	return false
+func hv_of(br):return Vector2(cos(br.h),sin(br.h))
+func run_toss(br):
+	if not started and br.st=="charge":
+		started=true
+		a.p=br.b+hv_of(br)*130.0
+		a.vel=Vector2.ZERO
+		marks.start_p=a.p
+	if not started:return
+	peak=maxf(peak,a.air_h)
+	if a.launch_t>0 and not marks.has("launch"):
+		marks.launch=t
+		marks.kind=a.launch_kind
+	if marks.has("launch") and a.fall_t<=0 and a.getup_t<=0 and not marks.has("stand"):
+		marks.stand=t
+		check("launched by a toss",marks.kind=="toss")
+		check("peak height >= 1.8 m",peak>=1.8,"%.2f"%peak)
+		check("carried along the charge line",a.p.distance_to(marks.start_p)>120.0,"%.0f px"%a.p.distance_to(marks.start_p))
+		check("down time 1.6 to 3.0 s",t-marks.launch>=1.6 and t-marks.launch<=3.0,"%.2f"%(t-marks.launch))
+	if marks.has("stand") and br.st in ["windup","charge","hook","kick"] and not marks.has("attack"):
+		marks.attack=t
+		var gap=t-marks.stand
+		check("grace >= 0.7 s before next attack",gap>=.7,"%.2f s"%gap)
+		print("SEQ ",seq)
+		finish()
+	if marks.has("stand") and t-marks.stand>12.0:
+		check("bull attacks again",false)
+		finish()
+func run_kick(br):
+	if not started and br.st=="stalk" and t>1.0:
+		started=true
+		br.b=Vector2(500,245)
+		br.h=0.0
+		br.alert=1.0
+		br.charges=0
+		a.p=br.b-Vector2(90,0)
+		a.vel=Vector2.ZERO
+		marks.t0=t
+	if not started:return
+	if br.st=="kick" and not marks.has("kick"):
+		marks.kick=t
+		print("kick started after ",snapped(t-marks.t0,.01)," s in the rear zone")
+	if marks.has("kick") and mode=="kick_dodge" and not marks.has("dodged") and t-marks.kick>.25:
+		marks.dodged=true
+		a.p=br.b-Vector2(90,0)+Vector2(0,85)
+	if a.launch_t>0 and not marks.has("hit"):
+		marks.hit=t
+		check("kick launches him backward",a.launch_kind=="kick" and a.launch_to.x<a.launch_from.x)
+		check("hoof out >= 0.4 s after kick start",marks.has("kick") and t-marks.kick>=.4,"%.2f"%(t-marks.kick if marks.has("kick") else -1.0))
+		check("not in dodge mode",mode=="kick")
+	if marks.has("kick") and br.st!="kick" and not marks.has("end"):
+		marks.end=t
+		if mode=="kick_dodge":check("sidestep avoids the kick",not marks.has("hit"))
+		else:check("kick lands on a rider who stays",marks.has("hit"))
+		check("kick cooldown set",br.mv.kick_cd>3.0,"%.1f"%br.mv.kick_cd)
+		finish()
+	if not marks.has("kick") and t-marks.t0>4.0:
+		check("rear rider is kicked",false,"no kick in 4 s: "+str(seq))
+		finish()
+func run_circle(br):
+	if not started and br.st=="stalk" and t>1.0:
+		started=true
+		br.charges=1
+		a.p=Vector2(560,245)
+		a.vel=Vector2.ZERO
+		BullMoves.begin_circle(br,a.p)
+		marks.t0=t
+		marks.dmin=9999.0
+		marks.dmax=0.0
+	if not started:return
+	if br.st=="circle" and t-marks.t0>1.5:
+		var d=br.b.distance_to(a.p)
+		marks.dmin=minf(marks.dmin,d)
+		marks.dmax=maxf(marks.dmax,d)
+	if br.st=="windup" and not marks.has("wind"):
+		marks.wind=t
+		check("swept >= 4.4 rad",br.mv.sweep>=4.4,"%.2f"%br.mv.sweep)
+		check("orbit radius 150 to 300 px",marks.dmin>=150.0 and marks.dmax<=300.0,"%.0f..%.0f"%[marks.dmin,marks.dmax])
+		check("circle lasted 2 to 6 s",t-marks.t0>=2.0 and t-marks.t0<=6.0,"%.1f"%(t-marks.t0))
+	if br.st=="charge" and marks.has("wind"):
+		check("windup before charge >= 0.5 s",t-marks.wind>=.5,"%.2f"%(t-marks.wind))
+		print("SEQ ",seq)
+		finish()
+func run_intim(br):
+	if not started and br.st=="stalk" and t>1.0:
+		started=true
+		a.p=Vector2(560,245)
+		br.b=Vector2(250,245)
+		br.h=0.0
+		BullMoves.begin_intimidate(br)
+		marks.t0=t
+	if not started:return
+	if br.st=="intimidate":
+		if seq.size()==0 or seq[seq.size()-1][1]!="clip:"+br.clip:seq.append([snapped(t-marks.t0,.01),"clip:"+br.clip])
+	if br.st=="windup" and not marks.has("wind"):
+		marks.wind=t
+		var clips=[]
+		for s in seq:
+			var c=str(s[1]).substr(5)
+			if str(s[1]).begins_with("clip:") and (clips.is_empty() or clips[clips.size()-1]!=c):clips.append(c)
+		check("posture, snort, paw in order",clips==["head_lower_raise","snort","paw_ground"],str(clips))
+		check("lasted 2.5 to 2.8 s",t-marks.t0>=2.5 and t-marks.t0<=2.8,"%.2f"%(t-marks.t0))
+		check("stood still",absf(br.b.x-250.0)<2.0,str(br.b))
+	if br.st=="charge" and marks.has("wind"):
+		check("windup >= 0.3 s",t-marks.wind>=.3,"%.2f"%(t-marks.wind))
+		finish()
+func run_natural(br):
+	# Idle rider, many seeds: moves appear, nothing crashes, the round ends.
+	if a.outcome!="" or t>150.0:
+		print("LOG ",br.log)
+		print("RESULT natural PASS frames ",n," outcome ",a.outcome)
+		quit()

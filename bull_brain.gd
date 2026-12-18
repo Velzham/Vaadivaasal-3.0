@@ -65,10 +65,12 @@ const ZONE_F=Vector2(-115.0,45.0)   # catch zone in the bull's frame (px): hips 
 const ZONE_L=Vector2(26.0,105.0)    # beside the flank
 const BLIND=1.0        # rad from the heading: beyond this he is in the blind spot
 var root_mode=false     # true while the bull roots: the warning before a charge
+var mv={}               # BullMoves state: intimidate, circle, hind-leg kick, toss
 
 func _init(a:BullAI,mult:float):
 	ai=a
 	speed_mult=mult
+	BullMoves.start(self)
 	var ag=ai.aggression()
 	var stb=ai.stubborn()
 	hunt_limit=lerpf(14.0,38.0,clampf(ag*.6+stb*.4,0,1))
@@ -168,7 +170,7 @@ func zone_geometry(p:Vector2)->bool:
 	return f>=ZONE_F.x and f<=ZONE_F.y and (l>=ZONE_L.x or f<=-60.0) and l<=ZONE_L.y
 
 func catchable(p:Vector2)->bool:
-	if st in ["emerge","brake","calm","carry"]:return false
+	if st in ["emerge","brake","calm","carry","kick","toss"]:return false
 	var rel=p-b
 	var forward=rel.dot(hv())
 	var lateral=absf(rel.cross(hv()))
@@ -189,7 +191,8 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	t-=dt
 	hook_cd=maxf(0.0,hook_cd-dt)
 	gore_open=false
-	if st in ["stalk","display","windup","charge","hook","recover","pivot","search","counter"]:hunt_t+=dt
+	BullMoves.timers(self,dt)
+	if st in ["stalk","display","windup","charge","hook","recover","pivot","search","counter","intimidate","circle","kick","toss"]:hunt_t+=dt
 	if st!="carry":sense(dt,p,noise)
 	# It aims at Veeran only while alert; otherwise at the last place it sensed him.
 	var tp=p if (alert>=.5 or st in ["charge","hook"]) else known
@@ -200,10 +203,11 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	if zone_geometry(p) and catchable(p):blind_t+=dt
 	else:blind_t=maxf(0.0,blind_t-dt*2.0)
 	var react=lerpf(.9,.35,clampf(ai.aggression()*.5+ai.cunning()*.5,0,1)) if alert>=.5 else 1.6
-	if blind_t>react and st in ["stalk","display","windup","pivot","search","assess"]:
+	if blind_t>react and st in ["stalk","display","windup","pivot","search","assess","intimidate"] and not BullMoves.busy(self):
 		blind_t=0.0
 		alert=1.0
 		known=p
+		if BullMoves.try_kick(self,p):return
 		turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
 		go("counter",.5)
 		return
@@ -267,10 +271,13 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				go("search")
 				return
 			var spd_t=lerpf(95.0,205.0,ag)
+			var resting=BullMoves.busy(self)
+			if resting:spd_t=BullMoves.hold_speed(self,d,spd_t)
 			var aim=a+approach_off
 			var diff=absf(wrap_a(aim-h))
 			if diff>1.25:
 				# Too far off: turn on the spot first.
+				if BullMoves.try_kick(self,p):return
 				turn_dir=1.0 if wrap_a(aim-h)>0 else -1.0
 				go("pivot",.9)
 				return
@@ -280,14 +287,15 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if spd>105.0:set_clip("trot",spd/150.0,.25)
 			else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
 			clamp_inside()
-			if dp<85.0 and front_diff(p)<.9 and hook_cd<=0:
+			if dp<85.0 and front_diff(p)<.9 and hook_cd<=0 and not resting:
 				return begin_hook()
-			if d<150.0 and hook_cd>0 and diff<.6 and charges<max_charges:
+			if d<150.0 and hook_cd>0 and diff<.6 and charges<max_charges and not resting:
 				feints=1
 				go("windup",.2)
 				return
-			if d<250.0+90.0*ag and diff<.6:
+			if d<250.0+90.0*ag and diff<.6 and not resting:
 				approach_off=0.0
+				if BullMoves.prelude(self,p,d):return
 				enter_display("root_ground" if ai.rng.randf()<root_chance() else "")
 		"display":
 			spd=move_toward(spd,0.0,300.0*dt)
@@ -446,6 +454,8 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			spd=move_toward(spd,0.0,300.0*dt)
 			b+=hv()*spd*dt
 			set_clip("weight_shift",1.0,.4)
+		_:
+			BullMoves.tick(self,dt,p)
 
 var clip_len=Callable()
 func root_chance()->float:
@@ -467,7 +477,7 @@ func enter_display(force:String=""):
 
 # Horns or body connected with the rider.
 func on_gore():
-	if st=="charge":end_charge()
+	if st=="charge":BullMoves.begin_toss(self)
 
 func begin_hook():
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
