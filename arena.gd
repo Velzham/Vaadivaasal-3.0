@@ -70,6 +70,10 @@ const JUMP_TIME=.22
 # bull's temper and drains fast while it bucks. Stamina at zero throws the rider.
 const GRIP_DRAIN=.04    # per second while holding (OPEN)
 const FAIL_DRAIN=.36    # grip lost when a bull fight move is not countered (OPEN)
+@export_range(1,5,1) var taps_per_move:int=2
+@export_range(.1,1.0,.05) var missed_tap_drain:float=.55
+var taps=0
+var grip_grace=0.0
 const HOLD_EVENTS=6     # fight moves to survive for a win (OPEN)
 var touch:TouchUI
 var overlay:CanvasLayer
@@ -423,6 +427,7 @@ var last_heading=0.0
 var body_lag=0.0
 var release_offset=Vector3.ZERO
 var rider_roll=0.0
+var hump_follow=Vector3.ZERO
 
 func build_bull_tree(master:String):
  # One crossfading Transition node over every bull clip. Library clips are baked on the identical Stride 03 rig.
@@ -616,6 +621,7 @@ func _ready():
  meter.color=Color(GOLD)
  meter.position.y=665
  touch=TouchUI.new()
+ touch.grab_pressed.connect(grip_press)
  touch.visible=DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch") or OS.get_environment("VV_TOUCH")!=""
  overlay.add_child(touch)
  draw_game(Vector2.ZERO)
@@ -639,7 +645,7 @@ func make_ik():
 
 func grip_ik(side:float,dt:float):
  var catching=caught
- var ready=in_zone and not caught and fall_t<=0 and getup_t<=0 and dash<=0
+ var ready=in_zone and not caught and fall_t<=0 and getup_t<=0
  var entering=ready and not reaching
  reaching=ready
  grip_w=move_toward(grip_w,1.0 if catching else 0.0,dt/(.16 if catching else .14))
@@ -649,15 +655,15 @@ func grip_ik(side:float,dt:float):
  hand_ik.influence=smoothstep(0,1,any)
  for i in 2:
   var w=grip_w
-  if i==(hand_pick if catching else ready_hand):w=any
+  if i==ready_hand:w=any
   hand_ik.arms[i].w=1.0 if any<.001 else clampf(w/any,0,1)
- if ready and not catching:
+ if ready:
   # Ready-to-grab pose: the near arm reaches up and out toward the hump.
   var sd=signf((p-b).x*-sin(brain.h)+(p-b).y*cos(brain.h))
   if sd==0:sd=1.0
   var hp=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
   var nr=Vector3(-hvw.z,0,hvw.x)
-  var tgt=hp+Vector3(0,.34,0)+nr*sd*.16-hvw*.05
+  var tgt=hp+Vector3(0,.46,0)+nr*sd*.16-hvw*.05
   if entering:
    var sk2:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
    var hl=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("upperarm_l")).origin
@@ -669,8 +675,8 @@ func grip_ik(side:float,dt:float):
  var h=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
  # One hand on the near flank, one on the crest. Pick the pairing once per grip.
  var nw=Vector3(-hvw.z,0,hvw.x)
- var near=h-hvw*.10+Vector3(0,.06,0)+nw*side*.26
- var crest=h+hvw*.12+Vector3(0,.17,0)-nw*side*.02
+ var near=h-hvw*.065+Vector3(0,.035,0)+nw*side*.26
+ var crest=h+hvw*.06+Vector3(0,.115,0)+nw*side*.065
  var strain=sin(hold*21.0)*.012*smoothstep(0,.65,hold)
  hand_mark[hand_pick].global_position=near+Vector3(0,strain,0)
  hand_mark[1-hand_pick].global_position=crest-Vector3(0,strain,0)
@@ -786,9 +792,15 @@ func kick(node:GPUParticles3D,pos:Vector3):
  node.restart()
  node.emitting=true
 
+func grip_press():
+ if paused or not caught or brain.ev_kind=="":return
+ taps=mini(taps+1,taps_per_move)
+
 func _input(event):
  if event is InputEventKey and event.pressed and not event.echo:
-  if event.keycode==KEY_SPACE:ready_to_start=false
+  if event.keycode==KEY_SPACE:
+   ready_to_start=false
+   grip_press()
   if event.keycode==KEY_E:dodge_buf=.15
   if event.keycode==KEY_R: get_tree().reload_current_scene()
   if event.keycode==KEY_P:
@@ -853,7 +865,7 @@ func _physics_process(dt):
  if caught:
   vel=Vector2.ZERO
  elif fall_t>0:
-  vel=vel.move_toward(Vector2.ZERO,900.0*dt)
+  vel=vel.move_toward(Vector2.ZERO,(560.0 if thrown else 900.0)*dt)
   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
  else:
   if dash>0:
@@ -867,7 +879,18 @@ func _physics_process(dt):
   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
  # --- bull
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
+ var resisting=brain.ev_kind!=""
  brain.tick(dt,p,down,noise_r,move)
+ if caught and resisting and brain.ev_kind=="":
+  # Resolve the final beat before awarding a win. The player can re-hold
+  # after the last upstroke without dropping between events.
+  if taps<taps_per_move:
+   stamina-=missed_tap_drain
+   shake=.07
+  taps=0
+  grip_grace=.32
+ else:
+  grip_grace=maxf(0,grip_grace-dt)
  b=brain.b
  for ev in brain.events:
   if ev=="skid":kick(burst,bull.position+Vector3(0,.1,0))
@@ -888,18 +911,23 @@ func _physics_process(dt):
  var lat=absf(rel.x*hvp.y-rel.y*hvp.x)
  if caught:
   p=b
-  if grip:
+  if grip or brain.ev_kind!="" or grip_grace>0:
    hold+=dt
    best_hold=maxf(best_hold,hold)
    best_events=maxi(best_events,brain.survived)
    stamina-=GRIP_DRAIN*dt
-   if brain.survived>=HOLD_EVENTS:
+   if brain.survived>=HOLD_EVENTS and stamina>0:
     caught=false
     score=1
     outcome="won"
     brain.start_calm()
    elif stamina<=0:
     thrown=true
+    # Release along the last impulse and carry momentum into the fall.
+    var outward=Vector2(-hvp.y,hvp.x)*side_lock
+    p=(b+outward*27.5).clamp(Vector2(30,30),Vector2(830,460))
+    vel=outward*260.0+hvp*minf(brain.spd,90.0)
+    jump_t=0.0
     missed=true
     caught=false
     fall_t=1.45
@@ -914,7 +942,10 @@ func _physics_process(dt):
   in_zone=brain.catchable(p) and not down
   if grip and in_zone:
    caught=true
+   hump_follow=Vector3.ZERO
    grips+=1
+   taps=0
+   grip_grace=0.0
    stamina=1.0
    thrown=false
    missed=false
@@ -988,7 +1019,7 @@ func draw_game(move):
  var st=brain.st if hunting else "idle"
  var yaw_t=0.0
  if st=="hook":yaw_t=brain.yaw_bump
- elif st=="carry":yaw_t=brain.yaw_bump*.35 if brain.ev_kind=="hook" else 0.0
+ elif st=="carry":yaw_t=brain.yaw_bump*(.58 if brain.ev_kind=="hook" else .42)
  yaw_off=lerpf(yaw_off,yaw_t,.25)
  # Lean into a turn and transfer weight onto the forequarters under braking.
  var speed=brain.spd*.02 if hunting else 0.0
@@ -1029,7 +1060,8 @@ func draw_game(move):
    bs=1.48
   elif bk=="buck":bs=1.23
  bull_play(bk,bf,bs)
- if was_caught and not caught:release_offset=veeran.position-world(p)
+ if was_caught and not caught:
+  release_offset=veeran.position-world(p)
  release_offset=release_offset.lerp(Vector3.ZERO,.12)
  veeran.position=world(p)+release_offset
  if not caught:man_prev=veeran.position
@@ -1044,10 +1076,18 @@ func draw_game(move):
    effort=sin(PI*clampf((brain.ev_t-.25)/.8,0,1))
   var rise=.105*effort if brain.ev_kind=="buck" else 0.0
   var slip=.12*effort if brain.ev_kind=="stop" else 0.0
-  veeran.position=bull.position+hvw*(.14+slip)+nw*side*.59+Vector3(0,-.025+rise,0)
-  rider_roll=lerpf(rider_roll,side*(effort*.16+move.dot(brain.threat_vec)*.09),.1)
+  var recoil=brain.yaw_bump if brain.ev_kind in ["hook","twist","shake"] else 0.0
+  slip-=recoil*.06
+  rise+=absf(recoil)*.08
+  veeran.position=bull.position+hvw*(.14+slip)+nw*side*.55+Vector3(0,.005+rise,0)
+  var crest_pos=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
+  var travel=crest_pos-bull.position-hvw*.14
+  var pull=Vector3(travel.x,clampf(travel.y-1.55,0,.13),travel.z).limit_length(.52)
+  hump_follow=hump_follow.lerp(pull,.31)
+  veeran.position+=hump_follow*.96
+  rider_roll=lerpf(rider_roll,side*(effort*.08-move.dot(brain.threat_vec)*.045)+recoil*.18,.1)
   man_tree.set("parameters/hold/pace/scale",clampf(speed/1.1,.05,1.65))
-  aim=Vector2(hvw.x,hvw.z)*.54-Vector2(nw.x,nw.z)*side
+  aim=Vector2(hvw.x,hvw.z)*.20-Vector2(nw.x,nw.z)*side
   action="hold"
   if jump_t>0:
    jump_t-=1.0/120.0
@@ -1067,6 +1107,7 @@ func draw_game(move):
   man_tree.set("parameters/sneak/pace/scale",1.31*quiet)
  if fall_t>0:
   fall_t-=1.0/120.0
+  if thrown:veeran.position.y+=.23*sin(PI*clampf((1.45-fall_t)/.43,0,1))
   action="fall"
   aim=Vector2(-hvw.x,-hvw.z)
   if fall_t<=0:getup_t=.7
@@ -1089,7 +1130,7 @@ func draw_game(move):
   man_motion.travel(action)
   man_state=action
  var yaw_prev=veeran.rotation.y
- veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.55 if action=="dodge" else .28)
+ veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.55 if action=="dodge" or caught else .28)
  turn_rate=lerpf(turn_rate,wrapf(veeran.rotation.y-yaw_prev,-PI,PI)*120.0,.2)
  if not caught:rider_roll=lerpf(rider_roll,0.0,.1)
  veeran.rotation.z=lerpf(veeran.rotation.z,rider_roll+clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
@@ -1109,11 +1150,8 @@ func draw_game(move):
  if dash>0 and not was_dash:kick(puff,veeran.position+Vector3(0,.05,0))
  if caught and brain!=null:shake=maxf(shake,.012+.02*float(brain.survived)/HOLD_EVENTS)
  if caught and not was_caught:
-  var sk:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
-  var hl=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
-  var hr=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hand_r")).origin
-  var np=bull.position-hvw*.10+Vector3(0,1.5,0)+nw*side_lock*.26
-  hand_pick=ready_hand if reaching else (0 if hl.distance_to(np)<=hr.distance_to(np) else 1)
+  # The forward arm crosses to the crest, the trailing one braces the flank.
+  hand_pick=0 if side_lock>0 else 1
  if was_caught and not caught:
   shake=maxf(shake,.05)
   kick(puff,veeran.position+Vector3(0,.1,0))
@@ -1138,19 +1176,22 @@ func draw_game(move):
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
  prompt.visible=false
- touch.prompt=in_zone and not caught
+ touch.tapping=caught and brain.ev_kind!=""
+ touch.prompt=(in_zone and not caught) or touch.tapping
  touch.dodge_ready=cooldown<=0
  touch.queue_redraw()
  hud.text="VAADI VAASAL      /      JALLIKATTU                   HOLD THE BULL BEFORE IT ESCAPES                    %d FPS" % Engine.get_frames_per_second()
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
- if in_zone:hint="Arm raised: grab now (SPACE / HOLD)"
- if caught:hint=("LEAN %s!   " % lean_word(brain.threat_vec) if brain.threat>0 else "Hold on.   ")+"MOVES %d/%d    GRIP %d%%" % [brain.survived,HOLD_EVENTS,int(maxf(stamina,0)*100)]
+ if in_zone:hint="Grab now (SPACE / GRAB)"
+ if touch.tapping:
+  hint="LEAN %s   •   TAP %s %d/%d    GRIP %d%%" % [lean_word(brain.threat_vec),"GRAB" if touch.visible else "SPACE",taps,taps_per_move,int(maxf(stamina,0)*100)]
+ elif caught:hint="HOLD %s   •   MOVES %d/%d    GRIP %d%%" % ["GRAB" if touch.visible else "SPACE",brain.survived,HOLD_EVENTS,int(maxf(stamina,0)*100)]
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
- cue.text="WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+ cue.text=hint if touch.visible or caught else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
 
 func lean_word(v:Vector2)->String:
  if absf(v.x)>absf(v.y):return "RIGHT" if v.x>0 else "LEFT"

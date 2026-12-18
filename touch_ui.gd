@@ -10,6 +10,8 @@ const DODGE_R=66.0
 const SPRINT_C=Vector2(1150,360)
 const SPRINT_R=62.0
 var move=Vector2.ZERO
+signal grab_pressed
+var tapping=false
 var grip=false
 const SNEAK_C=Vector2(965,390)
 var sneak=false
@@ -35,7 +37,7 @@ func _input(e):
 			if _stick_id==-1 and pos.distance_to(STICK_C)<STICK_R*1.7:
 				_stick_id=e.index;_set_stick(pos)
 			elif _hold_id==-1 and pos.distance_to(HOLD_C)<HOLD_R*1.25:
-				_hold_id=e.index;grip=true
+				_hold_id=e.index;grip=true;grab_pressed.emit()
 			elif _sneak_id==-1 and pos.distance_to(SNEAK_C)<70:
 				_sneak_id=e.index;sneak=true
 			elif _sprint_id==-1 and pos.distance_to(SPRINT_C)<SPRINT_R*1.3:
@@ -83,5 +85,5 @@ func _draw():
 	draw_arc(SNEAK_C,56,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
 	draw_string(f,SNEAK_C+Vector2(-52,8),"SNEAK",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
 	draw_string(f,SPRINT_C+Vector2(-52,8),"SPRINT",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
-	draw_string(f,HOLD_C+Vector2(-52,9),"HOLD",HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
+	draw_string(f,HOLD_C+Vector2(-52,9),("TAP" if tapping else ("GRAB" if prompt else "HOLD")),HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
 	draw_string(f,DODGE_C+Vector2(-52,8),"DODGE",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)

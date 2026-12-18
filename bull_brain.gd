@@ -107,7 +107,7 @@ func hv()->Vector2:
 # Rider grabbed the hump.
 func start_fight(p:Vector2):
 	var ag=ai.aggression()
-	var kinds=["buck","buck","hook","spin","stop"]
+	var kinds=["buck","shake","hook","spin","stop","twist"]
 	ev_kind=kinds[ai.rng.randi()%kinds.size()]
 	ev_t=0.0
 	lean_ok=0.0
@@ -162,7 +162,9 @@ func zone_geometry(p:Vector2)->bool:
 	var rel=p-b
 	var f=rel.dot(hh)
 	var l=absf(rel.x*hh.y-rel.y*hh.x)
-	return f>=ZONE_F.x and f<=ZONE_F.y and l>=ZONE_L.x and l<=ZONE_L.y
+	# Behind the hips the player can approach along the centre line.
+	# Keep the under-body exclusion beside the shoulders and in front.
+	return f>=ZONE_F.x and f<=ZONE_F.y and (l>=ZONE_L.x or f<=-60.0) and l<=ZONE_L.y
 
 func catchable(p:Vector2)->bool:
 	if st in ["emerge","brake","calm","carry"]:return false
@@ -406,6 +408,12 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				threat=2 if act else (1 if ev_t<TELE else 0)
 				if act and lean.length()>.3 and lean.normalized().dot(threat_vec)>.55:lean_ok+=dt
 				match ev_kind:
+					"shake","twist":
+						spd=move_toward(spd,24.0,300.0*dt)
+						var phase=clampf(ev_t/(TELE+ACT),0,1)
+						yaw_bump=sin(phase*PI)*sin(phase*TAU*(3 if ev_kind=="shake" else 1))*.48*turn_dir
+						var action="body_shake" if ev_kind=="shake" else "body_twist"
+						set_clip(action,clip_len.call(action)/(TELE+ACT) if clip_len.is_valid() else 1.0,.12)
 					"buck":
 						spd=move_toward(spd,55.0*speed_mult,300.0*dt)
 						set_clip("buck",1.0,.1)
