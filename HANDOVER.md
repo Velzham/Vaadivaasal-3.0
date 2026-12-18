@@ -1,3 +1,10 @@
+## Gallery grip · gameplay/gallery-grip
+Built on 811c82a. Veeran now clasps the trailing wrist over the crest. Torso and palms follow the final bull pose. The gallery, broadcast camera, controls and bull moves are unchanged.
+PASS on Mac for both flanks, all seven move modes, camera, normal, late and simulated touch wins, and Android debug export. Physical Android NOT RUN. Owner review pending.
+
+Run `SIDE=1 VV_NO_SAVE=1 godot --headless --path . --fixed-fps 30 --script res://tests/grip.gd` and repeat with SIDE=-1. The test forces six resistance moves and two horn transfers per flank. Across 936 settled arm samples the elbow bent 40–63 degrees and the wrist up to 36 degrees. These are joint measurements. Finger contact is posed and can vary in transitions.
+Review /Volumes/ViKiSSD/Production/builds/gallery-grip.OnLcT4/clench.mp4 and clench.jpg. The external close.gd overrides the lens only for the review. Logs, checksums and gallery-grip.apk are in the same folder. No merge from feature/aaa-moves or gameplay/round3-review.
+
 ## Telecast polish · feature/gallery-framing
 From a45c52b. Rail cuts slide along the field, lens protects framing, gate includes Tamil sign. Toss offset is visual only. Touch controls fade in flight. Four ghosts, 38 m shadows, one crowd MultiMesh. Gameplay timing unchanged.
 PASS all 11 runs after each batch. Seed 7 grace observed 3.75 s. Godot 4.8 Compatibility on M3, 800×450 window, 1280×720 viewport, VSync off, power harness. Baseline vs final median/p95 ms 15.20/21.42 → 9.88/18.76, median/peak calls 83/94 → 83/101. Short samples vary. Investigate peak and frame pacing. Review stills, hashes, logs and harness in /Volumes/ViKiSSD/Production/builds/vv-polish.sAinKD. Pending owner review, human play and Android. No merge.

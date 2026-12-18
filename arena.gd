@@ -12,6 +12,7 @@ var vis_v=0.0
 var hand_ik:ArmIK
 var hand_mark=[]
 var grip_w=0.0
+var clasp_t=0.0
 var ready_w=0.0         # one arm raised toward the hump: the catch cue
 var ready_hand=0
 var reaching=false
@@ -680,6 +681,7 @@ func make_ik():
  hump_bone=bull_skel.find_bone("hump")
  hand_ik=ArmIK.new()
  sk.add_child(hand_ik)
+ bull_skel.skeleton_updated.connect(place_grip)
  for i in 2:
   var side=["_l","_r"][i]
   var mk=Node3D.new()
@@ -690,36 +692,48 @@ func make_ik():
  hand_ik.influence=0.0
  hand_ik.active=false
 
-func grip_ik(side:float,dt:float):
+func grip_ik(dt:float):
  var catching=caught
  # Keep the lead arm up until the jump has brought the hump within reach.
- var approach=catching and jump_t>jump_duration*.36
+ var approach=catching and jump_t>.19
  if focusing and not reaching:
   var side_to_bull=(b-p).normalized()
   ready_hand=1 if side_to_bull.x>=0 else 0
  reaching=focusing
  var prepare=focusing or approach
- grip_w=move_toward(grip_w,1.0 if catching and not approach else 0.0,dt/(.12 if catching else .14))
+ if catching:
+  if not approach:clasp_t=minf(.24,clasp_t+dt)
+  grip_w=smoothstep(0,.24,clasp_t)
+ else:
+  clasp_t=0.0
+  grip_w=move_toward(grip_w,0.0,dt/.14)
  ready_w=move_toward(ready_w,1.0 if prepare else 0.0,dt/(.13 if prepare else .14))
  var any=minf(1.0,grip_w+ready_w)
  hand_ik.active=any>.001
- hand_ik.influence=smoothstep(0,1,any)
+ hand_ik.influence=1.0 if catching and grip_w>.001 else smoothstep(0,1,any)
  hand_ik.lead=ready_hand
- hand_ik.prepare=1.0-grip_w if ready_w>0 else 0.0
+ hand_ik.prepare=1.0-grip_w
+ hand_ik.clasp=grip_w
  hand_ik.forward=Vector3(sin(veeran.rotation.y),0,cos(veeran.rotation.y))
  for arm in hand_ik.arms:arm.w=1.0
- if not catching:return
- # Enclose the shoulder with one elbow on either side. The wrists
- # converge over the far slope and the fingers overlap at the crest.
+ if catching:place_grip()
+
+# The render pose includes the bull's shoulder and spine modifiers. Both
+# arms and the torso need the same frame, particularly on a fast turn.
+func place_grip():
+ if not caught:return
+ var side=side_lock
  var frame=bull_skel.global_transform
  var hump=frame*bull_skel.get_bone_global_pose(hump_bone)
- var rear=hump*Vector3(.006*side,.166,-.066)
- var front=hump*Vector3(.008*side,.17,.065)
+ hand_ik.hump=hump
+ hand_ik.side=side
+ var rear=hump*Vector3(.045*side,.176,-.084)
+ var front=hump*Vector3(.048*side,.208,.031)
  var horn=frame*bull_skel.get_bone_global_pose(horn_bone)*horn_local
  hand_ik.near_hand=hand_pick
  hand_ik.along=hvw
  hand_ik.power=horn_weight
- var brace=hump*Vector3(-side*.072,.147,.016)
+ var brace=hump*Vector3(-side*.046,.195,-.014)
  hand_mark[hand_pick].global_position=rear.lerp(brace,horn_weight)
  hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+Vector3.UP*.095*sin(PI*horn_weight)
 
@@ -1204,7 +1218,7 @@ func draw_game(move):
   slip-=recoil*.06
   rise+=absf(recoil)*.08
   # Trail the hips outside while the chest leans against the shoulder.
-  veeran.position=bull.position+hvw*(.10+slip*.45)+nw*side*.575+Vector3(0,.04+rise,0)
+  veeran.position=bull.position+hvw*(.02+slip*.45)+nw*side*.65+Vector3(0,.072+rise,0)
   var crest_pos=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
   var travel=crest_pos-bull.position-hvw*.14
   var pull=Vector3(travel.x,clampf(travel.y-1.55,-.07,.15),travel.z).limit_length(.62)
@@ -1215,7 +1229,7 @@ func draw_game(move):
    veeran.position+=(horn-crest_pos)*.46*horn_weight
   rider_roll=lerpf(rider_roll,side*(effort*.08-move.dot(brain.threat_vec)*.045)+recoil*.18,.1)
   man_tree.set("parameters/hold/pace/scale",clampf(speed/1.1,.05,1.65))
-  aim=Vector2(hvw.x,hvw.z)*(.04+.18*horn_weight)-Vector2(nw.x,nw.z)*side
+  aim=Vector2(hvw.x,hvw.z)*(.16+.10*horn_weight)-Vector2(nw.x,nw.z)*side
   action="hold"
   if jump_t>0:
    jump_t-=1.0/120.0
@@ -1280,7 +1294,7 @@ func draw_game(move):
  turn_rate=lerpf(turn_rate,wrapf(veeran.rotation.y-yaw_prev,-PI,PI)*120.0,.2)
  if not caught:rider_roll=lerpf(rider_roll,0.0,.1)
  veeran.rotation.z=lerpf(veeran.rotation.z,rider_roll+clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
- var lean=.25 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
+ var lean=.235 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  if focusing:lean=.13 if cut_t<=0 else .21
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
  if launch_t>0:
@@ -1308,7 +1322,7 @@ func draw_game(move):
  if was_caught and not caught:
   shake=maxf(shake,.05)
   kick(puff,veeran.position+Vector3(0,.1,0))
- grip_ik(side_lock,1.0/120.0)
+ grip_ik(1.0/120.0)
  was_caught=caught
  was_dash=dash>0
  lane.visible=false

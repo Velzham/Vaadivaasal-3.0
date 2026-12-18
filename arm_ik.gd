@@ -1,13 +1,17 @@
 class_name ArmIK
 extends SkeletonModifier3D
 # Analytic two-bone arm solver. Godot 4.8 TwoBoneIK3D did not move the Veeran arms in testing.
-# Runs after the AnimationTree, blends by influence, keeps the animated hand orientation.
+# Runs after the AnimationTree, blends by influence, uses a common moving frame for chest, elbows and palms.
 var prepare=0.0
 var forward=Vector3.BACK
 var lead=0
 var near_hand=0
 var along=Vector3.RIGHT
 var power=0.0
+var hump=Transform3D.IDENTITY
+var side=1.0
+var clasp=0.0
+var previous={}
 var arms=[]   # {a,b,c,target:Node3D,pole:Vector3 (model-space hint)}
 
 func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
@@ -20,6 +24,9 @@ func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
 			var id=sk.find_bone(name+"_"+joint+tip.right(2))
 			if id>=0:digits.append(id)
 	arms.back().digits=digits
+	arms.back().thumb=sk.find_bone("thumb_01"+tip.right(2))
+	arms.back().wrist_rest=sk.get_bone_global_rest(arms.back().c).basis
+	arms.back().lower_rest=sk.get_bone_global_rest(arms.back().b).basis
 
 func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
 	var g=sk.get_bone_global_pose(bone)
@@ -28,12 +35,120 @@ func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
 	g.basis=g.basis.slerp(nb,w)
 	sk.set_bone_global_pose(bone,g)
 
+func support(sk:Skeleton3D,local:Transform3D):
+	# Keep the animated ribcage and stride, but suspend the rider from
+	# the shoulder line. Never lengthen the arm bones to force a contact.
+	# Remove the one-sided twist inherited from Push. Turn from the
+	# chest, keeping the neck and both clavicles in the same frame.
+	var across=sk.get_bone_global_pose(arms[0].a).origin-sk.get_bone_global_pose(arms[1].a).origin
+	var wanted=local.basis*Vector3(-.15,0,-side)
+	var twist=Quaternion(across.normalized(),wanted.normalized())
+	var chest=sk.find_bone("spine_03")
+	var ribs=sk.get_bone_global_pose(chest)
+	var turn=minf(1.0,.78/maxf(.001,twist.get_angle()))
+	ribs.basis=Basis(Quaternion.IDENTITY.slerp(twist,turn*clasp))*ribs.basis
+	sk.set_bone_global_pose(chest,ribs)
+	var shoulders=(sk.get_bone_global_pose(arms[0].a).origin+sk.get_bone_global_pose(arms[1].a).origin)*.5
+	var anchor=local*Vector3(-side*.195,.055,.009)
+	# Let the shoulders yield slightly under load without unpinning a palm.
+	anchor+=(shoulders-anchor).limit_length(.09)*.10
+	if power>0:
+		# Keep both sockets behind their targets when lifting the forward
+		# hand to the horn. Share the extra reach through the ribs.
+		var grip=arms[near_hand].t.global_position
+		var horn=arms[1-near_hand].t.global_position
+		var inv=sk.global_transform.affine_inverse()
+		var middle=inv*((horn+grip)*.5)
+		anchor=anchor.lerp(middle+local.basis*Vector3(-side*.183,-.082,0),power)
+		for arm in arms:
+			var socket=sk.get_bone_global_pose(arm.a).origin-shoulders
+			var offset=inv*arm.t.global_position-(anchor+socket)
+			anchor+=(offset-offset.limit_length(.468))*power
+	var pelvis=sk.find_bone("pelvis")
+	var pose=sk.get_bone_global_pose(pelvis)
+	pose.origin+=(anchor-shoulders).limit_length(.56)*clasp
+	sk.set_bone_global_pose(pelvis,pose)
+	# Look down the line of travel with the cheek beside the hump.
+	for part in ["neck_01","Head"]:
+		var bone=sk.find_bone(part)
+		var neck=sk.get_bone_global_pose(bone)
+		neck.basis=neck.basis.rotated(Vector3.RIGHT,-.078*clasp).rotated(Vector3.UP,-side*.52*clasp)
+		sk.set_bone_global_pose(bone,neck)
+
+func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
+	var w=clasp*(1.0-power)
+	if w<=.001:return
+	# In the rest pose the fingers point along +/-X and the palm faces down.
+	var sign_x=1.0 if i==0 else -1.0
+	var palm=sk.get_bone_global_pose(arm.c)
+	var over=i!=near_hand
+	var line=Vector3(.72*side,-.23,direction) if over else Vector3(.69*side,-.245,direction)
+	var along_hand=(local.basis*line).normalized()
+	var normal=(local.basis*Vector3(.55*side,1,0)).slide(along_hand).normalized()
+	var x=along_hand*sign_x
+	var align=Basis(x,normal,x.cross(normal))
+	var target=align*arm.wrist_rest
+	palm.basis=palm.basis.slerp(target,w)
+	sk.set_bone_global_pose(arm.c,palm)
+	for j in arm.digits.size():
+		var bone=arm.digits[j]
+		var pose=sk.get_bone_global_pose(bone)
+		var parent=sk.get_bone_global_pose(sk.get_bone_parent(bone))
+		var rest=parent.basis*sk.get_bone_rest(bone).basis
+		var curl=([.31,.61,.34] if over else [.245,.42,.25])[j%3]+.022*floori(j/3.0)
+		pose.basis=pose.basis.slerp(rest.rotated(align.z,-sign_x*curl),w)
+		sk.set_bone_global_pose(bone,pose)
+
+	if arm.thumb>=0:
+		var thumb=sk.get_bone_global_pose(arm.thumb)
+		var neutral=palm.basis*sk.get_bone_rest(arm.thumb).basis
+		var opposition=neutral.rotated(align.x,.54).rotated(align.y,sign_x*.29)
+		thumb.basis=thumb.basis.slerp(opposition,w)
+		sk.set_bone_global_pose(arm.thumb,thumb)
+
+func limit_wrist(sk:Skeleton3D,arm:Dictionary):
+	# Distribute pronation along the forearm. The hand can hinge, but
+	# the wrist itself cannot perform the entire palm rotation.
+	var lower=sk.get_bone_global_pose(arm.b)
+	var palm=sk.get_bone_global_pose(arm.c)
+	var axis=(palm.origin-lower.origin).normalized()
+	var fingers=(sk.get_bone_global_pose(arm.finger).origin-palm.origin).normalized()
+	var excess=fingers.angle_to(axis)-deg_to_rad(47)
+	if excess>0:
+		palm.basis=palm.basis.rotated(fingers.cross(axis).normalized(),excess)
+	var hand_frame=palm.basis*arm.wrist_rest.inverse()
+	var shaft=(hand_frame*arm.lower_rest*sk.get_bone_rest(arm.c).origin).normalized()
+	var aligned=Basis(Quaternion(shaft,axis))*hand_frame*arm.lower_rest
+	lower.basis=lower.basis.slerp(aligned,clasp)
+	sk.set_bone_global_pose(arm.b,lower)
+	sk.set_bone_global_pose(arm.c,palm)
+
+# A sudden change of elbow plane during the catch must not snap the
+# shoulders or wrists. Limit local rotations, independent of bull yaw.
+func ease_joint(sk:Skeleton3D,id:int,dt:float):
+	var q=sk.get_bone_pose_rotation(id)
+	if previous.has(id):
+		var old=previous[id]
+		var angle=old.angle_to(q)
+		var step=15.0*dt
+		if angle>step:
+			q=old.slerp(q,step/angle)
+			sk.set_bone_pose_rotation(id,q)
+	previous[id]=q
+
 func _process_modification():
 	var sk=get_skeleton()
 	if sk==null or influence<=0.001:return
 	var inv=sk.global_transform.affine_inverse()
+	var local=inv*hump
+	if clasp>.001:support(sk,local)
+	else:previous.clear()
+	var dt=clampf(get_process_delta_time(),.001,.05)
 	for i in arms.size():
 		var arm=arms[i]
+		if clasp>.001 and not previous.has(arm.a):
+			for id in [arm.a,arm.b,arm.c]:
+				previous[id]=sk.get_bone_pose_rotation(id)
 		# SkeletonModifier3D applies the overall influence on commit.
 		var infl=arm.w
 		if infl<=0.001:continue
@@ -45,9 +160,10 @@ func _process_modification():
 		var l2=E.distance_to(H)
 		var tangent=(inv.basis*along).normalized()
 		var direction=1.0 if i==near_hand else -1.0
-		var pole=-tangent*direction+Vector3.DOWN*.36
-		if i!=near_hand:pole=pole.lerp(arm.pole,power)
-		else:pole=pole.lerp(-tangent+Vector3.DOWN*1.1,power)
+		var pole=(local.basis*Vector3(-side*.34,.31,-direction)).normalized()
+		var outside=-(inv.basis*forward).normalized()
+		if i!=near_hand:pole=pole.lerp(outside+Vector3.UP*.38+tangent*.25,power)
+		else:pole=pole.lerp(outside-tangent*.85+Vector3.UP*.33,power)
 		if prepare>0:
 			# Shoulder-relative targets remain in front even through a reversal.
 			var front=(inv.basis*forward).normalized()
@@ -56,14 +172,18 @@ func _process_modification():
 			if S.dot(out)<0:out=-out
 			var reach=front*.94-up*.14+out*.09 if i==lead else front*.42-up*.10+out*.28
 			T=T.lerp(S+reach*(l1+l2),prepare)
+			# Clear the near shoulder on the way in, then settle the grip.
+			T+=(up*.115+out*.075)*sin(PI*prepare)
 			pole=pole.lerp((-up+out*(.42 if i==lead else 1.05)).normalized(),prepare)
 		var to=T-S
-		var d=clampf(to.length(),absf(l1-l2)+.02,l1+l2-.005)
+		# Bound elbow flexion on both the reach and the return.
+		var sum_sq=l1*l1+l2*l2
+		var d=clampf(to.length(),sqrt(sum_sq+2*l1*l2*cos(deg_to_rad(142))),sqrt(sum_sq+2*l1*l2*cos(deg_to_rad(16))))
 		var u=to.normalized()
 		var a=(l1*l1-l2*l2+d*d)/(2.0*d)
 		var h=sqrt(maxf(l1*l1-a*a,0.0))
-		var p=pole-u*pole.dot(u)
-		if p.length()<.01:p=Vector3.DOWN
+		var p=pole.slide(u)
+		if p.length()<.04:p=(-tangent*direction+Vector3.UP*.2).slide(u)
 		p=p.normalized()
 		var E2=S+u*a+p*h
 		var T2=S+u*d
@@ -83,7 +203,13 @@ func _process_modification():
 			if i!=near_hand:wrap=wrap.lerp(ahead-vertical*.48,power)
 			else:wrap=wrap.lerp(ahead+tangent*.18-vertical*.16,power)
 			_swing(sk,arm.c,knuckle-wrist,wrap.lerp(guard,prepare),1.0)
+			cup(sk,arm,local,i,direction)
+			if clasp>.001:limit_wrist(sk,arm)
 			if prepare>0 and i==lead:
 				for id in arm.digits:
 					var rest=sk.get_bone_rest(id).basis.get_rotation_quaternion()
 					sk.set_bone_pose_rotation(id,sk.get_bone_pose_rotation(id).slerp(rest,prepare))
+		if clasp>.001:
+			for id in [arm.a,arm.b,arm.c]:ease_joint(sk,id,dt)
+		elif influence>.95:
+			for id in [arm.a,arm.b,arm.c]:previous[id]=sk.get_bone_pose_rotation(id)

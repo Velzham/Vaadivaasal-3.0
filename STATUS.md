@@ -1,3 +1,7 @@
+## Gallery grip · gameplay/gallery-grip
+Built on 811c82a. Veeran now clasps the trailing wrist over the crest. Torso and palms follow the final bull pose. The gallery, broadcast camera, controls and bull moves are unchanged.
+PASS on Mac for both flanks, all seven move modes, camera, normal, late and simulated touch wins, and Android debug export. Physical Android NOT RUN. Owner review pending.
+
 ## Telecast polish · feature/gallery-framing
 PASS Godot import, 7 move modes, camera, Round 3 wins normal/touch/late and scripted M3 play. Gate sign, impact framing, rider clearance, crowd, effects and touch overlay tuned. Visual approval pending. Android NOT RUN.
 
