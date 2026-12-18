@@ -1,0 +1,13 @@
+.godot/
+*.tmp
+*.translation
+export/
+exports/
+build/
+*.apk
+*.aab
+*.dmg
+*.app/
+.DS_Store
+*.log
+.import/

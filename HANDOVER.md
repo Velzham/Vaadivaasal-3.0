@@ -1,0 +1,24 @@
+# Vaadivaasal · 18 Dec · Claude / agy
+Continue the working Godot 4.8 Compatibility prototype here. Godot is proposed for production. Leave Phaser 668c536 and the reference projects untouched. No new rigs, engine changes, labs or installs. Preserve camera, lighting and gameplay.
+
+Run `godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4`. Space starts. After lock, move 35–88 world units off the stripe (~0.26 s with W/S), hold Space beside the hump for 0.65 s. Shift dodge, P pause, R retry, Esc quit. Three holds win in five passes. arena.gd owns the scene, two AnimationTrees, UI and 120 Hz simulation.
+
+## Identity
+Read-only master /Volumes/Velzham/VELAPPS/VaadiVaasal/production/kangayam-stride-03/Kangayam.blend. Blender verified 62 bones, 30,964 body vertices, separate Eye.L/R. SHA-256 8f98539339fa0fcd9888b9c54bfb1a8dcedc87468f2588f4ad68d2936859e76d matches review/manifest.json and source.sha256. Reference Git f9a678b src/debug/bullLab/main.ts lines 32,379–386 binds stride=03. See HANDOVER.md line 72, docs/BULL_PROVENANCE_AUDIT.md and commits e10458e, a31ce85.
+
+Use Stride03.glb ONLY. Master idle 61–138, pose2-ready_stance (36), step8-charge (15), step8-run (18), all 30 fps from /Volumes/ViKiSSD/REF/VAADIVAASAL/stride03-five-dir-20261218. Verified game/lib/*/clip.json digests. Old Kangayam.glb, idle/, run/ and manifest.sha256 are inactive legacy files. Never mix the 68-bone TRELLIS clips from bull-anim-lib-20261218/blends/charge.blend. OI-21 provenance remains open for release.
+
+## Continue
+Durable sources, checksums, rollback and captures in /Volumes/ViKiSSD/REF/VAADIVAASAL/Godot-Stride03-20261218. side.png shows old left, Codex right. s2.png shows grip. Use a fresh external staging path in the saved Blender scripts and Godot checks, replacing /tmp/vvstrideg before rerunning. bull.py runs with Blender --factory-startup -b MASTER -P script. h3.py builds Veeran from Base.glb and UAL.glb with Blender --factory-startup -b -P script. Never save over master. Follow ~/VelzhamToolkit/AGENTS.md. No production import/release before owner review.
+
+Veeran uses Quaternius CC0 Superhero Male (github.com/programasweights/avatar public/assets/character.glb, License.txt) and UAL1_Standard.glb (github.com/WaviestSun/atelier-packs releases/characters-1), existing 65-bone rig. Joined vertex-painted garments, hair and moustache. MPFB evaluated as CC0 fallback only. Push upper body over Jog legs approximates hold. Check far-side hand clearance and vest/veshti clipping in motion.
+
+First outstanding fidelity check: bull.py exports skeletal animation with export_morph=False. Preserve this performant baseline. Test the original paired idle respiration and step8 load shape tracks on an isolated export if feasible. Do not remodel or alter the rig. Confirm eye tracking, skin and hoof contact vs archived frames, compare FPS before adopting. Review with owner.
+
+PASS staged graphical M3 8 GB run via play.gd, 3 holds, 121.2 FPS average after warm-up, 57 MiB Godot static allocation (not RSS). rails.gd scored at 0.65 s both rails and idle lost 0/5. Physical-device checks and release clearance pending.
+
+## Checkpoint C1 · 18 Dec (Claude)
+Completed: skin.gdshader remaps only Veeran skin vertex colour (red → natural brown, soft rim). Per-pair xfade table with ease curve in arena.gd (FADE). Forward lean per action. GPU dust: bull trail, dodge puff, grip burst, release puff. Impact and grip-strain shake via camera h/v offset. Bull and gameplay unchanged.
+Verified: PASS play.gd run, 3 holds win, 81 FPS avg (baseline 84), 58 MiB static. PASS close-up and grip captures in REF/.../checkpoint-c1 (arena.before.gd = rollback). NOT RUN: M3 hardware, owner visual review.
+Defects: CPUParticles3D rendered a black ball at the emitter. Use GPUParticles3D only. Dome-hands over hump still approximate. This folder is not a git repo, so no commit exists.
+Next: owner reviews skin tone (skin_tone in skin.gdshader). Then hold-pose hand contact and bull respiration tracks.

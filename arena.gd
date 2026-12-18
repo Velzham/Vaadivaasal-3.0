@@ -1,0 +1,440 @@
+extends Node3D
+var bull:Node3D
+var bull_motion:AnimationNodeStateMachinePlayback
+var man_motion:AnimationNodeStateMachinePlayback
+var bull_state="breathe"
+var man_state="stand"
+var veeran:Node3D
+var camera=Camera3D.new()
+var lane:MeshInstance3D
+var hud=Label.new()
+var cue=Label.new()
+var meter=ColorRect.new()
+var phase="aim"
+var timer=1.45
+var p=Vector2(560,245)
+var b=Vector2(75,245)
+var dir=1
+var score=0
+var passes=0
+var caught=false
+var missed=false
+var hold=0.0
+var speed=145.0
+var dash=0.0
+var cooldown=0.0
+var paused=false
+var ready_to_start=true
+var materials={}
+var shake=0.0
+var was_caught=false
+var was_dash=false
+var bull_dust:GPUParticles3D
+var man_dust:GPUParticles3D
+var burst:GPUParticles3D
+var puff:GPUParticles3D
+var dust_tex:Texture2D
+const TEAL="15544e"
+const GOLD="efaa32"
+const RED="bd4124"
+const IVORY="fff0cc"
+
+func box(pos:Vector3,size:Vector3,color:String):
+ var obj=MeshInstance3D.new()
+ var mesh=BoxMesh.new()
+ mesh.size=size
+ obj.mesh=mesh
+ if not materials.has(color):
+  var m=StandardMaterial3D.new()
+  m.albedo_color=Color(color)
+  m.roughness=0.9
+  materials[color]=m
+ obj.material_override=materials[color]
+ add_child(obj)
+ obj.position=pos
+ return obj
+
+func field():
+ var env=WorldEnvironment.new()
+ env.environment=Environment.new()
+ env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+ env.environment.ambient_light_color=Color("ffeddb")
+ env.environment.ambient_light_energy=.40
+ add_child(env)
+ var sun=DirectionalLight3D.new()
+ add_child(sun)
+ sun.rotation_degrees=Vector3(-41,-128,0)
+ sun.light_color=Color("fff3dd")
+ sun.light_energy=.72
+ sun.shadow_opacity=.77
+ sun.shadow_enabled=true
+ sun.directional_shadow_max_distance=34
+ sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+ sun.shadow_bias=0.018
+ sun.shadow_normal_bias=0.35
+ add_child(camera)
+ camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+ camera.far=42
+ camera.size=11.6
+ camera.position=Vector3(0,15,19)
+ camera.look_at(Vector3.ZERO)
+ var ground=box(Vector3(0,-0.1,0),Vector3(50,.2,50),GOLD)
+ var sand=ShaderMaterial.new()
+ sand.shader=load("res://sand.gdshader")
+ ground.material_override=sand
+ lane=box(Vector3.ZERO,Vector3(17.6,.004,1.4),RED)
+ var mat=StandardMaterial3D.new()
+ mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ lane.material_override=mat
+ lane.cast_shadow=0
+ for side in [-1,1]:
+  var z=side*5.65
+  for i in range(-16,17):
+   box(Vector3(i*.72,.23,z),Vector3(.72,.46,.38),IVORY if i%2 else RED)
+   if i%2==0:
+    box(Vector3(i*.72,.88,z),Vector3(.17,1.82,.18),"744629")
+    box(Vector3(i*.72,1.72,z),Vector3(.19,.11,.2),GOLD)
+  for h in [.64,1.04,1.45]:
+   box(Vector3(0,h,z),Vector3(24,.12,.12),"90502c")
+  for i in range(-43,44):
+   var height=1.65-.28*abs(sin(i*PI/12))
+   box(Vector3(i*.24,height,z-side*.16),Vector3(.16,.19,.05),[GOLD,"627926",RED,"36622a"][i%4]).rotation.z=.6
+  var x=side*9.85
+  for j in [-1,1]:
+   box(Vector3(x,.76,j*3.6),Vector3(.34,1.52,4.1),TEAL)
+   box(Vector3(x,1.51,j*3.6),Vector3(.46,.12,4.1),GOLD)
+   for h in [.23,1.87,2.33]:
+    box(Vector3(x,h,j*1.68),Vector3(.78,.18,.78),GOLD)
+   box(Vector3(x,1.27,j*1.68),Vector3(.64,2.52,.64),TEAL)
+  box(Vector3(x,2.65,0),Vector3(.94,.42,4.35),RED)
+  box(Vector3(x,2.93,0),Vector3(1.04,.16,4.64),GOLD)
+  for i in range(-6,7):
+   box(Vector3(x,1.15,i*.22),Vector3(.18,2.3,.20),"69351e" if i%2 else "91512a")
+  for h in [.45,1.84]:
+   box(Vector3(x-side*.11,h,0),Vector3(.12,.13,3),GOLD)
+ for i in range(-18,19):
+  var x=i*.68
+  box(Vector3(x,1.15,-7.6),Vector3(.66,2.3,.4),[TEAL,"ae5429","c77f38"][abs(i/4)%3])
+  box(Vector3(x,2.28,-7.6),Vector3(.67,.26,1.55),IVORY if i%2 else RED).rotation.x=.21
+
+ # Batch static rails and decorations by material. The clay and charge lane stay independent.
+ for material in materials.values():
+  var batch=SurfaceTool.new()
+  batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+  var found=false
+  for part in get_children():
+   if part is MeshInstance3D and part.material_override==material:
+    batch.append_from(part.mesh,0,part.transform)
+    part.queue_free()
+    found=true
+  if found:
+   var combined=MeshInstance3D.new()
+   combined.mesh=batch.commit()
+   combined.material_override=material
+   add_child(combined)
+
+var ease_curve=Curve.new()
+const FADE={"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,"brace>run":.16,"run>brace":.18,
+"run>dodge":.07,"dodge>run":.16,"stand>dodge":.07,"dodge>stand":.20,"brace>dodge":.06,"dodge>brace":.18,
+"run>hold":.10,"stand>hold":.10,"brace>hold":.08,"dodge>hold":.08,"hold>stand":.34,"hold>run":.26,"hold>brace":.30,"hold>dodge":.10,
+"breathe>load":.34,"load>breathe":.40,"load>dash":.10,"dash>carry":.16,"carry>dash":.16,"carry>breathe":.45,"dash>breathe":.40,"breathe>dash":.12,"load>carry":.14,"carry>load":.30,"dash>load":.30,"breathe>carry":.14}
+func fade_time(src,dst):
+ return FADE.get(str(src)+">"+str(dst),.2)
+
+func motion_tree(actor:Node3D,states:Dictionary):
+ var player:AnimationPlayer=actor.get_node("AnimationPlayer")
+ var machine=AnimationNodeStateMachine.new()
+ for state in states:
+  var node=AnimationNodeAnimation.new()
+  node.animation=states[state]
+  var clip=player.get_animation(node.animation)
+  clip.loop_mode=Animation.LOOP_LINEAR
+  if state=="breathe":
+   node.use_custom_timeline=true
+   node.start_offset=60.0/30.0
+   node.timeline_length=78.0/30.0
+   node.loop_mode=Animation.LOOP_LINEAR
+  elif state in ["load","dash","carry"]:
+   clip.length={"load":36,"dash":15,"carry":18}[state]/30.0
+  if state=="hold":
+   # Keep running below the waist while reaching over the hump.
+   var combo=AnimationNodeBlendTree.new()
+   var legs=AnimationNodeAnimation.new()
+   legs.animation="Jog_Fwd"
+   var reach=AnimationNodeBlend2.new()
+   reach.filter_enabled=true
+   for idx in clip.get_track_count():
+    var path=clip.track_get_path(idx)
+    if path.get_subname_count()==0:continue
+    var bone=String(path.get_subname(0)).to_lower()
+    if not (bone in ["pelvis","root"] or bone.begins_with("thigh") or bone.begins_with("calf") or bone.begins_with("foot") or bone.begins_with("ball")):
+     reach.set_filter_path(path,true)
+   combo.add_node("stride",legs)
+   combo.add_node("upper",node)
+   combo.add_node("reach",reach)
+   combo.connect_node("reach",0,"stride")
+   combo.connect_node("reach",1,"upper")
+   combo.connect_node("output",0,"reach")
+   machine.add_node(state,combo)
+  else:
+   machine.add_node(state,node)
+
+ for src in states:
+  for dst in states:
+   if src==dst:continue
+   var fade=AnimationNodeStateMachineTransition.new()
+   fade.xfade_time=fade_time(src,dst)
+   fade.xfade_curve=ease_curve
+   machine.add_transition(src,dst,fade)
+ var tree=AnimationTree.new()
+ actor.add_child(tree)
+ tree.anim_player=tree.get_path_to(player)
+ tree.tree_root=machine
+ tree.active=true
+ if states.has("hold"):tree.set("parameters/hold/reach/blend_amount",1.0)
+ var playback=tree.get("parameters/playback")
+ playback.start(states.keys()[0])
+ return playback
+
+func _ready():
+ ease_curve.add_point(Vector2(0,0),0,0)
+ ease_curve.add_point(Vector2(1,1),2.0,0)
+ field()
+ bull=load("res://Stride03.glb").instantiate()
+ add_child(bull)
+ bull.scale=Vector3.ONE*1.49
+ var master="Delhi • Rig | Walk 1–48  Idle 61–138"
+ bull_motion=motion_tree(bull,{"breathe":master,"load":"ready_stance","dash":"charge","carry":"run"})
+ veeran=load("res://Veeran.glb").instantiate()
+ add_child(veeran)
+ man_motion=motion_tree(veeran,{"stand":"Idle","brace":"Crouch_Idle","run":"Jog_Fwd","dodge":"Sprint","hold":"Push"})
+ veeran.rotation.y=-PI/2
+ skin_fix()
+ make_dust()
+ var overlay=CanvasLayer.new()
+ add_child(overlay)
+ for y in [0,670]:
+  var bar=ColorRect.new()
+  bar.color=Color("103631f7")
+  bar.size=Vector2(1280,50)
+  bar.position.y=y
+  overlay.add_child(bar)
+ for label in [hud,cue]:
+  overlay.add_child(label)
+  label.position.y=9 if label==hud else 679
+  label.size.x=1280
+  label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  label.add_theme_font_size_override("font_size",22)
+  label.modulate=Color(IVORY)
+ overlay.add_child(meter)
+ meter.color=Color(GOLD)
+ meter.position.y=665
+ draw_game(Vector2.ZERO)
+
+func skin_fix():
+ var sk=ShaderMaterial.new()
+ sk.shader=load("res://skin.gdshader")
+ for mi in veeran.find_children("*","MeshInstance3D",true,false):mi.material_override=sk
+
+func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot:bool=false):
+ var d=GPUParticles3D.new()
+ var q=QuadMesh.new()
+ q.size=Vector2.ONE*size
+ var m=StandardMaterial3D.new()
+ m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ m.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
+ m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ m.vertex_color_use_as_albedo=true
+ m.albedo_texture=dust_tex
+ q.material=m
+ d.draw_pass_1=q
+ d.amount=amount
+ d.lifetime=life
+ d.one_shot=one_shot
+ d.explosiveness=.9 if one_shot else 0.0
+ d.emitting=false
+ d.local_coords=false
+ d.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ d.visibility_aabb=AABB(Vector3(-4,-1,-4),Vector3(8,4,8))
+ var pm=ParticleProcessMaterial.new()
+ pm.direction=Vector3(0,1,0)
+ pm.spread=55
+ pm.initial_velocity_min=vel.x
+ pm.initial_velocity_max=vel.y
+ pm.gravity=Vector3(0,-.5,0)
+ pm.damping_min=1.4
+ pm.damping_max=2.2
+ pm.scale_min=.7
+ pm.scale_max=1.3
+ var grow=Curve.new()
+ grow.min_value=0.0
+ grow.max_value=2.0
+ grow.add_point(Vector2(0,.35))
+ grow.add_point(Vector2(1,1.5))
+ var gtex=CurveTexture.new()
+ gtex.curve=grow
+ pm.scale_curve=gtex
+ var g=Gradient.new()
+ g.set_color(0,Color(.93,.66,.38,alpha))
+ g.set_color(1,Color(.93,.66,.38,0))
+ var ramp=GradientTexture1D.new()
+ ramp.gradient=g
+ pm.color_ramp=ramp
+ pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+ pm.emission_sphere_radius=.28
+ d.process_material=pm
+ add_child(d)
+ return d
+
+func make_dust():
+ var gt=GradientTexture2D.new()
+ gt.fill=GradientTexture2D.FILL_RADIAL
+ gt.fill_from=Vector2(.5,.5)
+ gt.fill_to=Vector2(.5,0)
+ gt.width=64
+ gt.height=64
+ var gr=Gradient.new()
+ gr.set_color(0,Color(1,1,1,.9))
+ gr.set_color(1,Color(1,1,1,0))
+ gt.gradient=gr
+ dust_tex=gt
+ bull_dust=dust_node(26,.8,.9,Vector2(.5,1.4),.34)
+ man_dust=dust_node(14,.55,.5,Vector2(.3,.9),.3)
+ puff=dust_node(16,.5,.5,Vector2(.8,1.8),.38,true)
+ burst=dust_node(34,.9,.9,Vector2(1.2,3.0),.46,true)
+
+func kick(node:GPUParticles3D,pos:Vector3):
+ node.global_position=pos
+ node.restart()
+ node.emitting=true
+
+func _input(event):
+ if event is InputEventKey and event.pressed and not event.echo:
+  if event.keycode==KEY_SPACE:ready_to_start=false
+  if event.keycode==KEY_R: get_tree().reload_current_scene()
+  if event.keycode==KEY_P:
+   paused=not paused
+   for actor in [bull,veeran]:actor.process_mode=Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+   if paused: cue.text="PAUSED     /     P to resume"
+  if event.keycode==KEY_ESCAPE: get_tree().quit()
+
+func axis(a,c):
+ return float(Input.is_key_pressed(a) or Input.is_key_pressed(c))
+
+func _physics_process(dt):
+ if paused or score>=3 or passes>=5:return
+ var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
+ var grip=Input.is_key_pressed(KEY_SPACE)
+
+ if ready_to_start:
+  if grip or move.length()>0:ready_to_start=false
+  else:
+   timer=1.45
+   draw_game(move)
+   return
+ timer-=dt
+ dash=maxf(0,dash-dt)
+ cooldown=maxf(0,cooldown-dt)
+ if Input.is_key_pressed(KEY_SHIFT) and cooldown<=0 and not caught:
+  dash=.16
+  cooldown=.85
+ if not caught:
+  p=(p+move*(505 if dash>0 else 210)*dt).clamp(Vector2(115,0),Vector2(725,490))
+ if phase=="aim":
+  if timer>.66:b.y=move_toward(b.y,p.y,180*dt)
+  if timer<=0:phase="charge"
+ elif phase=="charge":
+  b.x+=dir*(speed if caught else 310+28*passes)*dt
+  var dx=(p.x-b.x)*dir
+  var dy=absf(p.y-b.y)
+  if caught:
+   p.x=b.x
+   if grip:hold+=dt
+   else:
+    missed=true
+    caught=false
+  elif not missed and dash<=0:
+   if grip and dx>=-28 and dx<=48 and dy>=35 and dy<=88:
+    caught=true
+    speed=minf(145,(830-b.x if dir==1 else b.x-10)/(.65+dt))
+   elif p.distance_to(b)<35:missed=true
+  if hold>=.65 or b.x>=830 or b.x<=10:
+   if hold>=.65:score+=1
+   passes+=1
+   phase="rest"
+   timer=.85
+   caught=false
+ elif timer<=0:
+  dir=-dir
+  b.x=75 if dir==1 else 765
+  phase="aim"
+  missed=false
+  hold=0
+  timer=1.45
+ draw_game(move)
+
+func world(pos):
+ return Vector3((pos.x-420)*.02,0,(pos.y-245)*.02)
+
+func draw_game(move):
+ var focus=clampf(1.0-absf(b.x-p.x)/340.0,0,1) if phase=="charge" else 0.0
+ var target=world((b+p)*.5)
+ camera.size=lerpf(camera.size,11.6-3.6*focus,.035)
+ camera.position.x=lerpf(camera.position.x,clampf(target.x,-3,3)*focus,.035)
+ camera.position.z=lerpf(camera.position.z,19+target.z*focus,.035)
+ bull.position=world(b)
+ bull.rotation.y=dir*PI/2
+ var t=Time.get_ticks_msec()/1000.0
+ shake=move_toward(shake,0.0,.0035)
+ camera.h_offset=sin(t*91.0)*shake
+ camera.v_offset=cos(t*77.0)*shake*.8
+ var clip="breathe" if ready_to_start or phase=="rest" else ("load" if phase=="aim" else ("carry" if caught else "dash"))
+ if clip!=bull_state:
+  bull_motion.travel(clip)
+  bull_state=clip
+ veeran.position=world(p)
+ var action="brace" if phase=="charge" and absf(b.x-p.x)<155 and not missed else "stand"
+ var aim=Vector2(signf(b.x-p.x),.22)
+ if caught:
+  var side=signf(p.y-b.y)
+  veeran.position=bull.position+Vector3(dir*.14,-.025,side*.59)
+  aim=Vector2(dir*.54,-side)
+  action="hold"
+ elif move.length()>0:
+  aim=move
+  action="dodge" if dash>0 else "run"
+ if action=="brace":veeran.position.y=-.038
+ if action!=man_state:
+  man_motion.travel(action)
+  man_state=action
+ veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.21)
+ var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07 if action=="run" else 0.0)))
+ veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
+ # Contact feedback: dust, impact shake and grip strain.
+ bull_dust.global_position=bull.position+Vector3(-dir*.55,.06,0)
+ bull_dust.process_material.direction=Vector3(-dir*.8,.7,0)
+ bull_dust.emitting=phase=="charge" and not ready_to_start
+ man_dust.global_position=veeran.position+Vector3(0,.16,0)
+ man_dust.emitting=(dash>0 or caught) and not paused
+ if caught and not was_caught:
+  shake=.075
+  kick(burst,bull.position+Vector3(dir*.1,.2,signf(p.y-b.y)*.55))
+ if dash>0 and not was_dash:kick(puff,veeran.position+Vector3(0,.05,0))
+ if caught:shake=maxf(shake,.012+.012*hold/.65)
+ if was_caught and not caught:
+  shake=maxf(shake,.05)
+  kick(puff,veeran.position+Vector3(0,.1,0))
+ was_caught=caught
+ was_dash=dash>0
+ lane.position=world(Vector2(420,b.y))+Vector3.UP*.008
+ lane.visible=phase!="rest"
+ lane.material_override.albedo_color=Color(.76,.15,.025,.10 if timer>.66 else .29)
+ meter.size=Vector2(1280*hold/.65,5)
+ hud.text="VAADI VAASAL      /      JALLIKATTU                   %d / 3  HOLDS               PASS  %d / 5                    %d FPS" % [score,mini(5,passes+int(phase!="rest")),Engine.get_frames_per_second()]
+ var hint="Wait for the lane to lock" if timer>.66 else "Step just outside the stripe"
+ if phase=="charge":hint="Hold SPACE beside the hump" if not missed else "Missed"
+ if caught:hint="HOLD   %d%%" % int(hold/.65*100)
+ if phase=="rest":hint="Clean hold!" if hold>=.65 else "Missed"
+ if passes>=5 or score>=3:hint="VAAGAI!    Victory" if score>=3 else "Round over"
+ if ready_to_start:hint="SPACE   Start round"
+ cue.text="WASD / arrows   Move      SHIFT   Dodge           •           "+hint+"           •           P   Pause      R   Retry"
