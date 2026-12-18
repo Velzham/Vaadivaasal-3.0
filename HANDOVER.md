@@ -13,6 +13,53 @@ ASSUMPTIONS (design V1.2 and the decision register are missing): Uyir = உட�
 
 Veeran states added (Veeran.glb rebuilt by h3_c5.py with UAL clips): dodge = Roll (x3), fall = Death01 (x1.6) triggered when the charging bull hits him, celebrate = Dance on a win result. Jump_Start/Loop/Land and Hit_Chest are in the GLB but not wired (jump to hump, flinch, retreat). Thrown by a bucking bull is NOT bound to gameplay: buck is visual only, because a real throw would change win rates. Decide with the design documents.
 
+## Clip status (per decision: retargeted clips are temporary)
+The 41 library clips below are the retargeted set. The brief counts 44: the 3 codex clips (walk, gallop, jump) are native to the Stride 03 rig and are listed separately. Any new clip must be built directly on the Stride 03 rig.
+- walk_slow: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- start_walk: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- stop_walk: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- sudden_brake: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- walk_back: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- pivot_left: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- pivot_right: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- jink_left: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- jink_right: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- turn_left_run: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- turn_right_run: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- trot: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- paw_ground: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- scrape_ground: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- head_lower_raise: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- root_ground: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- sniff_ground: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- snort: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- head_toss: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- horn_sweep: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- alert_scan: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- ear_twitch: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- tail_flick: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- restless_step: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- weight_shift: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- body_shake: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- buck: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- kick_hind: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- gate_leap: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- hump_hold_brace: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- react_hump_grab: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- react_approach: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- stand_charge: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- escape_break: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- recover_walk: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- idle_breathe: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- idle_alert: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- look_back_launch: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- body_twist: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- side_step_left: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- side_step_right: temporary – rebuild on Stride 03 (retargeted from the 68-bone library, bull/clips_trellis.glb)
+- walk: Stride 03 rig native (bull/clips_codex.glb, rest-pose diff 0). Keep, not a retarget
+- gallop: Stride 03 rig native (bull/clips_codex.glb, rest-pose diff 0). Keep, not a retarget
+- jump: Stride 03 rig native (bull/clips_codex.glb, rest-pose diff 0). Keep, not a retarget
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.
