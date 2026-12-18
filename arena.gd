@@ -56,12 +56,12 @@ var emph_w=0.0
 var emph_on=false
 # Gains per display clip (rotation away from first frame) tuned to read on a phone in landscape.
 const EMPH={
- "head_toss":{"neck1":2.4,"neck2":2.4,"head":2.6,"ear_L":2.0,"ear_R":2.0},
+ "head_toss":{"neck1":4.5,"neck2":4.5,"head":5.5,"ear_L":2.5,"ear_R":2.5,"dew1":2.0},
  "root_ground":{"neck1":1.9,"neck2":1.9,"head":2.0,"fN_hum":1.3},
  "snort":{"neck1":4.0,"neck2":4.0,"head":3.6,"ear_L":2.5,"ear_R":2.5,"dew1":2.0,"dew2":2.0},
  "paw_ground":{"fN_hum":1.8,"fN_rad":1.5,"fN_can":1.5,"neck1":2.4,"neck2":2.4,"head":2.6},
  "scrape_ground":{"fN_hum":1.5,"fN_rad":1.4,"neck1":1.8,"head":1.9},
- "horn_sweep":{"neck1":2.0,"neck2":2.0,"head":1.9},
+ "horn_sweep":{"neck1":3.2,"neck2":3.2,"head":2.6,"chest":2.0},
  "head_lower_raise":{"neck1":2.0,"neck2":2.0,"head":1.9}}
 var bull_display="paw_ground"
 var buck_t=0.0
@@ -401,7 +401,7 @@ func bull_play(key:String,fade:float=.3,scale:float=1.0):
   emph_on=EMPH.has(key)
  bull_tree.set("parameters/pace/scale",scale)
 
-const CUES={"paw_ground":[["hoof",.30],["hoof",.62],["hoof",.94]],"scrape_ground":[["hoof",.35],["hoof",.7]],"root_ground":[["head",.45],["head",.85]],"snort":[["vapor",.35],["vapor",.8]],"head_lower_raise":[["head",.5]]}
+const CUES={"paw_ground":[["hoof",.30],["hoof",.62],["hoof",.94]],"scrape_ground":[["hoof",.35],["hoof",.7]],"root_ground":[["head",.45],["head",.85]],"snort":[["vapor",.35],["vapor",.8]],"head_lower_raise":[["head",.5]],"head_toss":[["vapor",.3]],"horn_sweep":[["hoof",.35]]}
 func cue_tick(dt:float):
  # Dust and breath cues make pitch-only motions readable from the high game camera.
  if not CUES.has(bull_key) or phase!="aim":return
@@ -797,6 +797,10 @@ func draw_game(move):
  var yaw_t=0.0
  if mv_t>0 and mv_key.begins_with("pivot"):
   yaw_t=(.75 if mv_key=="pivot_left" else -.75)*sin(PI*(1.0-mv_t/mv_total))
+ elif phase=="aim" and bull_key=="horn_sweep":
+  yaw_t=.45*sin(cue_clock*TAU/1.0*bull_scale)
+ elif phase=="aim" and bull_key=="head_toss":
+  yaw_t=.32*sin(cue_clock*TAU*1.2*bull_scale)
  elif jink_v!=0.0:
   yaw_t=clampf(jink_v/260.0,-1,1)*.4*dir
  yaw_off=lerpf(yaw_off,yaw_t,.25)

@@ -82,6 +82,9 @@ select.tscn/select.gd: live Stride 03 preview (SubViewport, own World3D, idle lo
 - Clip-level sheet (checkpoint-c1/manoeuvre-clips.png): jink, skid and escape read; walk_back is subtle (temporary clip). Skid now spawns a dust burst.
 - In-arena capture of skid, back-up and escape: NOT RUN (the capture harness lost the bull off screen at the rail). Reviewed as clips only.
 
+## Item 2 follow-up (head toss, horn sweep)
+Gains raised (head toss head x5.5, neck x4.5; horn sweep neck x3.2, chest x2). Body yaw swing added: horn sweep +-0.45 rad at 1 Hz, head toss +-0.32 rad. Vapour puff at the toss peak, hoof dust at the sweep. 854x480 sheet: horn sweep reads like snort and paw; head toss reads as head lift plus body twist (checkpoint-c1/phone-headtoss-hornsweep.png). Device legibility: NOT RUN. Raw clip amplitude is still low, so a rebuilt Stride 03 clip would replace these gains.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.
