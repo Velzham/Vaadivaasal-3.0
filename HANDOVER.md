@@ -1,3 +1,7 @@
+## Telecast polish · feature/gallery-framing
+From a45c52b. Rail cuts slide along the field, lens protects framing, gate includes Tamil sign. Toss offset is visual only. Touch controls fade in flight. Four ghosts, 38 m shadows, one crowd MultiMesh. Gameplay timing unchanged.
+PASS all 11 runs after each batch. Seed 7 grace observed 3.75 s. Godot 4.8 Compatibility on M3, 800×450 window, 1280×720 viewport, VSync off, power harness. Baseline vs final median/p95 ms 15.20/21.42 → 9.88/18.76, median/peak calls 83/94 → 83/101. Short samples vary. Investigate peak and frame pacing. Review stills, hashes, logs and harness in /Volumes/ViKiSSD/Production/builds/vv-polish.sAinKD. Pending owner review, human play and Android. No merge.
+
 ## Gallery, crowd and framing · feature/gallery-framing
 Both long sides now come from one mirrored layout (gallery.gd): low rail at z=±5.9, three tiers, back wall, bunting. Play area is z ±4.9, so the sand margin is wide. People are placeholders: one MultiMesh (about 130 per side, one draw call, no shadows, no textures), crowd.gdshader bounces them and waves raised arms. Replace person_mesh() later. Layout and shader hooks stay.
 Camera: BroadcastCam.fit_fov() widens the lens until Veeran and the bull are both inside the safe frame (88% width, 76% height). It drops the player only in state "escape". The iso cut camera stays inside the rails. tests/cam.gd checks both rules.

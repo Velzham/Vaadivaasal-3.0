@@ -1,3 +1,6 @@
+## Telecast polish · feature/gallery-framing
+PASS Godot import, 7 move modes, camera, Round 3 wins normal/touch/late and scripted M3 play. Gate sign, impact framing, rider clearance, crowd, effects and touch overlay tuned. Visual approval pending. Android NOT RUN.
+
 ## Broadcast camera and bull power · feature/broadcast-cam-vfx
 TV-style tower camera from the top-left corner with lens zooms and iso impact cuts, screen-relative controls, bigger Vaadivaasal gate with name board, low camera-side rail, and bull power charge, release, after-image and power-up effects. See HANDOVER.md. PASS: tests/cam.gd, tests/moves.gd all modes, Round 3 catch harness (normal, touch, late), 3 idle seeds. NOT RUN: device, performance, human feel. Visual approval pending.
 
