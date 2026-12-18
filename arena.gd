@@ -20,6 +20,8 @@ var fall_t=0.0
 var stamina=1.0
 var mv_key=""
 var mv_t=0.0
+var mv_total=1.0
+var yaw_off=0.0
 var mv_scale=1.0
 var jink_done=false
 var jink_v=0.0
@@ -421,6 +423,8 @@ func start_mv(key:String,scale:float=1.0):
  mv_key=key
  mv_scale=scale
  mv_t=bull_clip_len(key)/maxf(scale,.1)
+ mv_total=mv_t
+ if key=="sudden_brake":kick(burst,bull.position+Vector3(0,.1,0))
  mv_log[key]=mv_log.get(key,0)+1
 
 func emph_tick(dt:float):
@@ -694,7 +698,7 @@ func _physics_process(dt):
     start_mv("jink_left" if jd<0 else "jink_right",1.4)
   if jink_v!=0.0:
    b.y=clampf(b.y+jink_v*dt,60,430)
-   jink_v=move_toward(jink_v,0.0,1100.0*dt)
+   jink_v=move_toward(jink_v,0.0,620.0*dt)
   if hold>=.65 or b.x>=830 or b.x<=10:
    if hold>=.65:score+=1
    passes+=1
@@ -790,7 +794,13 @@ func draw_game(move):
  camera.position.x=lerpf(camera.position.x,clampf(target.x,-3,3)*focus,.035)
  camera.position.z=lerpf(camera.position.z,19+target.z*focus,.035)
  bull.position=world(b)
- bull.rotation.y=dir*PI/2
+ var yaw_t=0.0
+ if mv_t>0 and mv_key.begins_with("pivot"):
+  yaw_t=(.75 if mv_key=="pivot_left" else -.75)*sin(PI*(1.0-mv_t/mv_total))
+ elif jink_v!=0.0:
+  yaw_t=clampf(jink_v/260.0,-1,1)*.4*dir
+ yaw_off=lerpf(yaw_off,yaw_t,.25)
+ bull.rotation.y=dir*PI/2+yaw_off
  var t=Time.get_ticks_msec()/1000.0
  shake=move_toward(shake,0.0,.0035)
  camera.h_offset=sin(t*91.0)*shake

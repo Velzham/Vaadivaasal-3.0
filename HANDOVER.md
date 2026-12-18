@@ -76,6 +76,12 @@ BullAI chances (calm / fierce / cunning): jink .26/.39/.62, pivot .28/.65/.61, s
 select.tscn/select.gd: live Stride 03 preview (SubViewport, own World3D, idle loop, auto-rotate, drag to turn), < > browse owned bulls, Uyir card, SELECT and Arena buttons. Home "Switch bull" replaced by "Select bull". Screenshot with one bull checked (/tmp/vv-c6/scr_select.png). Browsing with several bulls and touch drag: NOT RUN. Preview lighting differs from arena.
 - Build status: editor runs of all steps PASS (headless bot). Android export re-run below. Nothing is device-verified.
 
+## Item 1 follow-up (manoeuvre visual review)
+- Pivot clips were in-place and did not read. Fix: bull body yaw bump (±0.75 rad) during pivot, and a ±0.4 rad heading lean during jink. Both read in the arena at 854x480 (crop sheet checkpoint-c1/manoeuvres-pivot-jink.png).
+- Jink lane shift: deceleration lowered 1100 to 620 px/s², so the shift is about 40-55 px over 0.4 s (was 20 px, invisible). Lane clamp 60-430 keeps the bull in the ring. Dodge window is open: rider speed 210 px/s.
+- Clip-level sheet (checkpoint-c1/manoeuvre-clips.png): jink, skid and escape read; walk_back is subtle (temporary clip). Skid now spawns a dust burst.
+- In-arena capture of skid, back-up and escape: NOT RUN (the capture harness lost the bull off screen at the rail). Reviewed as clips only.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.
