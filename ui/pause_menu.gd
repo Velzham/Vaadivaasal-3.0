@@ -103,6 +103,11 @@ func _build_settings(v: VBoxContainer):
 		v.add_child(_slider_row("Music Volume", float(gs.settings.get("music_volume", 0.65)), 0.0, 1.0, func(val: float): gs.update_setting("music_volume", val)))
 		v.add_child(_slider_row("SFX Volume", float(gs.settings.get("sfx_volume", 0.85)), 0.0, 1.0, func(val: float): gs.update_setting("sfx_volume", val)))
 		v.add_child(_slider_row("Camera Shake", float(gs.settings.get("camera_shake", 1.0)), 0.0, 1.5, func(val: float): gs.update_setting("camera_shake", val)))
+		var rf_chk := CheckButton.new()
+		rf_chk.text = "Reduced Arena Screen Flash"
+		rf_chk.button_pressed = bool(gs.settings.get("reduced_flash", false))
+		rf_chk.toggled.connect(func(on: bool): gs.update_setting("reduced_flash", on))
+		v.add_child(rf_chk)
 		var lang_btn := VVUI.button("Language: " + ("English" if str(gs.settings.get("language", "en")) == "en" else "தமிழ்"), func():
 			var nl := "ta" if str(gs.settings.get("language", "en")) == "en" else "en"
 			gs.update_setting("language", nl)

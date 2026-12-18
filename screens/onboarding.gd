@@ -3,6 +3,7 @@ extends Screen
 ## Steps: 1 Player Name -> 2 Village -> 3 Starter Bull -> 4 Bull Name -> 5 Uyir Intro -> 6 Interactive Gameplay Intro -> Home.
 
 var step: int = 0
+var replay_mode: bool = false
 var player_name: String = ""
 var village_name: String = "Alanganallur"
 var preset_idx: int = 0
@@ -13,6 +14,9 @@ var _practice_tested: Dictionary = {"move": false, "sprint": false, "sneak": fal
 var _practice_labels: Dictionary = {}
 
 func on_init():
+	replay_mode = bool(gs.nav_context.get("onboarding_replay", false))
+	if replay_mode:
+		step = 4
 	if gs.profile.get("player_name", "") != "" and gs.has_save:
 		player_name = str(gs.profile.player_name)
 		village_name = str(gs.profile.get("village", "Alanganallur"))
@@ -26,10 +30,12 @@ func on_escape():
 	if _modal_layer and _modal_layer.visible:
 		close_modal()
 		return
-	if step > 0:
+	var min_step := 4 if replay_mode else 0
+	if step > min_step:
 		step -= 1
 		rebuild()
 	else:
+		gs.nav_context["onboarding_replay"] = false
 		gs.go_back("res://screens/splash.tscn")
 
 func _input(ev: InputEvent):
@@ -336,7 +342,8 @@ func _add_nav_row(body: VBoxContainer, show_prev: bool, next_txt: String, on_nex
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	body.add_child(row)
-	if show_prev:
+	var min_s := 4 if replay_mode else 0
+	if show_prev and step > min_s:
 		row.add_child(VVUI.button("< Previous", func():
 			step -= 1
 			rebuild(), "SubtleButton", Vector2(160, 50)))
@@ -347,6 +354,12 @@ func _add_nav_row(body: VBoxContainer, show_prev: bool, next_txt: String, on_nex
 	row.add_child(next_btn)
 
 func _finish_onboarding(tutorial_completed: bool):
+	if replay_mode:
+		gs.nav_context["onboarding_replay"] = false
+		gs.profile["tutorial_done"] = true
+		gs.save()
+		gs.go_back("res://home.tscn")
+		return
 	var chosen: Dictionary = GameState.STARTER_PRESETS[preset_idx]
 	var p_final := player_name.strip_edges() if player_name.strip_edges().length() >= 2 else "Veeran"
 	var v_final := village_name.strip_edges() if village_name.strip_edges().length() >= 2 else "Alanganallur"
