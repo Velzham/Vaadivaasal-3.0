@@ -174,6 +174,7 @@ func field():
    var height=1.65-.28*abs(sin(i*PI/12))
    box(Vector3(i*.24,height,z-side*.16),Vector3(.16,.19,.05),[GOLD,"627926",RED,"36622a"][i%4]).rotation.z=.6
   var x=side*9.85
+  if side==1:continue # open far side: the bull can leave here
   for j in [-1,1]:
    box(Vector3(x,.76,j*3.6),Vector3(.34,1.52,4.1),TEAL)
    box(Vector3(x,1.51,j*3.6),Vector3(.46,.12,4.1),GOLD)
@@ -227,11 +228,11 @@ func morph_tracks(actor:Node3D,clip_name:String,weights:Dictionary):
   for i in vals.size():clip.track_insert_key(idx,i/30.0,float(vals[i]))
 
 func make_doors():
- # Vaadivaasal: a sliding gate at each end. The bull is released through the one on its side.
+ # Vaadivaasal: the single gate, on the left. The far side is open.
  var m=StandardMaterial3D.new()
  m.albedo_color=Color("69351e")
  m.roughness=.9
- for side in [-1,1]:
+ for side in [-1]:
   var d=MeshInstance3D.new()
   var bm=BoxMesh.new()
   bm.size=Vector3(.2,2.3,1.9)
@@ -644,6 +645,9 @@ func _input(event):
    if paused: cue.text="PAUSED     /     P to resume"
   if event.keycode==KEY_ESCAPE: get_tree().quit()
 
+func round_done()->bool:
+ return passes>=1
+
 func axis(a,c):
  return float(Input.is_key_pressed(a) or Input.is_key_pressed(c))
 
@@ -653,7 +657,7 @@ func _physics_process(dt):
  cue_tick(dt)
  mv_t=maxf(0.0,mv_t-dt)
  in_zone=false
- if score>=3 or passes>=5:
+ if round_done():
   over_t+=dt
   if over_t>1.5 and not result_shown:show_result()
   draw_game(Vector2.ZERO)
@@ -752,7 +756,6 @@ func _physics_process(dt):
    elif ai.rng.randf()<ai.skid_chance():start_mv("sudden_brake",1.0)
    caught=false
  elif timer<=0:
-  dir=-dir
   begin_emerge()
  draw_game(move)
 
@@ -774,8 +777,8 @@ func begin_emerge():
 
 func show_result():
  result_shown=true
- var won=score>=3
- GameState.record_round(won,score,passes)
+ var won=score>=1
+ GameState.record_round(won,3 if won else (1 if grips>0 else 0),passes)
  var rw=GameState.last_reward
  var dim=ColorRect.new()
  dim.color=Color(.04,.12,.11,.72)
@@ -792,7 +795,7 @@ func show_result():
  panel.add_theme_stylebox_override("panel",sb)
  overlay.add_child(panel)
  var title=Label.new()
- title.text="VAAGAI!" if won else "Round over"
+ title.text="VAAGAI!" if won else "Bull escaped"
  title.add_theme_font_size_override("font_size",56)
  title.modulate=Color(GOLD) if won else Color(IVORY)
  title.size=Vector2(560,80)
@@ -800,7 +803,7 @@ func show_result():
  title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  panel.add_child(title)
  var stats=Label.new()
- stats.text="Clean holds    %d / 3\nPasses used    %d / 5\nBest hold      %d%%\n+%d xp   +%d coins   +%d reputation%s" % [score,passes,int(minf(best_hold/.65,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""]
+ stats.text="Bull held         %s\nGrabs              %d\nBest hold        %d%%\n+%d xp   +%d coins   +%d reputation%s" % ["YES" if won else "NO",grips,int(minf(best_hold/.65,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""]
  stats.add_theme_font_size_override("font_size",28)
  stats.modulate=Color(IVORY)
  stats.size=Vector2(560,170)
@@ -917,8 +920,8 @@ func draw_game(move):
   getup_t-=1.0/120.0
   action="getup"
   aim=Vector2(-dir,.0)
- if (score>=3 or passes>=5) and over_t>.4 and not caught:
-  action="celebrate" if score>=3 else "loco"
+ if (round_done()) and over_t>.4 and not caught:
+  action="celebrate" if score>=1 else "loco"
   aim=Vector2(0,1)
  if action=="brace":veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
@@ -972,12 +975,12 @@ func draw_game(move):
  meter.size=Vector2(1280*hold/.65,5)
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
- hud.text="VAADI VAASAL      /      JALLIKATTU                   %d / 3  HOLDS               PASS  %d / 5                    %d FPS" % [score,mini(5,passes+int(phase!="rest")),Engine.get_frames_per_second()]
+ hud.text="VAADI VAASAL      /      JALLIKATTU                   HOLD THE BULL BEFORE IT ESCAPES                    %d FPS" % Engine.get_frames_per_second()
  var hint="Wait for the lane to lock" if timer>.66 else "Step just outside the stripe"
  if phase=="charge":hint=("Get beside the bull, then SPACE / HOLD" if not in_zone else "Press SPACE / HOLD now") if not missed else "Missed"
  if caught:hint="HOLD %d%%    GRIP %d%%" % [int(hold/.65*100),int(maxf(stamina,0)*100)]
  if phase=="rest":hint="Clean hold!" if hold>=.65 else ("Thrown!" if thrown else "Missed")
- if passes>=5 or score>=3:hint="VAAGAI!    Victory" if score>=3 else "Round over"
+ if round_done():hint="VAAGAI!    Bull held" if score>=1 else "The bull escaped"
  if phase=="emerge":hint="The bull is released"
  if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
  cue.text="WASD / arrows   Move      SHIFT   Dodge           •           "+hint+"           •           P   Pause      R   Retry"
