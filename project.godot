@@ -1,6 +1,7 @@
 config_version=5
 [application]
 config/name="Vaadi Vaasal • Jallikattu"
+config/icon="res://icon.svg"
 run/main_scene="res://arena.tscn"
 [display]
 window/size/viewport_width=1280
