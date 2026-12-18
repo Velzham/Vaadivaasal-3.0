@@ -391,12 +391,12 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			var ag2=ai.aggression()
 			if ev_kind=="":
 				ev_gap-=dt
-				spd=move_toward(spd,125.0*speed_mult,200.0*dt)
+				spd=move_toward(spd,75.0*speed_mult,200.0*dt)
 				var weave=sin(spin*1.7)*.55
 				if hunt_t>hunt_limit:
 					face((Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
 				else:
-					face(h+weave,1.0,dt)
+					face(h+weave if b.x<620.0 else (Vector2(380.0,245.0)-b).angle(),1.0,dt)
 				set_clip("carry",.6,.16)
 				if ev_gap<=0.0:
 					start_fight(p)
@@ -407,14 +407,14 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				if act and lean.length()>.3 and lean.normalized().dot(threat_vec)>.55:lean_ok+=dt
 				match ev_kind:
 					"buck":
-						spd=move_toward(spd,90.0*speed_mult,300.0*dt)
+						spd=move_toward(spd,55.0*speed_mult,300.0*dt)
 						set_clip("buck",1.0,.1)
 					"hook":
-						spd=move_toward(spd,60.0*speed_mult,300.0*dt)
+						spd=move_toward(spd,40.0*speed_mult,300.0*dt)
 						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
 						set_clip("horn_sweep",1.1,.1)
 					"spin":
-						spd=move_toward(spd,70.0*speed_mult,300.0*dt)
+						spd=move_toward(spd,45.0*speed_mult,300.0*dt)
 						if ev_t>=TELE*.6:h+=turn_dir*(5.5 if act else 2.0)*dt
 						set_clip("buck",1.2,.1)
 					"stop":
