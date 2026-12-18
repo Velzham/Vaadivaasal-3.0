@@ -2,6 +2,8 @@ extends Node3D
 var bull:Node3D
 var bull_motion:AnimationNodeStateMachinePlayback
 var bull_uyir={}
+var speed_mult=1.0
+var lane_mult=1.0
 var man_motion:AnimationNodeStateMachinePlayback
 var bull_state="breathe"
 var man_state="loco"
@@ -370,6 +372,9 @@ func _ready():
  morph_tracks(bull,master,morph.idle)
  morph_tracks(bull,"charge",morph.charge)
  morph_tracks(bull,"run",morph.run)
+ bull_uyir=GameState.uyir()
+ speed_mult=GameState.charge_speed_mult(bull_uyir)
+ lane_mult=GameState.lane_track_mult(bull_uyir)
  ai=BullAI.new(bull_uyir)
  build_bull_tree(master)
  veeran=load("res://Veeran.glb").instantiate()
@@ -564,10 +569,10 @@ func _physics_process(dt):
    door_open(-dir,0)
    phase="aim"
  elif phase=="aim":
-  if timer>.66:b.y=move_toward(b.y,p.y,180*dt)
+  if timer>.66:b.y=move_toward(b.y,p.y,180*lane_mult*dt)
   if timer<=0:phase="charge"
  elif phase=="charge":
-  b.x+=dir*(speed if caught else 310+28*passes)*dt
+  b.x+=dir*(speed if caught else (310+28*passes)*speed_mult)*dt
   var dx=(p.x-b.x)*dir
   var dy=absf(p.y-b.y)
   if caught:
@@ -609,13 +614,15 @@ func begin_emerge():
 func show_result():
  result_shown=true
  var won=score>=3
+ GameState.record_round(won,score,passes)
+ var rw=GameState.last_reward
  var dim=ColorRect.new()
  dim.color=Color(.04,.12,.11,.72)
  dim.size=Vector2(1280,720)
  overlay.add_child(dim)
  var panel=Panel.new()
- panel.size=Vector2(560,380)
- panel.position=Vector2(360,170)
+ panel.size=Vector2(560,420)
+ panel.position=Vector2(360,150)
  var sb=StyleBoxFlat.new()
  sb.bg_color=Color("103631")
  sb.border_color=Color(GOLD)
@@ -632,24 +639,24 @@ func show_result():
  title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  panel.add_child(title)
  var stats=Label.new()
- stats.text="Clean holds    %d / 3\nPasses used    %d / 5\nBest hold      %d%%" % [score,passes,int(minf(best_hold/.65,1.0)*100)]
+ stats.text="Clean holds    %d / 3\nPasses used    %d / 5\nBest hold      %d%%\n+%d xp   +%d coins   +%d reputation%s" % [score,passes,int(minf(best_hold/.65,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""]
  stats.add_theme_font_size_override("font_size",28)
  stats.modulate=Color(IVORY)
- stats.size=Vector2(560,130)
- stats.position=Vector2(0,122)
+ stats.size=Vector2(560,170)
+ stats.position=Vector2(0,112)
  stats.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  panel.add_child(stats)
  var again=Button.new()
  again.text="Retry"
  again.size=Vector2(220,84)
- again.position=Vector2(50,266)
+ again.position=Vector2(50,310)
  again.add_theme_font_size_override("font_size",32)
  again.pressed.connect(func():get_tree().reload_current_scene())
  panel.add_child(again)
  var home=Button.new()
  home.text="Home"
  home.size=Vector2(220,84)
- home.position=Vector2(290,266)
+ home.position=Vector2(290,310)
  home.add_theme_font_size_override("font_size",32)
  home.pressed.connect(func():
   if ResourceLoader.exists("res://home.tscn"):get_tree().change_scene_to_file("res://home.tscn")
@@ -698,7 +705,7 @@ func draw_game(move):
    if bk=="carry":bs=.6
   else:
    bk="dash"
-   bs=(310+28*passes)*.02/7.4
+   bs=(310+28*passes)*speed_mult*.02/7.4
    bf=.12
  elif phase=="rest":
   bk=ai.pick_after(hold>=.65) if bull_key not in ["snort","weight_shift","head_toss","horn_sweep"] else bull_key

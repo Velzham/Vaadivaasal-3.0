@@ -17,10 +17,10 @@ func stamina()->float:return uyir.udal/100.0
 
 func _weighted(table:Dictionary)->String:
 	var total=0.0
-	for k in table:total+=table[k]*(0.25 if k==last else 1.0)
+	for k in table:total+=pow(table[k],2.0)*(0.25 if k==last else 1.0)
 	var r=rng.randf()*total
 	for k in table:
-		r-=table[k]*(0.25 if k==last else 1.0)
+		r-=pow(table[k],2.0)*(0.25 if k==last else 1.0)
 		if r<=0:
 			last=k
 			return k

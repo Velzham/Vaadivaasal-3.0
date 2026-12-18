@@ -8,8 +8,11 @@ Android: export_presets.cfg "Android" (arm64, landscape, no gradle, legacy files
 P2 bull behaviour library (playable): 44 clips on the canonical Stride 03 rig. bull/clips_codex.glb (walk, gallop, jump; same rig, rest diff 0) and bull/clips_trellis.glb (41 clips from the 68-bone library, retargeted by bone name onto the 62-bone master by bull_lib.py; limbs via ctl_ bones, spine/head FK identical). Library clips are 24 fps and baked at 24. bull_ai.gd (BullAI) picks behaviours from Uyir (udal, iyal, arivu, uravu). arena.gd build_bull_tree: one Transition node over all clips plus TimeScale. In play: emerge = trot; lane-lock window = display clip (paw, scrape, ground, root, snort, head toss, horn sweep, stare, restless) then ready stance; charge = charge clip scaled to speed; carry = run at 0.6 (buck for aggressive bulls once per hold); after pass = snort/weight shift/head toss. NOTE: the old rule "never mix 68-bone TRELLIS clips" is overridden here for owner review. Clips not yet wired to triggers: pivot, jink, turn_run, side_step, sudden_brake, walk_back, start/stop_walk, gate_leap, jump, kick_hind, body_shake, hump_hold_brace, react_*.
 Earlier: skin shader, corrective shape keys (morph.json), speed-driven locomotion, arm IK (arm_ik.gd), dust and shake.
 
+P3–P6 (functional, first pass): Home is now the main scene. Autoload GameState (game_state.gd) holds coins, xp, level, reputation, day, care/training points, bull roster, market. It saves to user://save.json after every change and loads on start. Screens share ui.gd and screen.gd: home, tholuvam (feed, groom, rest), training (4 drills, gains scale with condition), sandhai (buy/sell, up to 5 bulls, stock rerolls each day and scales with level). Home: switch bull, next day, new game. Arena reads the selected bull: Uyir feeds BullAI (displays, buck chance) and difficulty (charge speed from Body and level, lane tracking from Mind). Arena result records xp, coins, reputation, level-up and saves.
+ASSUMPTIONS (design V1.2 and the decision register are missing): Uyir = உடல் Body, இயல்பு Nature, அறிவு Mind, உறவு Bond, 0–100. Economy numbers, drill costs, XP curve (100 xp per level) and the three ring tiers are placeholders. Check them against the design documents.
+
 ## How to test
-Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
+Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.
 
 ## Refinement backlog for Astra
@@ -23,6 +26,10 @@ Not verified: any run on a physical Android device or emulator (none attached). 
 | Veeran has no towel bone | Veeran.glb | minor | rig change needs approval |
 | Run-clip shape keys not observed live | morph tracks | minor | verify |
 | FPS dips to about 30 on first seconds (shader and particle compile) | startup | minor | pre-warm |
+| Market can list a bull with the same name as an owned bull | game_state.gd | minor | unique names |
+| No unlock gating besides ring name and market quality; reputation unused | game_state.gd | visible | define per design |
+| Bull selection is a cycle button on Home, no preview of the bull model | home.gd | visible | selection screen with 3D preview |
+| Menus tested by screenshots, not by touch | all screens | visible | device test |
 | Library clip amplitudes are small (head toss, root, grounding barely read at mobile size) | bull/clips_trellis.glb | visible | amplify or re-key neck/head |
 | kick_hind distorts hindquarters and tail | clips_trellis kick_hind | visible | check IK and weights |
 | Retargeted limbs differ in rest orientation up to 40 degrees (humerus) | clips_trellis | visible | re-bake limbs on master |
@@ -31,7 +38,7 @@ Not verified: any run on a physical Android device or emulator (none attached). 
 
 ## Known gaps and next steps
 P2 bull behaviour library: only idle, ready stance, charge and run clips exist. All others need source motion. Next: wire remaining clips (pivot, jink, sudden turns, escape, victory exit) to AI triggers, then P3.
-Pending priorities: P2 behaviours, P3 selection and Uyir, P4 Tholuvam and Training, P5 Sandhai and Home, P6 progression and save.
+Pending: P2 clip triggers not yet wired (see P2 note), Veeran jump/throw/fall/celebrate states, grip/stamina meter, physical device test, design alignment.
 
 # Archive (earlier checkpoints)
 ## Identity
