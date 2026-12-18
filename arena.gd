@@ -116,7 +116,7 @@ const EMPH={
  "paw_ground":{"fN_hum":1.8,"fN_rad":1.5,"fN_can":1.5,"neck1":2.4,"neck2":2.4,"head":2.6},
  "scrape_ground":{"fN_hum":1.5,"fN_rad":1.4,"neck1":1.8,"head":1.9},
  "horn_sweep":{"neck1":3.2,"neck2":3.2,"head":2.6,"chest":2.0},
- "head_lower_raise":{"neck1":2.0,"neck2":2.0,"head":1.9},
+ "head_lower_raise":{"neck1":2.8,"neck2":2.7,"head":2.4},
  "kick_hind":{"hF_fem":1.6,"hF_mt":1.5,"hN_tib":1.5,"head":1.8,"chest":1.4}}
 var bull_display="paw_ground"
 var buck_t=0.0
@@ -204,7 +204,7 @@ func field():
  sun.light_energy=.72
  sun.shadow_opacity=.77
  sun.shadow_enabled=true
- sun.directional_shadow_max_distance=60
+ sun.directional_shadow_max_distance=38
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
  sun.shadow_bias=0.018
  sun.shadow_normal_bias=0.35
@@ -1150,7 +1150,14 @@ func draw_game(move):
  emph.pivot_rate=clampf(omega,-6,6) if speed<2.4 else 0.0
  bank=lerpf(bank,clampf(omega*clampf(speed,1.0,3.0)*.016,-.105,.105),.085)
  pitch=lerpf(pitch,clampf(-accel*.004,-.055,.075),.075)
- bull.rotation=Vector3(pitch,PI/2-h+yaw_off+body_lag,bank)
+ # Load the neck before contact, then lift and settle through the brake.
+ var nod=0.0
+ if st=="charge":nod=.045*(1.0-smoothstep(95.0,180.0,d_bp))
+ elif st=="toss":
+  var elapsed=BullMoves.TOSS_LEN-brain.t
+  nod=.045-.135*smoothstep(.02,.23,elapsed)+.09*smoothstep(.23,.68,elapsed)
+ elif st=="intimidate":nod=.065*sin(PI*brain.mv.et/brain.mv.total)
+ bull.rotation=Vector3(pitch+nod,PI/2-h+yaw_off+body_lag,bank)
  emph.sway=bank
  emph.load_shift=pitch
  if caught:
@@ -1234,7 +1241,7 @@ func draw_game(move):
   man_tree.set("parameters/sneak/pace/scale",1.31*quiet)
  if fall_t>0:
   fall_t-=1.0/120.0
-  if thrown:veeran.position.y+=.23*sin(PI*clampf((1.45-fall_t)/.43,0,1))
+  if thrown and launch_t<=0:veeran.position.y+=.23*sin(PI*clampf((1.45-fall_t)/.43,0,1))
   action="fall"
   aim=Vector2(-hvw.x,-hvw.z)
   if fall_t<=0:getup_t=.7
@@ -1276,7 +1283,12 @@ func draw_game(move):
  var lean=.25 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  if focusing:lean=.13 if cut_t<=0 else .21
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
- if launch_t>0:veeran.rotation.x=launch_pitch()
+ if launch_t>0:
+  veeran.rotation.x=launch_pitch()
+  if launch_kind=="toss":
+   # Keep the fall clip clear of the horns without moving the gameplay target.
+   var u=1.0-launch_t/launch_dur
+   veeran.position+=(hvw*1.68+Vector3.UP*.24)*(1.0-smoothstep(.08,.68,u))
  # Contact feedback: dust, impact shake and grip strain.
  bull_dust.global_position=bull.position-hvw*.55+Vector3(0,.06,0)
  bull_dust.process_material.direction=Vector3(-hvw.x*.8,.7,-hvw.z*.8)
@@ -1391,6 +1403,8 @@ func launch_step(dt:float):
   shake=maxf(shake,.04)
 func launch_pitch()->float:
  var u=1.0-launch_t/launch_dur
+ if launch_kind=="toss":
+  return LAUNCH.toss.pitch*smoothstep(.04,.4,u)*(1.0-smoothstep(.5,.96,u))
  return LAUNCH[launch_kind].pitch*sin(PI*u)
 func move_fx(ev:String):
  var sk=bull_skel
@@ -1436,6 +1450,7 @@ func moment(kind:String):
  var hv=Vector3(cos(brain.h),0,sin(brain.h))
  rig.cut(world(b),world(p),hv,1.5 if kind!="kick" else 1.2)
  banner_lbl.text=MOMENTS[kind][0]+"\n"+MOMENTS[kind][1]
+ banner_bar.position.y=122 if touch.visible else 566
  banner_t=2.2
  if kind!="kick":
   Engine.time_scale=.35
@@ -1446,7 +1461,7 @@ func broadcast_tick(dt:float):
   if slow_ticks==0:Engine.time_scale=1.0
  banner_t=maxf(0.0,banner_t-dt)
  banner_bar.modulate.a=clampf(banner_t/.35,0,1)
- banner_bar.position.x=lerpf(-470.0,0.0,clampf((2.2-banner_t)/.25,0,1)) if banner_t>.35 else banner_bar.position.x
+ banner_bar.position.x=lerpf(-470.0,0.0,smoothstep(0.0,.25,2.2-banner_t)) if banner_t>.35 else banner_bar.position.x
  flash.color=Color(1,.7,.25,power.screen_flash*.6)
 func _exit_tree():
  Engine.time_scale=1.0

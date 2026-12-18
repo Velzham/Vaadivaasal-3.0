@@ -57,8 +57,8 @@ func cut(b:Vector3,p:Vector3,hv:Vector3,secs:float):
 	# If the rail shortens the boom, slide downfield for an oblique view.
 	if cut_pos.distance_to(c)<8.0:
 		cut_pos.x=c.x+(6.5 if c.x<Gallery.X1-7.0 else -6.5)
-	cut_look=c+hv*.35+Vector3(0,1.5,0)
-	cut_fov=51.0
+	cut_look=c+hv*.9+Vector3(0,1.5,0)
+	cut_fov=55.0
 	cut_t=secs
 
 func plan(s:Dictionary)->Dictionary:
@@ -145,6 +145,7 @@ func update(dt:float,s:Dictionary):
 	if s.started:
 		var up=Vector3(0,1.0,0)
 		pts.append(s.b+up)
+		if shot=="gate":pts.append(Vector3(-9.85,6.6,0))
 		if s.st!="escape":
 			pts.append(s.p+up+Vector3(0,s.air,0))
 			if s.st=="charge":pts.append(s.b+s.hv*2.5+up)
@@ -162,12 +163,13 @@ func update(dt:float,s:Dictionary):
 	if cut_t>0.0:
 		cut_t-=dt
 		if pts.size()>=2:
-			var centre=(s.b+s.p)*.5+Vector3.UP*(1.25+s.air*.5)
+			var centre=(s.b+s.p)*.5+s.hv*.45+Vector3.UP*(1.25+s.air*.5)
 			cut_look=cut_look.lerp(centre,1.0-exp(-dt*6.0))
-			pts.append(s.b)
+			pts.append(s.b+s.hv*1.25)
+			pts.append(s.b-s.hv*1.25)
 			pts.append(s.p+Vector3.UP*(1.85+s.air))
 		var required=fit_fov(cut_pos,cut_look,pts,aspect)
-		cut_fov=maxf(lerpf(cut_fov,44.0,1.0-exp(-dt*1.3)),required)
+		cut_fov=maxf(lerpf(cut_fov,50.0,1.0-exp(-dt*1.3)),required)
 		cam.position=cut_pos
 		cam.look_at(cut_look)
 		cam.fov=minf(maxf(required,cut_fov-punch*.5),85.0)
