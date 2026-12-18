@@ -17,6 +17,7 @@ var hump_bone=-1
 var hand_pick=0
 var side_lock=1.0
 var fall_t=0.0
+var getup_t=0.0
 var stamina=1.0
 var mv_key=""
 var mv_t=0.0
@@ -203,7 +204,7 @@ func field():
    add_child(combined)
 
 var ease_curve=Curve.new()
-const FADE={"loco>brace":.26,"brace>loco":.30,"loco>dodge":.07,"dodge>loco":.20,"loco>hold":.10,"hold>loco":.30,"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,"brace>run":.16,"run>brace":.18,
+const FADE={"fall>getup":.05,"getup>loco":.28,"loco>brace":.26,"brace>loco":.30,"loco>dodge":.07,"dodge>loco":.20,"loco>hold":.10,"hold>loco":.30,"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,"brace>run":.16,"run>brace":.18,
 "run>dodge":.07,"dodge>run":.16,"stand>dodge":.07,"dodge>stand":.20,"brace>dodge":.06,"dodge>brace":.18,
 "run>hold":.10,"stand>hold":.10,"brace>hold":.08,"dodge>hold":.08,"hold>stand":.34,"hold>run":.26,"hold>brace":.30,"hold>dodge":.10,
 "breathe>load":.34,"load>breathe":.40,"load>dash":.10,"dash>carry":.16,"carry>dash":.16,"carry>breathe":.45,"dash>breathe":.40,"breathe>dash":.12,"load>carry":.14,"carry>load":.30,"dash>load":.30,"breathe>carry":.14}
@@ -238,8 +239,31 @@ func make_doors():
 func door_open(side:int,amount:float):
  doors[side].position.y=1.15+2.45*clampf(amount,0,1)
 
+# Existing clip played backwards: gives a get-up from Death01 without a new rig or new animation work.
+func reversed_clip(src:Animation,lead:float=0.0)->Animation:
+ # `lead` trims the resting tail of the source so the get-up starts rising immediately.
+ var out=Animation.new()
+ out.length=src.length-lead
+ var cut=src.length-lead
+ for t in src.get_track_count():
+  var ty=src.track_get_type(t)
+  var ti=out.add_track(ty)
+  out.track_set_path(ti,src.track_get_path(t))
+  out.track_set_interpolation_type(ti,src.track_get_interpolation_type(t))
+  var v=null
+  if ty==Animation.TYPE_POSITION_3D:v=src.position_track_interpolate(t,cut)
+  elif ty==Animation.TYPE_ROTATION_3D:v=src.rotation_track_interpolate(t,cut)
+  elif ty==Animation.TYPE_SCALE_3D:v=src.scale_track_interpolate(t,cut)
+  if v!=null:out.track_insert_key(ti,0.0,v)
+  for k in src.track_get_key_count(t):
+   var tt=src.track_get_key_time(t,k)
+   if tt<cut:out.track_insert_key(ti,cut-tt,src.track_get_key_value(t,k))
+ return out
+
 func motion_tree(actor:Node3D,states:Dictionary):
  var player:AnimationPlayer=actor.get_node("AnimationPlayer")
+ if states.has("getup") and not player.has_animation("GetUp"):
+  player.get_animation_library("").add_animation("GetUp",reversed_clip(player.get_animation("Death01"),.9))
  var machine=AnimationNodeStateMachine.new()
  for state in states:
   var node=AnimationNodeAnimation.new()
@@ -271,7 +295,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
    combo.connect_node("output",0,"speed")
    machine.add_node(state,combo)
    continue
-  if state=="dodge" or state=="fall" or state=="jump":
+  if state=="dodge" or state=="fall" or state=="jump" or state=="getup":
    var combo=AnimationNodeBlendTree.new()
    combo.add_node("clip",node)
    combo.add_node("speed",AnimationNodeTimeScale.new())
@@ -329,6 +353,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
   tree.set("parameters/hold/pace/scale",.55)
   tree.set("parameters/dodge/speed/scale",3.0)
   tree.set("parameters/fall/speed/scale",1.6)
+  tree.set("parameters/getup/speed/scale",2.4)
   tree.set("parameters/jump/speed/scale",3.0)
   man_tree=tree
  if states.has("carry"):tree.set("parameters/carry/speed/scale",.6)
@@ -455,7 +480,7 @@ func _ready():
  build_bull_tree(master)
  veeran=load("res://Veeran.glb").instantiate()
  add_child(veeran)
- man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","jump":"Jump_Start"})
+ man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","getup":"GetUp","jump":"Jump_Start"})
  veeran.rotation.y=-PI/2
  skin_fix()
  make_ik()
@@ -621,7 +646,7 @@ func _physics_process(dt):
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
  if touch.move.length()>0:move=touch.move
  # Retreat: after a pass the rider walks back to his side unless the player steers.
- if phase=="rest" and move.length()==0 and fall_t<=0:
+ if phase=="rest" and move.length()==0 and fall_t<=0 and getup_t<=0:
   var home_x=115.0 if dir==1 else 725.0
   if absf(p.x-home_x)>10:move=Vector2(signf(home_x-p.x),0)*.8
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
@@ -673,7 +698,7 @@ func _physics_process(dt):
      thrown=true
      missed=true
      caught=false
-     fall_t=1.3
+     fall_t=1.45
      shake=.1
    else:
     missed=true
@@ -689,7 +714,7 @@ func _physics_process(dt):
     speed=minf(145,(830-b.x if dir==1 else b.x-10)/(.65+dt))
    elif p.distance_to(b)<35:
     missed=true
-    fall_t=1.25
+    fall_t=1.45
   if not caught and not missed and not jink_done and dx>70 and dx<230 and mv_t<=0:
    if ai.rng.randf()<ai.jink_chance()*dt*2.2:
     jink_done=true
@@ -870,6 +895,11 @@ func draw_game(move):
  if fall_t>0:
   fall_t-=1.0/120.0
   action="fall"
+  aim=Vector2(-dir,.0)
+  if fall_t<=0:getup_t=.7
+ elif getup_t>0:
+  getup_t-=1.0/120.0
+  action="getup"
   aim=Vector2(-dir,.0)
  if (score>=3 or passes>=5) and over_t>.4 and not caught:
   action="celebrate" if score>=3 else "loco"

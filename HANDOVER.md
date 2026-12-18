@@ -85,6 +85,9 @@ select.tscn/select.gd: live Stride 03 preview (SubViewport, own World3D, idle lo
 ## Item 2 follow-up (head toss, horn sweep)
 Gains raised (head toss head x5.5, neck x4.5; horn sweep neck x3.2, chest x2). Body yaw swing added: horn sweep +-0.45 rad at 1 Hz, head toss +-0.32 rad. Vapour puff at the toss peak, hoof dust at the sweep. 854x480 sheet: horn sweep reads like snort and paw; head toss reads as head lift plus body twist (checkpoint-c1/phone-headtoss-hornsweep.png). Device legibility: NOT RUN. Raw clip amplitude is still low, so a rebuilt Stride 03 clip would replace these gains.
 
+## Item 3 (Veeran get-up)
+Fall now plays Death01 to its end (1.45 s), then a get-up (0.7 s) built at load by reversing Death01 (`reversed_clip` in arena.gd, resting tail trimmed 0.9 s), then crossfades to idle. No new rig, no new clip file. Frame sheet: checkpoint-c1/veeran-getup.png. Reversed Death01 is a placeholder motion: it rises with a slight backward arm swing. Astra: replace with a hand-keyed get-up.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.
@@ -100,7 +103,6 @@ Not verified: any run on a physical Android device or emulator (none attached). 
 | Veeran has no towel bone | Veeran.glb | minor | rig change needs approval |
 | Run-clip shape keys not observed live | morph tracks | minor | verify |
 | FPS dips to about 30 on first seconds (shader and particle compile) | startup | minor | pre-warm |
-| Fall recovery is an abrupt crossfade to idle, no get-up clip | arena.gd fall state | visible | add get-up (reverse Death01 or new clip) |
 | Roll dodge cut after about 0.16 s | arena.gd dodge state | visible | tune scale or lengthen dash |
 | No grip/stamina meter beyond the hold bar, no jump-to-hump | arena.gd | visible | per design |
 | Market can list a bull with the same name as an owned bull | game_state.gd | minor | unique names |
