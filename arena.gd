@@ -32,6 +32,18 @@ var bull_tree:AnimationTree
 var bull_trans:AnimationNodeTransition
 var bull_key=""
 var bull_scale=1.0
+var emph:BullEmphasis
+var emph_w=0.0
+var emph_on=false
+# Gains per display clip (rotation away from first frame) tuned to read on a phone in landscape.
+const EMPH={
+ "head_toss":{"neck1":2.4,"neck2":2.4,"head":2.6,"ear_L":2.0,"ear_R":2.0},
+ "root_ground":{"neck1":1.9,"neck2":1.9,"head":2.0,"fN_hum":1.3},
+ "snort":{"neck1":4.0,"neck2":4.0,"head":3.6,"ear_L":2.5,"ear_R":2.5,"dew1":2.0,"dew2":2.0},
+ "paw_ground":{"fN_hum":1.8,"fN_rad":1.5,"fN_can":1.5,"neck1":2.4,"neck2":2.4,"head":2.6},
+ "scrape_ground":{"fN_hum":1.5,"fN_rad":1.4,"neck1":1.8,"head":1.9},
+ "horn_sweep":{"neck1":2.0,"neck2":2.0,"head":1.9},
+ "head_lower_raise":{"neck1":2.0,"neck2":2.0,"head":1.9}}
 var bull_display="paw_ground"
 var buck_t=0.0
 var buck_done=false
@@ -44,7 +56,7 @@ var hud=Label.new()
 var cue=Label.new()
 var meter=ColorRect.new()
 var phase="aim"
-var timer=1.45
+var timer=2.15
 var p=Vector2(560,245)
 var b=Vector2(75,245)
 var dir=1
@@ -66,6 +78,10 @@ var bull_dust:GPUParticles3D
 var man_dust:GPUParticles3D
 var burst:GPUParticles3D
 var puff:GPUParticles3D
+var vapor:GPUParticles3D
+var hoofdust:GPUParticles3D
+var cue_clock=0.0
+var cue_fired=0
 var dust_tex:Texture2D
 const TEAL="15544e"
 const GOLD="efaa32"
@@ -347,6 +363,9 @@ func build_bull_tree(master:String):
  bull_tree.active=true
  bull_tree.set("parameters/beh/transition_request","breathe")
  bull_key="breathe"
+ emph=BullEmphasis.new()
+ bull.find_child("Skeleton3D",true,false).add_child(emph)
+ emph.influence=0.0
 
 func bull_play(key:String,fade:float=.3,scale:float=1.0):
  if key==bull_key and absf(bull_scale-scale)<.01:return
@@ -355,7 +374,33 @@ func bull_play(key:String,fade:float=.3,scale:float=1.0):
   bull_trans.xfade_time=fade
   bull_tree.set("parameters/beh/transition_request",key)
   bull_key=key
+  emph_w=0.0
+  cue_clock=0.0
+  cue_fired=0
+  emph.set_clip(bull.get_node("AnimationPlayer").get_animation(key if bull.get_node("AnimationPlayer").has_animation(key) else "charge"),EMPH.get(key,{}))
+  emph_on=EMPH.has(key)
  bull_tree.set("parameters/pace/scale",scale)
+
+const CUES={"paw_ground":[["hoof",.30],["hoof",.62],["hoof",.94]],"scrape_ground":[["hoof",.35],["hoof",.7]],"root_ground":[["head",.45],["head",.85]],"snort":[["vapor",.35],["vapor",.8]],"head_lower_raise":[["head",.5]]}
+func cue_tick(dt:float):
+ # Dust and breath cues make pitch-only motions readable from the high game camera.
+ if not CUES.has(bull_key) or phase!="aim":return
+ cue_clock+=dt*bull_scale
+ var list=CUES[bull_key]
+ while cue_fired<list.size() and cue_clock>=list[cue_fired][1]:
+  var kind=list[cue_fired][0]
+  cue_fired+=1
+  var sk=bull_skel
+  if kind=="hoof":
+   kick(hoofdust,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("fN_hoof")).origin+Vector3(0,.08,0))
+  elif kind=="head":
+   kick(puff,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("head")).origin+Vector3(dir*.35,-.55,0))
+  else:
+   kick(vapor,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("head")).origin+Vector3(dir*.55,-.35,0))
+
+func emph_tick(dt:float):
+ emph_w=move_toward(emph_w,1.0 if emph_on else 0.0,dt/.25)
+ emph.influence=emph_w
 
 func bull_clip_len(key:String)->float:
  var n=bull.get_node("AnimationPlayer")
@@ -445,7 +490,7 @@ func skin_fix():
  sk.shader=load("res://skin.gdshader")
  for mi in veeran.find_children("*","MeshInstance3D",true,false):mi.material_override=sk
 
-func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot:bool=false):
+func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot:bool=false,tint:Color=Color(.93,.66,.38)):
  var d=GPUParticles3D.new()
  var q=QuadMesh.new()
  q.size=Vector2.ONE*size
@@ -484,8 +529,8 @@ func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot
  gtex.curve=grow
  pm.scale_curve=gtex
  var g=Gradient.new()
- g.set_color(0,Color(.93,.66,.38,alpha))
- g.set_color(1,Color(.93,.66,.38,0))
+ g.set_color(0,Color(tint,alpha))
+ g.set_color(1,Color(tint,0))
  var ramp=GradientTexture1D.new()
  ramp.gradient=g
  pm.color_ramp=ramp
@@ -511,6 +556,8 @@ func make_dust():
  man_dust=dust_node(14,.55,.5,Vector2(.3,.9),.3)
  puff=dust_node(16,.5,.5,Vector2(.8,1.8),.38,true)
  burst=dust_node(34,.9,.9,Vector2(1.2,3.0),.46,true)
+ vapor=dust_node(12,.7,.45,Vector2(.5,1.2),.55,true,Color(1,.97,.9))
+ hoofdust=dust_node(14,.55,.55,Vector2(.7,1.7),.5,true)
 
 func kick(node:GPUParticles3D,pos:Vector3):
  node.global_position=pos
@@ -532,6 +579,8 @@ func axis(a,c):
 
 func _physics_process(dt):
  if paused:return
+ emph_tick(dt)
+ cue_tick(dt)
  if score>=3 or passes>=5:
   over_t+=dt
   if over_t>1.5 and not result_shown:show_result()
@@ -546,7 +595,7 @@ func _physics_process(dt):
   if grip or move.length()>0:
    ready_to_start=false
   else:
-   timer=1.45
+   timer=2.15
    draw_game(move)
    return
  if not started:
@@ -561,7 +610,7 @@ func _physics_process(dt):
  if not caught:
   p=(p+move*(505 if dash>0 else 210)*dt).clamp(Vector2(115,0),Vector2(725,490))
  if phase=="emerge":
-  timer=1.45
+  timer=2.15
   emerge_t+=dt
   b.x+=dir*125.0*dt
   var inside=(b.x-(75.0 if dir==1 else 765.0))*dir
@@ -613,7 +662,7 @@ func begin_emerge():
  buck_t=0.0
  missed=false
  hold=0
- timer=1.45
+ timer=2.15
 
 func show_result():
  result_shown=true
@@ -693,7 +742,7 @@ func draw_game(move):
  elif phase=="aim":
   if timer>.66:
    bk=bull_display
-   bs=clampf(bull_clip_len(bk)/.79,.8,2.2)
+   bs=clampf(bull_clip_len(bk)/1.49,.85,1.6)
   else:
    bk="load"
  elif phase=="charge":
