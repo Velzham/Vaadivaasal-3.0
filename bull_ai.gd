@@ -49,3 +49,15 @@ func pick_after(won:bool)->String:
 # Chance that the bull bucks while carrying a rider. Higher aggression and body, less bond.
 func buck_chance()->float:
 	return clampf(.1+.6*aggression()+.2*stamina()-.2*(uyir.uravu/100.0),0,.9)
+
+# --- Manoeuvres. Uyir sets how often each fires. Each returns a chance in 0..1 per event or per second.
+# Sudden turn (jink) mid-charge: cunning and bodily agility.
+func jink_chance()->float:return clampf(.05+.5*cunning()+.15*stamina(),0,.8)
+# Pivot to face the rider at the start of the lock-on: aggressive or cunning bulls turn on the spot.
+func pivot_chance()->float:return clampf(.1+.45*aggression()+.3*cunning(),0,.85)
+# Skid at the end of an unheld charge: heavy, fast bulls skid more.
+func skid_chance()->float:return clampf(.3+.6*stamina(),0,.9)
+# Back-up after the rider misses: stubborn, aggressive bulls.
+func backup_chance()->float:return clampf(.1+.5*stubborn(),0,.8)
+# Escape run after a clean hold: strong, wary bulls break away.
+func escape_chance()->float:return clampf(.2+.6*stamina()*(1.0-uyir.uravu/150.0),0,.9)

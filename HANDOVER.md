@@ -67,6 +67,11 @@ The 41 library clips below are the retargeted set. The brief counts 44: the 3 co
 - **OPEN – needs decision:** docs/design does not exist on this machine (checked the repo, REF, Volumes, home). The throw rule, drain rates, Uyir ranges, economy, drill costs, XP curve and ring tiers are still placeholders. Nothing could be reconciled. Provide the files (git add docs/design may be missing from the commit).
 - Bot test: thrown fires rarely (1 of 4 runs at iyal 100). Win rate unchanged for the scripted bot.
 
+## Step 5 status (bull manoeuvres wired, Uyir-driven)
+BullAI chances (calm / fierce / cunning): jink .26/.39/.62, pivot .28/.65/.61, skid .54/.84/.66, back-up .17/.56/.35, escape .30/.70/.44.
+- pivot_left/right: start of lock-on. jink_left/right: mid-charge, bull shifts lane (b.y) at 260 px/s, once per pass. sudden_brake (skid): unheld charge reaches the end. walk_back: after a miss or throw. escape_break: after a clean hold.
+- Bot runs log each fired manoeuvre (mv_log). Visual review of each clip in the arena: NOT RUN. Jink lane shift may need Astra timing tuning. All five clips are temporary retargets.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

@@ -18,6 +18,12 @@ var hand_pick=0
 var side_lock=1.0
 var fall_t=0.0
 var stamina=1.0
+var mv_key=""
+var mv_t=0.0
+var mv_scale=1.0
+var jink_done=false
+var jink_v=0.0
+var mv_log={}
 var thrown=false
 var jump_t=0.0
 var jump_from=Vector3.ZERO
@@ -410,6 +416,13 @@ func cue_tick(dt:float):
   else:
    kick(vapor,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("head")).origin+Vector3(dir*.55,-.35,0))
 
+func start_mv(key:String,scale:float=1.0):
+ if not bull.get_node("AnimationPlayer").has_animation(key):return
+ mv_key=key
+ mv_scale=scale
+ mv_t=bull_clip_len(key)/maxf(scale,.1)
+ mv_log[key]=mv_log.get(key,0)+1
+
 func emph_tick(dt:float):
  emph_w=move_toward(emph_w,1.0 if emph_on else 0.0,dt/.25)
  emph.influence=emph_w
@@ -595,6 +608,7 @@ func _physics_process(dt):
  if paused:return
  emph_tick(dt)
  cue_tick(dt)
+ mv_t=maxf(0.0,mv_t-dt)
  if score>=3 or passes>=5:
   over_t+=dt
   if over_t>1.5 and not result_shown:show_result()
@@ -637,6 +651,7 @@ func _physics_process(dt):
    b.x=75 if dir==1 else 765
    door_open(-dir,0)
    phase="aim"
+   if ai.rng.randf()<ai.pivot_chance():start_mv("pivot_left" if (p.y-b.y)*dir<0 else "pivot_right",1.5)
  elif phase=="aim":
   if timer>.66:b.y=move_toward(b.y,p.y,180*lane_mult*dt)
   if timer<=0:phase="charge"
@@ -671,11 +686,25 @@ func _physics_process(dt):
    elif p.distance_to(b)<35:
     missed=true
     fall_t=1.25
+  if not caught and not missed and not jink_done and dx>70 and dx<230 and mv_t<=0:
+   if ai.rng.randf()<ai.jink_chance()*dt*2.2:
+    jink_done=true
+    var jd=-signf(p.y-b.y) if absf(p.y-b.y)>6 else (1.0 if ai.rng.randf()<.5 else -1.0)
+    jink_v=jd*260.0*(.6+.4*ai.cunning())
+    start_mv("jink_left" if jd<0 else "jink_right",1.4)
+  if jink_v!=0.0:
+   b.y=clampf(b.y+jink_v*dt,60,430)
+   jink_v=move_toward(jink_v,0.0,1100.0*dt)
   if hold>=.65 or b.x>=830 or b.x<=10:
    if hold>=.65:score+=1
    passes+=1
    phase="rest"
    timer=.85
+   if hold>=.65:
+    if ai.rng.randf()<ai.escape_chance():start_mv("escape_break",1.0)
+   elif thrown or missed:
+    if ai.rng.randf()<ai.backup_chance():start_mv("walk_back",1.0)
+   elif ai.rng.randf()<ai.skid_chance():start_mv("sudden_brake",1.0)
    caught=false
  elif timer<=0:
   dir=-dir
@@ -688,6 +717,9 @@ func begin_emerge():
  emerge_t=0.0
  bull_display=ai.pick_display()
  stamina=1.0
+ mv_t=0.0
+ jink_done=false
+ jink_v=0.0
  thrown=false
  buck_done=false
  buck_t=0.0
@@ -771,7 +803,10 @@ func draw_game(move):
   bk="trot"
   bs=2.5/3.0
  elif phase=="aim":
-  if timer>.66:
+  if mv_t>0:
+   bk=mv_key
+   bs=mv_scale
+  elif timer>.66:
    bk=bull_display
    bs=clampf(bull_clip_len(bk)/1.49,.85,1.6)
   else:
@@ -787,10 +822,17 @@ func draw_game(move):
     buck_t=.9
     buck_done=true
    if bk=="carry":bs=.6
+  elif mv_t>0 and jink_v!=0.0 or (mv_t>0 and mv_key.begins_with("jink")):
+   bk=mv_key
+   bs=mv_scale
+   bf=.1
   else:
    bk="dash"
    bs=(310+28*passes)*speed_mult*.02/7.4
    bf=.12
+ elif phase=="rest" and mv_t>0:
+  bk=mv_key
+  bs=mv_scale
  elif phase=="rest":
   bk=ai.pick_after(hold>=.65) if bull_key not in ["snort","weight_shift","head_toss","horn_sweep"] else bull_key
  bull_play(bk,bf,bs)
