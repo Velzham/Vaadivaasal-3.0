@@ -63,7 +63,7 @@ func build():
 	for i in gs.bulls.size():
 		var b: Dictionary = gs.bulls[i]
 		var active_marker := " ★" if int(b.id) == gs.selected else ""
-		var sel := i == inspected_idx
+		var sel: bool = (i == inspected_idx)
 		var btn := VVUI.button("%s%s\nHP %d%% • Fed %d%%" % [b.name, active_marker, int(b.health), int(b.hunger)], func():
 			inspected_idx = i
 			rebuild(), "AccentButton" if sel else "", Vector2(0, 64))

@@ -156,7 +156,7 @@ func _make_care_row(act: Dictionary, b: Dictionary) -> PanelContainer:
 	info.add_child(VVUI.label("%s   [%s]" % [act.title, cost_txt], 21, VVTheme.GOLD))
 	info.add_child(VVUI.label("%s  ->  %s" % [act.desc, ", ".join(gain_parts)], 16, VVTheme.IVORY, HORIZONTAL_ALIGNMENT_LEFT, true))
 
-	var can_afford := gs.coins >= c_coins and gs.care_points >= c_pts
+	var can_afford: bool = (gs.coins >= c_coins and gs.care_points >= c_pts)
 	var act_id := str(act.id)
 	var btn := VVUI.button(str(act.title), func():
 		var res: Dictionary = gs.perform_care(act_id, int(b.id))

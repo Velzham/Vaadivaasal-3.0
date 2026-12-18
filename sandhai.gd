@@ -84,7 +84,7 @@ func _build_buy_mode(cols: HBoxContainer):
 	for i in gs.market.size():
 		var m: Dictionary = gs.market[i]
 		var cost: int = gs.price(m)
-		var sel := i == market_idx
+		var sel: bool = (i == market_idx)
 		lv.add_child(VVUI.button("%s  (%d Coins)\nAvg Uyir: %d" % [m.name, cost, BullData.uyir_average(m)], func():
 			market_idx = i
 			rebuild(), "AccentButton" if sel else "", Vector2(0, 62)))
@@ -168,7 +168,7 @@ func _build_sell_mode(cols: HBoxContainer):
 	for i in gs.bulls.size():
 		var b: Dictionary = gs.bulls[i]
 		var worth: int = gs.sell_price(b)
-		var sel := i == sell_idx
+		var sel: bool = (i == sell_idx)
 		var star := " ★" if int(b.id) == gs.selected else ""
 		lv.add_child(VVUI.button("%s%s\nSell: +%d Coins" % [b.name, star, worth], func():
 			sell_idx = i
@@ -199,7 +199,7 @@ func _build_sell_mode(cols: HBoxContainer):
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(sp)
 
-	var last_bull := gs.bulls.size() <= 1
+	var last_bull: bool = (gs.bulls.size() <= 1)
 	if last_bull:
 		rv.add_child(VVUI.error_banner("You cannot sell your last bull. Buy another bull first."))
 

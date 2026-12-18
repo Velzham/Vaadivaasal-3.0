@@ -127,7 +127,7 @@ func _make_drill_card(d: Dictionary, b: Dictionary, exp_gain: int) -> PanelConta
 	], 16, VVTheme.MUTED, HORIZONTAL_ALIGNMENT_LEFT, true))
 
 	var at_cap := cur_val >= 100
-	var can_start := gs.train_points >= int(d.train_points) and gs.coins >= int(d.cost) and not at_cap
+	var can_start: bool = (gs.train_points >= int(d.train_points) and gs.coins >= int(d.cost) and not at_cap)
 	var btn_txt := "MAXED" if at_cap else tr("BTN_START")
 	var start_btn := VVUI.button(btn_txt, func(): _start_drill(d, b), "AccentButton" if can_start else "", Vector2(140, 54))
 	start_btn.disabled = not can_start

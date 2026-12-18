@@ -22,7 +22,7 @@ func build():
 	for i in gs.config.tier_defs.size():
 		var t: Dictionary = gs.config.tier_defs[i]
 		var unlocked: bool = gs.tier_unlocked(i)
-		var is_current := i == cur_tier_idx
+		var is_current: bool = (i == cur_tier_idx)
 		var card := VVUI.panel("CardPanel")
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ladder.add_child(card)

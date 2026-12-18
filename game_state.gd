@@ -107,6 +107,7 @@ var last_reward: Dictionary = {}
 var active_event_id: String = "village_open"
 var match_reward_claimed: bool = false
 var nav_stack: Array[String] = []
+var nav_context: Dictionary = {}
 var current_scene_path: String = ""
 var last_care_feedback: Dictionary = {}
 var last_train_feedback: Dictionary = {}

@@ -154,7 +154,7 @@ func _build_step_village(body: VBoxContainer):
 
 	var le := LineEdit.new()
 	for v in GameState.VILLAGE_PRESETS:
-		var chosen := village_name == v
+		var chosen: bool = (village_name == str(v))
 		grid.add_child(VVUI.button(v, func():
 			village_name = v
 			le.text = v
