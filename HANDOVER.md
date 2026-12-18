@@ -1,3 +1,8 @@
+## Round 3 · gameplay/round3-review
+Run godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4. Hold C/Ctrl or SNEAK, or use a light stick. Approach the flank or rear. The near arm reaches automatically. Hold Space or GRAB, then lean and tap twice per resistance cue. Resume holding between cues. Arena exports taps_per_move (2) and missed_tap_drain (0.55). Existing lean penalties and six-move win remain.
+
+Stride03 uses a three-link correction to the animated pastern, with world-space alternating support on slow turns. Existing Walk and Crouch_Idle blend in sneak. No new assets. Tests and review stills in local build/round3-review. 3,072 foreleg samples across 48 clips, 0 reversed elbows and maximum target error 0.016 rig units. One scripted 2.3 rad pivot stayed within 1 mm during full stance. No guarantee across every transition. Both flanks won, simulated touch won, no taps threw after two moves. Live Mac dodge passed at 56.6 average FPS in one short run. Physical Android and new APK not tested. Await gameplay review.
+
 ## Round 2 motion checkpoint · b80ae0c
 Run godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4. Local build/review-b80ae0c holds original.mp4 (84005ea), after.mp4, grip.mp4, debug VaadiVaasal.apk, checksums, tests and logs. Run play.gd externally with VV_NO_SAVE=1 and --fixed-fps 30 --quit-after 390. Seed 42 matched all 64 sampled state/position rows. Grip capture starts in catch range. Movie FPS counters include offline encoding.
 

@@ -1,4 +1,2 @@
-# Round 2 motion review · 19 Dec 2026
-animation/round2-polish from 84005ea. Runtime changes b80ae0c. Existing Stride03 and Veeran assets retained.
-
-PASS — M3 arena, timed dodge, six counters won, no counters thrown, matched 13 s recordings, signed Android debug export. Scripted live dodge run averaged 23.2 FPS. Physical Android NOT RUN (no device). Visual approval pending. Check pivot contact, grip and sustained frame rate before release.
+# Round 3 review · gameplay/round3-review
+From 2b8e1f3. Six review fixes only. PASS on Mac for arena, scripted dodge, foreleg direction and reach limits across 48 clips, planted turn, stealth and automatic reach on both sides, all six resistance types, keyboard and simulated touch wins, and held-only loss. Physical mobile and Round 3 APK NOT RUN. Visual acceptance pending.
