@@ -1,0 +1,43 @@
+class_name ArmIK
+extends SkeletonModifier3D
+# Analytic two-bone arm solver. Godot 4.8 TwoBoneIK3D did not move the Veeran arms in testing.
+# Runs after the AnimationTree, blends by influence, keeps the animated hand orientation.
+var arms=[]   # {a,b,c,target:Node3D,pole:Vector3 (model-space hint)}
+
+func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
+	var sk=get_skeleton()
+	arms.append({"a":sk.find_bone(root),"b":sk.find_bone(mid),"c":sk.find_bone(tip),"t":target,"pole":pole})
+
+func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
+	var g=sk.get_bone_global_pose(bone)
+	var q=Quaternion(from_dir.normalized(),to_dir.normalized())
+	var nb=Basis(q)*g.basis
+	g.basis=g.basis.slerp(nb,w)
+	sk.set_bone_global_pose(bone,g)
+
+func _process_modification():
+	var sk=get_skeleton()
+	if sk==null or influence<=0.001:return
+	var inv=sk.global_transform.affine_inverse()
+	for arm in arms:
+		var S=sk.get_bone_global_pose(arm.a).origin
+		var E=sk.get_bone_global_pose(arm.b).origin
+		var H=sk.get_bone_global_pose(arm.c).origin
+		var T=inv*arm.t.global_position
+		var l1=S.distance_to(E)
+		var l2=E.distance_to(H)
+		var to=T-S
+		var d=clampf(to.length(),absf(l1-l2)+.02,l1+l2-.005)
+		var u=to.normalized()
+		var a=(l1*l1-l2*l2+d*d)/(2.0*d)
+		var h=sqrt(maxf(l1*l1-a*a,0.0))
+		var p=arm.pole-u*arm.pole.dot(u)
+		if p.length()<.01:p=Vector3.DOWN
+		p=p.normalized()
+		var E2=S+u*a+p*h
+		var T2=S+u*d
+		_swing(sk,arm.a,E-S,E2-S,influence)
+		# After the upper arm moves, elbow and hand follow. Re-read and swing the forearm.
+		var E3=sk.get_bone_global_pose(arm.b).origin
+		var H3=sk.get_bone_global_pose(arm.c).origin
+		_swing(sk,arm.b,H3-E3,T2-E3,influence)

@@ -6,6 +6,13 @@ var bull_state="breathe"
 var man_state="loco"
 var man_tree:AnimationTree
 var vis_v=0.0
+var hand_ik:ArmIK
+var hand_mark=[]
+var grip_w=0.0
+var bull_skel:Skeleton3D
+var hump_bone=-1
+var hand_pick=0
+var side_lock=1.0
 var veeran:Node3D
 var camera=Camera3D.new()
 var lane:MeshInstance3D
@@ -258,6 +265,7 @@ func _ready():
  man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Sprint","hold":"Push"})
  veeran.rotation.y=-PI/2
  skin_fix()
+ make_ik()
  make_dust()
  var overlay=CanvasLayer.new()
  add_child(overlay)
@@ -278,6 +286,37 @@ func _ready():
  meter.color=Color(GOLD)
  meter.position.y=665
  draw_game(Vector2.ZERO)
+
+func make_ik():
+ # Arm IK on the existing Veeran skeleton. Targets ride the hump bone of the bull.
+ var sk:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
+ bull_skel=bull.find_child("Skeleton3D",true,false)
+ hump_bone=bull_skel.find_bone("hump")
+ hand_ik=ArmIK.new()
+ sk.add_child(hand_ik)
+ for i in 2:
+  var side=["_l","_r"][i]
+  var mk=Node3D.new()
+  mk.name="HandMark"+str(i)
+  add_child(mk)
+  hand_mark.append(mk)
+  hand_ik.add_arm("upperarm"+side,"lowerarm"+side,"hand"+side,mk,Vector3(0,-1,-.35))
+ hand_ik.influence=0.0
+ hand_ik.active=false
+
+func grip_ik(side:float,dt:float):
+ var catching=caught
+ grip_w=move_toward(grip_w,1.0 if catching else 0.0,dt/(.16 if catching else .14))
+ hand_ik.active=grip_w>.001
+ hand_ik.influence=smoothstep(0,1,grip_w)
+ if not catching:return
+ var h=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
+ # One hand on the near flank, one on the crest. Pick the pairing once per grip.
+ var near=h+Vector3(-dir*.10,.06,side*.26)
+ var crest=h+Vector3(dir*.12,.17,-side*.02)
+ var strain=sin(Time.get_ticks_msec()*.021)*.012*hold/.65
+ hand_mark[hand_pick].global_position=near+Vector3(0,strain,0)
+ hand_mark[1-hand_pick].global_position=crest-Vector3(0,strain,0)
 
 func skin_fix():
  var sk=ShaderMaterial.new()
@@ -473,12 +512,20 @@ func draw_game(move):
  man_dust.emitting=(dash>0 or caught) and not paused
  if caught and not was_caught:
   shake=.075
+  side_lock=signf(p.y-b.y)
   kick(burst,bull.position+Vector3(dir*.1,.2,signf(p.y-b.y)*.55))
  if dash>0 and not was_dash:kick(puff,veeran.position+Vector3(0,.05,0))
  if caught:shake=maxf(shake,.012+.012*hold/.65)
+ if caught and not was_caught:
+  var sk:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
+  var hl=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
+  var hr=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hand_r")).origin
+  var np=bull.position+Vector3(-dir*.10,1.5,signf(p.y-b.y)*.26)
+  hand_pick=0 if hl.distance_to(np)<=hr.distance_to(np) else 1
  if was_caught and not caught:
   shake=maxf(shake,.05)
   kick(puff,veeran.position+Vector3(0,.1,0))
+ grip_ik(signf(p.y-b.y) if not caught else side_lock,1.0/120.0)
  was_caught=caught
  was_dash=dash>0
  lane.position=world(Vector2(420,b.y))+Vector3.UP*.008

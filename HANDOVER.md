@@ -33,3 +33,10 @@ Veeran.glb rebuilt by h3_c3.py (adds Walk_Loop; same rig). arena.gd: "loco" stat
 Verified: PASS 3-hold run, 79 FPS avg. Foot slip (slip.gd, stance foot world speed at 4.2 m/s): about 0.4–1.0 m/s, was about 1.9. Small sample, noisy. PASS 8-frame run strip (checkpoint-c1/run-strip-c3.png) shows no clipping. NOT RUN: slow-motion review against reference footage, owner review, M3 hardware.
 Known limits: Walk/Jog blend is not phase-matched (only used during ramps). Native speeds are estimates. Turn speed is still the old 0.21 lerp.
 Pending: hand-to-hump IK, bull behaviour clips (only idle, ready_stance, charge, run exist), ear/tail/dewlap/towel secondary motion.
+
+## C4 · Hand-to-hump IK
+Godot 4.8 has TwoBoneIK3D, SpringBoneSimulator3D and others. TwoBoneIK3D did not move the Veeran arms in tests (no warning, no effect; cause not found). arm_ik.gd is a small SkeletonModifier3D with an analytic two-bone solver instead. Targets ride the Bull "hump" bone: one hand on the near flank, one on the crest, pairing chosen at catch. Influence ramps in over 0.16 s, out over 0.14 s. A small strain tremor grows with hold time.
+Verified: PASS 3-hold run, 75 FPS avg. Hold and release sequences in REF/.../checkpoint-c1 (grip-ik-hold.png, grip-ik-release.png): arms reach the hump, no lingering reach on release. NOT RUN: slow-motion review, side-on view (game camera is top-down), owner review.
+Limits: hand and finger orientation not solved. Pole hint is fixed. No body balance response yet beyond the lean.
+SpringBoneSimulator3D exists in 4.8: use it for bull ears (ear_L/R), dewlap (dew1–3) and tail (tail1–6). Veeran has no towel bone, so a towel needs a rig change or a skinned-cloth sim.
+Pending: phase-matched walk/jog and measured stride calibration, bull behaviour clips (no source motion yet), secondary motion, run-clip shape-key check.
