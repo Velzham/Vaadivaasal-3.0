@@ -72,6 +72,10 @@ BullAI chances (calm / fierce / cunning): jink .26/.39/.62, pivot .28/.65/.61, s
 - pivot_left/right: start of lock-on. jink_left/right: mid-charge, bull shifts lane (b.y) at 260 px/s, once per pass. sudden_brake (skid): unheld charge reaches the end. walk_back: after a miss or throw. escape_break: after a clean hold.
 - Bot runs log each fired manoeuvre (mv_log). Visual review of each clip in the arena: NOT RUN. Jink lane shift may need Astra timing tuning. All five clips are temporary retargets.
 
+## Step 6 status (bull selection screen)
+select.tscn/select.gd: live Stride 03 preview (SubViewport, own World3D, idle loop, auto-rotate, drag to turn), < > browse owned bulls, Uyir card, SELECT and Arena buttons. Home "Switch bull" replaced by "Select bull". Screenshot with one bull checked (/tmp/vv-c6/scr_select.png). Browsing with several bulls and touch drag: NOT RUN. Preview lighting differs from arena.
+- Build status: editor runs of all steps PASS (headless bot). Android export re-run below. Nothing is device-verified.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

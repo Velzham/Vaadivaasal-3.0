@@ -18,13 +18,7 @@ func build():
 		gs.next_day()
 		note="A new day begins"
 		rebuild())
-	UI.button(self,"Switch bull",Vector2(40,540),Vector2(330,64),func():
-		var i=0
-		for k in gs.bulls.size():
-			if gs.bulls[k].id==gs.selected:i=k
-		gs.selected=gs.bulls[(i+1)%gs.bulls.size()].id
-		gs.save()
-		rebuild())
+	UI.button(self,"Select bull",Vector2(40,540),Vector2(330,64),func():go("select"))
 	UI.button(self,"New game",Vector2(40,616),Vector2(330,56),func():
 		gs.new_game()
 		rebuild())
