@@ -26,6 +26,10 @@ func _ready():
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_build_viewport()
 
+func _exit_tree():
+	if vp:
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
 func _build_viewport():
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL

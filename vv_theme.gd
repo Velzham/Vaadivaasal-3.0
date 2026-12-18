@@ -189,10 +189,15 @@ static func build(text_scale: float = 1.0, high_contrast: bool = false) -> Theme
 
 	# CheckButton & OptionButton
 	th.set_font("font", "CheckButton", font)
-	th.set_font_size("font_size", "CheckButton", int(round(22 * text_scale)))
+	th.set_font_size("font_size", "CheckButton", int(round(20 * text_scale)))
 	th.set_color("font_color", "CheckButton", IVORY)
 	th.set_color("font_hover_color", "CheckButton", GOLD)
 	th.set_color("font_pressed_color", "CheckButton", GOLD)
+	th.set_color("font_hover_pressed_color", "CheckButton", IVORY)
+	th.set_stylebox("normal", "CheckButton", style(Color(DEEP, 0.85), BORDER_SUBTLE, 10, 1, 14, 8))
+	th.set_stylebox("hover", "CheckButton", style(Color(TEAL, 0.6), GOLD, 10, 1, 14, 8))
+	th.set_stylebox("pressed", "CheckButton", style(Color(TEAL, 0.85), GOLD, 10, 2, 14, 8))
+	th.set_stylebox("hover_pressed", "CheckButton", style(TEAL, IVORY, 10, 2, 14, 8))
 	th.set_font("font", "OptionButton", font)
 	th.set_font_size("font_size", "OptionButton", int(round(22 * text_scale)))
 

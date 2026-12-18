@@ -14,7 +14,7 @@ func setup(rw: Dictionary, retry_cb: Callable, home_cb: Callable):
 
 func _ready():
 	theme = VVTheme.shared()
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build()
 
 func _build():

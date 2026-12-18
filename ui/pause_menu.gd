@@ -15,7 +15,7 @@ func setup(resume_cb: Callable, restart_cb: Callable, home_cb: Callable):
 func _ready():
 	theme = VVTheme.shared()
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rebuild()
 
 func _input(ev: InputEvent):

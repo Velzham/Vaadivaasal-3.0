@@ -68,11 +68,6 @@ func _section(body: VBoxContainer, title_txt: String, desc_txt: String):
 
 func _build_controls(body: VBoxContainer):
 	body.add_child(VVUI.label("macOS Keyboard & Mouse Controls", 26, VVTheme.GOLD))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 10)
-	body.add_child(grid)
 	for pair in [
 		["WASD / Arrow Keys", "Move Veeran relative to the broadcast tower camera. Also used to LEAN while holding the hump."],
 		["SHIFT (Hold)", "Sprint rapidly across the sand. Creates loud footsteps that alert the bull quickly."],
@@ -83,8 +78,18 @@ func _build_controls(body: VBoxContainer):
 		["R", "Quick restart the current arena round."],
 		["Touch Controls", "Coming later for mobile touch builds."]
 	]:
-		grid.add_child(VVUI.label(pair[0], 19, VVTheme.GOLD))
-		grid.add_child(VVUI.label(pair[1], 18, VVTheme.IVORY, HORIZONTAL_ALIGNMENT_LEFT, true))
+		var p := VVUI.panel("SubtlePanel")
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		p.add_child(row)
+		var k_lbl := VVUI.label(pair[0], 19, VVTheme.GOLD)
+		k_lbl.custom_minimum_size = Vector2(230, 0)
+		var d_lbl := VVUI.label(pair[1], 18, VVTheme.IVORY, HORIZONTAL_ALIGNMENT_LEFT, true)
+		d_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(k_lbl)
+		row.add_child(d_lbl)
+		body.add_child(p)
 
 func _build_catching(body: VBoxContainer):
 	body.add_child(VVUI.label("Approaching & Catching the Hump", 26, VVTheme.GOLD))

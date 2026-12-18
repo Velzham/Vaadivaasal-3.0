@@ -32,6 +32,10 @@ func _ready():
 func _exit_tree():
 	if gs and gs.toast_requested.is_connected(_on_toast_requested):
 		gs.toast_requested.disconnect(_on_toast_requested)
+	for p in _preserved_nodes:
+		if is_instance_valid(p) and not p.is_queued_for_deletion():
+			p.queue_free()
+	_preserved_nodes.clear()
 
 func _setup_layers():
 	_bg_root = Control.new()
@@ -42,13 +46,14 @@ func _setup_layers():
 
 	_ui_root = MarginContainer.new()
 	_ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ui_root.add_theme_constant_override("margin_left", 24)
-	_ui_root.add_theme_constant_override("margin_right", 24)
-	_ui_root.add_theme_constant_override("margin_top", 18)
-	_ui_root.add_theme_constant_override("margin_bottom", 18)
+	_ui_root.add_theme_constant_override("margin_left", 20)
+	_ui_root.add_theme_constant_override("margin_right", 20)
+	_ui_root.add_theme_constant_override("margin_top", 10)
+	_ui_root.add_theme_constant_override("margin_bottom", 10)
 	add_child(_ui_root)
 
 	_toast_panel = VVUI.panel("CardPanel")
+	_toast_panel.add_theme_stylebox_override("panel", VVTheme.style(Color(0.03, 0.11, 0.10, 0.98), VVTheme.GOLD, 12, 2, 16, 10))
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.anchor_left = 0.5

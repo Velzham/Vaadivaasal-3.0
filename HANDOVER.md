@@ -1,3 +1,39 @@
+## Game Scaffolding & Career Loop · feature/game-scaffolding
+Launch on macOS from this worktree: `godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-scaffolding` (launches `res://screens/splash.tscn`).
+All 17 screens (A–Q) are implemented, connected, and verified on macOS M3 (`1280×720` OpenGL Compatibility). Existing arena gameplay, camera, controls, IK, animations, and balance remain intact (`arena.gd` adds only event/bull integration, real match telemetry counters, pause overlay hook, settings scale hooks, and `MatchResultOverlay`).
+
+### New Data Structures
+- `GameConfig` (`scripts/data/game_config.gd`, `data/game_config.tres`): central editable Resource for starter coins (600), daily care/train points (3/3), 5-bull roster cap, market slots/pricing, XP formula (`100 * level`), tier thresholds, care actions (Feed/Groom/Rest/Treat/Bond), training drills, and daily condition decay.
+- `EventDef` (`scripts/data/event_def.gd`, `data/events/*.tres`): 8 editable events across Village, District, and State tiers with day recurrence, eligibility checks (`min_level`, `min_reputation`, `min_wins`, `entry_fee`, `min_bull_health`, `min_bull_uyir_avg`), bonuses, and `difficulty_mult`.
+- `AchievementDef` (`scripts/data/achievement_def.gd`, `data/achievements/*.tres`): 10 data-driven achievements (`first_grab`, `first_victory`, `first_care`, `first_training`, `first_purchase`, `perfect_hold`, `horn_counter`, `bond_milestone`, `tier_district`, `tier_state`) evaluated against real `GameState` stats.
+- `BullData` (`scripts/data/bull_data.gd`): bull dictionary normalization/migration (`breed`, `age_years`, `appearance`, `personality`, `history`, `achievements`, `matches`, `wins`, `best_hold_pct`).
+- Save Schema v2 (`game_state.gd`): `schema_version = 2`, backward-compatible v1->v2 migration, atomic writes (`.tmp` parse verification + `.bak` backup + rename), corrupt-save recovery, `VV_SAVE_PATH` test override, `VV_NO_SAVE=1` guard.
+
+### Provisional Design Decisions (Missing V1.2 Design Doc & Decision Register)
+- Starter presets: Karuppan (`45/50/40/40`), Sengodan (`55/60/35/25`), Mayil (`40/30/50/55`).
+- Tier thresholds: Village Ring (`Lv 1, Rep 0, Wins 0`), District Festival (`Lv 3, Rep 15, Wins 1`), State Championship (`Lv 5, Rep 40, Wins 3`).
+- Tholuvam actions: Feed (`30 coins, +40 Fed, +5 Mood, 50% +1 Bond`), Groom (`1 pt, +8 Health, +12 Mood, +2 Bond`), Rest (`1 pt, +25 Health, +6 Mood`), Treat (`45 coins, 1 pt, +38 Health, +10 Mood, +1 Bond`), Bond (`1 pt, +14 Mood, +4 Bond`).
+- Training drills keep exact base math (`max(1, round(4 * (health+hunger)/200))`, `-10 Fed`, `+6 XP`) inside reusable `TrainingActivityPanel`.
+- Sandhai: 4 daily offerings avoiding owned bull names; sell value `60%` of buy price; last bull cannot be sold; 5-bull max roster.
+
+### Tamil Wording Needing Owner Review (`localization/translations.csv`)
+- Cultural terms kept: `வாடிவாசல்` (Vaadivaasal), `உயிர்` (Uyir), `உடல்` (Udal), `இயல்பு` (Iyalbu), `அறிவு` (Arivu), `உறவு` (Uravu), `தொழுவம்` (Tholuvam), `சந்தை` (Sandhai), `வாகை` (Vaagai).
+- Review translated labels: `வாடிவாசல் செல்` (Enter Arena), `மாவட்டத் திருவிழா` (District Festival), `மாநில சாம்பியன்ஷிப்` (State Championship), `துடைத்து பராமரி` (Groom), `பிணைப்புப் பயிற்சி` (Handler Bonding), `வீரப் பயிற்சி` (Temper Trial), `களப் பயிற்சி` (Lane Tracking), `நன்றி & விவரம்` (Credits). Secondary body descriptions currently stay in English and fall back cleanly when locale is `ta`.
+
+### Artwork & Audio Still Needed
+- Per-bull visual differentiation (coat tints, horn styles, nose ropes/garlands) — currently all bulls render `Stride03.glb` with subtle Udal scale variation.
+- Illustrated Tamil village backdrops, temple torana/kolam art textures, Veeran & announcer portraits, festival/trophy icons.
+- Dedicated per-drill interactive mini-game visuals beyond the starter `TrainingActivityPanel` rhythm bar.
+- Recorded/licensed Tamil folk percussion (parai/thavil/nadaswaram) & bull audio stems replacing procedural `AudioManager` PCM tones.
+- Optional bundled OFL Tamil display font (currently uses macOS `SystemFont` fallback: `Avenir Next` / `Tamil Sangam MN` / `Noto Sans Tamil`).
+
+### Known Issues & Scope Limits
+- Android export, physical mobile touch testing, and mobile device performance were NOT RUN (excluded per macOS desktop task scope; touch controls marked "coming later" in How to Play).
+- Secondary long-form descriptions (events, achievements, settings labels, how-to-play body) are English-only with automatic fallback in Tamil mode.
+- Existing `arena.gd` `AnimationNodeBlendSpace1D::add_blend_point` empty-name warnings from `main` remain unchanged.
+
+---
+
 ## Gallery grip · gameplay/gallery-grip
 Built on 811c82a. Veeran now clasps the trailing wrist over the crest. Torso and palms follow the final bull pose. The gallery, broadcast camera, controls and bull moves are unchanged.
 PASS on Mac for both flanks, all seven move modes, camera, normal, late and simulated touch wins, and Android debug export. Physical Android NOT RUN. Owner review pending.

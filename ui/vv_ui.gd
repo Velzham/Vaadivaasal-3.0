@@ -63,11 +63,11 @@ static func panel(variant: String = "PanelContainer") -> PanelContainer:
 
 static func header_bar(title_text: String, gs: Node, show_back: bool = true, show_home: bool = true, on_back: Callable = Callable()) -> PanelContainer:
 	var bar := panel("HeaderPanel")
-	bar.custom_minimum_size = Vector2(0, 74)
+	bar.custom_minimum_size = Vector2(0, 62)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 12)
+	hbox.add_theme_constant_override("separation", 10)
 	bar.add_child(hbox)
 
 	if show_back:
@@ -75,17 +75,17 @@ static func header_bar(title_text: String, gs: Node, show_back: bool = true, sho
 			if on_back.is_valid():
 				on_back.call()
 			else:
-				gs.go_back(), "SubtleButton", Vector2(110, 46))
+				gs.go_back(), "SubtleButton", Vector2(100, 42))
 		hbox.add_child(back_btn)
 
-	var title_lbl := label(title_text, 30, VVTheme.GOLD)
+	var title_lbl := label(title_text, 25, VVTheme.GOLD)
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hbox.add_child(title_lbl)
 
 	# Player resource pills
 	var stats_box := HBoxContainer.new()
-	stats_box.add_theme_constant_override("separation", 10)
+	stats_box.add_theme_constant_override("separation", 8)
 	hbox.add_child(stats_box)
 
 	var day_pill := _pill("%s %d" % [TranslationServer.translate("STAT_DAY"), gs.day], VVTheme.IVORY)
@@ -98,35 +98,36 @@ static func header_bar(title_text: String, gs: Node, show_back: bool = true, sho
 	stats_box.add_child(coin_pill)
 
 	if show_home:
-		var home_btn := button(TranslationServer.translate("BTN_HOME"), func(): gs.reset_nav_to("res://home.tscn"), "SubtleButton", Vector2(105, 46))
+		var home_btn := button(TranslationServer.translate("BTN_HOME"), func(): gs.reset_nav_to("res://home.tscn"), "SubtleButton", Vector2(96, 42))
 		hbox.add_child(home_btn)
 
-	var set_btn := button(TranslationServer.translate("BTN_SETTINGS"), func(): gs.go_to("res://screens/settings.tscn"), "SubtleButton", Vector2(118, 46))
+	var set_btn := button(TranslationServer.translate("BTN_SETTINGS"), func(): gs.go_to("res://screens/settings.tscn"), "SubtleButton", Vector2(108, 42))
 	hbox.add_child(set_btn)
 
 	return bar
 
 static func _pill(txt: String, col: Color) -> PanelContainer:
 	var p := panel("SubtlePanel")
-	var l := label(txt, 18, col, HORIZONTAL_ALIGNMENT_CENTER)
+	p.add_theme_stylebox_override("panel", VVTheme.style(Color(VVTheme.DEEP, 0.85), VVTheme.BORDER_SUBTLE, 8, 1, 10, 5))
+	var l := label(txt, 16, col, HORIZONTAL_ALIGNMENT_CENTER)
 	p.add_child(l)
 	return p
 
 static func meter_row(title_txt: String, val: float, max_val: float = 100.0, fill_color: Color = VVTheme.GOLD, right_text: String = "", compact: bool = false) -> VBoxContainer:
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 3 if compact else 5)
+	vbox.add_theme_constant_override("separation", 2 if compact else 5)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var top := HBoxContainer.new()
-	var name_l := label(title_txt, 17 if compact else 20, VVTheme.IVORY)
+	var name_l := label(title_txt, 16 if compact else 20, VVTheme.IVORY)
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var val_l := label(right_text if right_text != "" else str(int(round(val))), 17 if compact else 20, fill_color, HORIZONTAL_ALIGNMENT_RIGHT)
+	var val_l := label(right_text if right_text != "" else str(int(round(val))), 16 if compact else 20, fill_color, HORIZONTAL_ALIGNMENT_RIGHT)
 	top.add_child(name_l)
 	top.add_child(val_l)
 	vbox.add_child(top)
 
 	var track := ColorRect.new()
-	track.custom_minimum_size = Vector2(0, 10 if compact else 13)
+	track.custom_minimum_size = Vector2(0, 8 if compact else 13)
 	track.color = Color(0, 0, 0, 0.48)
 	track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(track)
