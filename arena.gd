@@ -64,8 +64,9 @@ const ZONE_L=Vector2(26.0,105.0)
 const JUMP_TIME=.22
 # THROW RULE: OPEN – needs decision (docs/design not available). Placeholder: grip stamina drains with the
 # bull's temper and drains fast while it bucks. Stamina at zero throws the rider.
-const GRIP_DRAIN=.55
-const BUCK_DRAIN=1.6
+const GRIP_DRAIN=.04    # per second while holding (OPEN)
+const FAIL_DRAIN=.36    # grip lost when a bull fight move is not countered (OPEN)
+const HOLD_EVENTS=6     # fight moves to survive for a win (OPEN)
 var touch:TouchUI
 var overlay:CanvasLayer
 var doors={}
@@ -95,6 +96,7 @@ const EMPH={
  "head_lower_raise":{"neck1":2.0,"neck2":2.0,"head":1.9}}
 var bull_display="paw_ground"
 var buck_t=0.0
+var best_events=0
 var buck_done=false
 const CLIP_FILES=["res://bull/clips_trellis.glb","res://bull/clips_codex.glb"]
 const BULL_LOOPS=["trot","walk","run","charge","gallop","idle_breathe"]
@@ -806,11 +808,15 @@ func _physics_process(dt):
   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
  # --- bull
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
- brain.tick(dt,p,down,noise_r)
+ brain.tick(dt,p,down,noise_r,move)
  b=brain.b
  for ev in brain.events:
   if ev=="skid":kick(burst,bull.position+Vector3(0,.1,0))
   elif ev=="dust_burst":kick(puff,bull.position+Vector3(0,.15,0))
+  elif ev=="grip_fail":
+   stamina-=FAIL_DRAIN
+   shake=.07
+  elif ev=="counter_ok":kick(puff,bull.position+Vector3(0,.2,0))
  brain.events.clear()
  if brain.st=="emerge":
   emerge_t+=dt
@@ -826,8 +832,9 @@ func _physics_process(dt):
   if grip:
    hold+=dt
    best_hold=maxf(best_hold,hold)
-   stamina-=(GRIP_DRAIN*(.8+.6*ai.aggression())+(BUCK_DRAIN if brain.buck_t>0 else 0.0))*dt
-   if hold>=HOLD_WIN:
+   best_events=maxi(best_events,brain.survived)
+   stamina-=GRIP_DRAIN*dt
+   if brain.survived>=HOLD_EVENTS:
     caught=false
     score=1
     outcome="won"
@@ -895,7 +902,7 @@ func show_result():
  var panel=UI.panel(res,Vector2(360,150),Vector2(560,420))
  var title=UI.label(panel,"VAAGAI!" if won else "Bull escaped",Vector2(0,24),VVTheme.FS_TITLE,UI.GOLD if won else UI.IVORY,560,HORIZONTAL_ALIGNMENT_CENTER)
  title.size.y=80
- var stats=UI.label(panel,"Bull held         %s\nGrabs              %d\nBest hold        %d%%\n+%d xp   +%d coins   +%d reputation%s" % ["YES" if won else "NO",grips,int(minf(best_hold/HOLD_WIN,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""],Vector2(0,112),VVTheme.FS_BUTTON,UI.IVORY,560,HORIZONTAL_ALIGNMENT_CENTER)
+ var stats=UI.label(panel,"Bull held         %s\nGrabs              %d\nBest hold        %d%%\n+%d xp   +%d coins   +%d reputation%s" % ["YES" if won else "NO",grips,int(minf(float(best_events)/HOLD_EVENTS,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""],Vector2(0,112),VVTheme.FS_BUTTON,UI.IVORY,560,HORIZONTAL_ALIGNMENT_CENTER)
  stats.size.y=170
  var again=UI.button(panel,"Retry",Vector2(50,310),Vector2(220,84),func():get_tree().reload_current_scene(),true)
  UI.button(panel,"Home",Vector2(290,310),Vector2(220,84),func():
@@ -1001,7 +1008,7 @@ func draw_game(move):
   if side_lock==0:side_lock=1.0
   kick(burst,bull.position+hvw*.1+nw*side_lock*.55+Vector3(0,.2,0))
  if dash>0 and not was_dash:kick(puff,veeran.position+Vector3(0,.05,0))
- if caught:shake=maxf(shake,.012+.012*hold/HOLD_WIN)
+ if caught and brain!=null:shake=maxf(shake,.012+.02*float(brain.survived)/HOLD_EVENTS)
  if caught and not was_caught:
   var sk:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
   var hl=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
@@ -1028,7 +1035,7 @@ func draw_game(move):
   alert_lbl.position=ap-Vector2(40,35)
   alert_lbl.text="!" if brain.alert>=.5 else "?"
   alert_lbl.add_theme_color_override("font_color",VVTheme.RED if brain.alert>=.5 else VVTheme.GOLD)
- meter.size=Vector2(1280*clampf(hold/HOLD_WIN,0,1),5)
+ meter.size=Vector2(1280*clampf(float(brain.survived if brain!=null else 0)/HOLD_EVENTS,0,1),5)
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
  prompt.visible=in_zone and not caught
@@ -1044,10 +1051,14 @@ func draw_game(move):
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if in_zone:hint="Press SPACE / HOLD now"
- if caught:hint="HOLD %d%%    GRIP %d%%" % [int(hold/HOLD_WIN*100),int(maxf(stamina,0)*100)]
+ if caught:hint=("LEAN %s!   " % lean_word(brain.threat_vec) if brain.threat>0 else "Hold on.   ")+"MOVES %d/%d    GRIP %d%%" % [brain.survived,HOLD_EVENTS,int(maxf(stamina,0)*100)]
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
  cue.text="WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+
+func lean_word(v:Vector2)->String:
+ if absf(v.x)>absf(v.y):return "RIGHT" if v.x>0 else "LEFT"
+ return "DOWN" if v.y>0 else "UP"
 
 const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!"}

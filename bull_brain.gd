@@ -41,6 +41,18 @@ var log={}
 var chain=0              # attacks chained without a pause
 var chain_next=""
 var hook_cd=0.0
+# Fight on the hump. A fight event has a telegraph (the bull winds up) and an active window.
+# Veeran must lean (stick) along threat_vec during the active window, or the event costs grip.
+var ev_kind=""
+var ev_t=0.0
+var ev_gap=0.0
+var threat=0            # 0 none, 1 telegraph, 2 active
+var threat_vec=Vector2.ZERO
+var lean_ok=0.0
+var survived=0          # fight events finished while still holding
+var countered=0
+const TELE=.5           # OPEN
+const ACT=.55           # OPEN
 # Awareness. The bull sees inside a cone and hears footsteps inside a noise radius.
 var alert=0.0          # 0 unaware .. 1 locked on. Hunts at 0.5 or more.
 var known=Vector2(560,245)   # last place it sensed Veeran
@@ -93,8 +105,38 @@ func hv()->Vector2:
 	return Vector2(cos(h),sin(h))
 
 # Rider grabbed the hump.
+func start_fight(p:Vector2):
+	var ag=ai.aggression()
+	var kinds=["buck","buck","hook","spin","stop"]
+	ev_kind=kinds[ai.rng.randi()%kinds.size()]
+	ev_t=0.0
+	lean_ok=0.0
+	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
+	var side=Vector2(-sin(h),cos(h))
+	# He is thrown sideways (buck, hook, spin) or forward (sudden stop). Lean into it.
+	threat_vec=(hv() if ev_kind=="stop" else side*turn_dir)
+	note("fight_"+ev_kind)
+
+func end_fight():
+	var ok=lean_ok>=.12
+	if ok:
+		countered+=1
+		events.append("counter_ok")
+	else:
+		events.append("grip_fail")
+	survived+=1
+	ev_kind=""
+	threat=0
+	yaw_bump=0.0
+	ev_gap=lerpf(.7,.3,ai.aggression())
+
 func grab():
 	go("carry")
+	ev_kind=""
+	threat=0
+	survived=0
+	countered=0
+	ev_gap=.9
 	spin=0.0
 	buck_t=0.0
 	buck_roll=0.0
@@ -102,6 +144,9 @@ func grab():
 
 # Rider let go, was thrown, or the hold failed.
 func release():
+	ev_kind=""
+	threat=0
+	yaw_bump=0.0
 	after_skid=false
 	go("recover",.9)
 	spd=minf(spd,140.0)
@@ -134,7 +179,7 @@ func sense(dt:float,p:Vector2,noise:float):
 	else:
 		alert=maxf(0.0,alert-.3*dt)
 
-func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0):
+func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.ZERO):
 	t-=dt
 	hook_cd=maxf(0.0,hook_cd-dt)
 	gore_open=false
@@ -341,30 +386,46 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0):
 			if b.x>=EXIT_X:
 				escaped=true
 		"carry":
-			# Rider on the hump. The bull keeps going, weaves, bucks.
-			var base=.4
-			spd=move_toward(spd,125.0*speed_mult,200.0*dt)
+			# Rider on the hump. The bull runs for the open side and fights: buck, hook back, spin, sudden stop.
 			spin+=dt
-			var weave=sin(spin*1.7)*.55
-			if hunt_t>hunt_limit:
-				face((Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
+			var ag2=ai.aggression()
+			if ev_kind=="":
+				ev_gap-=dt
+				spd=move_toward(spd,125.0*speed_mult,200.0*dt)
+				var weave=sin(spin*1.7)*.55
+				if hunt_t>hunt_limit:
+					face((Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
+				else:
+					face(h+weave,1.0,dt)
+				set_clip("carry",.6,.16)
+				if ev_gap<=0.0:
+					start_fight(p)
 			else:
-				face(h+weave,1.0,dt)
+				ev_t+=dt
+				var act=ev_t>=TELE and ev_t<TELE+ACT
+				threat=2 if act else (1 if ev_t<TELE else 0)
+				if act and lean.length()>.3 and lean.normalized().dot(threat_vec)>.55:lean_ok+=dt
+				match ev_kind:
+					"buck":
+						spd=move_toward(spd,90.0*speed_mult,300.0*dt)
+						set_clip("buck",1.0,.1)
+					"hook":
+						spd=move_toward(spd,60.0*speed_mult,300.0*dt)
+						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
+						set_clip("horn_sweep",1.1,.1)
+					"spin":
+						spd=move_toward(spd,70.0*speed_mult,300.0*dt)
+						if ev_t>=TELE*.6:h+=turn_dir*(5.5 if act else 2.0)*dt
+						set_clip("buck",1.2,.1)
+					"stop":
+						spd=move_toward(spd,0.0,(900.0 if ev_t>=TELE else 150.0)*dt)
+						set_clip("sudden_brake",1.0,.1)
+				if ev_t>=TELE+ACT:
+					end_fight()
 			b+=hv()*spd*dt
 			if b.y<Y_MIN or b.y>Y_MAX:
 				b.y=clampf(b.y,Y_MIN,Y_MAX)
 				h=wrap_a(-h)
-			if buck_t>0:
-				buck_t-=dt
-				set_clip("buck",1.0,.18)
-			else:
-				buck_roll+=dt
-				if buck_roll>.5:
-					buck_roll=0.0
-					if ai.rng.randf()<ai.buck_chance()*.45:
-						buck_t=.9
-						note("buck")
-				set_clip("carry",.6,.16)
 			if b.x>=EXIT_X:
 				escaped=true
 		"calm":
