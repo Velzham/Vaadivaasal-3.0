@@ -1,3 +1,9 @@
+## Gallery, crowd and framing · feature/gallery-framing
+Both long sides now come from one mirrored layout (gallery.gd): low rail at z=±5.9, three tiers, back wall, bunting. Play area is z ±4.9, so the sand margin is wide. People are placeholders: one MultiMesh (about 130 per side, one draw call, no shadows, no textures), crowd.gdshader bounces them and waves raised arms. Replace person_mesh() later. Layout and shader hooks stay.
+Camera: BroadcastCam.fit_fov() widens the lens until Veeran and the bull are both inside the safe frame (88% width, 76% height). It drops the player only in state "escape". The iso cut camera stays inside the rails. tests/cam.gd checks both rules.
+Mobile cost: crowd 1 draw call, gallery boxes batch by material. NOT RUN on a device. Visual approval pending.
+Storage: captures now go to /Volumes/ViKiSSD/Production via ~/VelzhamToolkit/STORAGE.md.
+
 ## Tower at the south-east, facing west · feature/tower-top-center
 Owner: when the bull runs east, the tower faces west from the south edge. TOWER is now (16, 11.5, 8.5): beyond the open east end, beside the south wall, looking west down the run at the gate. Charges come toward the camera. Screen up is west-north-west, screen right is north. Move it with BroadcastCam.TOWER. NOT RUN: device. Visual approval pending.
 

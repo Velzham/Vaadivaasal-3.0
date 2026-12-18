@@ -52,8 +52,8 @@ func cut(b:Vector3,p:Vector3,hv:Vector3,secs:float):
 	var side=1.0 if n.z*signf(TOWER.z)>0.0 else -1.0
 	if absf(n.z)<.35:side=1.0 if n.x*signf(TOWER.x)>0.0 else -1.0
 	cut_pos=c+n*side*CUT_DIST+Vector3(0,CUT_HEIGHT,0)
-	cut_pos.x=clampf(cut_pos.x,-14.0,14.0)
-	cut_pos.z=clampf(cut_pos.z,-16.0,16.0)
+	cut_pos.x=clampf(cut_pos.x,Gallery.X0+.5,Gallery.X1-.5)
+	cut_pos.z=clampf(cut_pos.z,-(Gallery.RAIL_Z-.7),Gallery.RAIL_Z-.7)   # inside the rails, never in the galleries
 	cut_look=c+hv*.5+Vector3(0,1.3,0)
 	cut_fov=40.0
 	cut_t=secs
@@ -116,20 +116,52 @@ func plan(s:Dictionary)->Dictionary:
 			out.shot="wide"
 	return out
 
+# Smallest horizontal fov (degrees) that keeps every point inside the safe part of the frame.
+# Safe zone: 88% of the half width, 76% of the half height (HUD bars and the lower-third banner).
+static func fit_fov(pos:Vector3,look:Vector3,pts:Array,aspect:float)->float:
+	if pts.is_empty():return 0.0
+	var basis=Basis.looking_at((look-pos).normalized(),Vector3.UP)
+	var inv=basis.inverse()
+	var need=0.0
+	for pt in pts:
+		var l=inv*(pt-pos)
+		var depth=maxf(-l.z,.5)
+		need=maxf(need,absf(l.x)/depth/.88)
+		need=maxf(need,absf(l.y)/depth*aspect/.76)
+	return rad_to_deg(2.0*atan(need))
+
 func update(dt:float,s:Dictionary):
 	clock+=dt
+	var aspect=16.0/9.0
+	var vp=cam.get_viewport()
+	if vp!=null and vp.get_visible_rect().size.y>0:aspect=vp.get_visible_rect().size.x/vp.get_visible_rect().size.y
 	var pl=plan(s)
 	shot=pl.shot
+	# Veeran and the bull stay in frame unless the bull is escaping.
+	var pts=[]
+	if s.started:
+		var up=Vector3(0,1.0,0)
+		pts.append(s.b+up)
+		if s.st!="escape":
+			pts.append(s.p+up+Vector3(0,s.air,0))
+			if s.st=="charge":pts.append(s.b+s.hv*2.5+up)
+	if pts.size()>=2 and pl.shot in ["close","track","mid","wide","air"]:
+		var mid=(s.b+s.p)*.5+Vector3(0,.9,0)
+		pl.look=mid.lerp(s.b+Vector3(0,.9,0),.25)
+	pl.fov=maxf(pl.fov,fit_fov(TOWER,pl.look,pts,aspect))
 	look=look.lerp(pl.look,1.0-exp(-dt*pl.rate))
-	var k=pl.zoom if pl.fov<fov else pl.zoom*.6
+	var k=pl.zoom*2.0 if pl.fov>fov else pl.zoom*.7
 	fov=lerpf(fov,pl.fov,1.0-exp(-dt*k))
+	fov=clampf(maxf(fov,fit_fov(TOWER,look,pts,aspect)),8.0,75.0)
 	punch=lerpf(punch,0.0,1.0-exp(-dt*5.5))
 	var jitter=Vector3(sin(clock*91.0),cos(clock*77.0),0)*shake*.012
 	if cut_t>0.0:
 		cut_t-=dt
+		if pts.size()>=2:cut_look=cut_look.lerp((s.b+s.p)*.5+Vector3(0,1.2,0),1.0-exp(-dt*5.0))
+		cut_fov=maxf(lerpf(cut_fov,34.0,1.0-exp(-dt*1.5)),fit_fov(cut_pos,cut_look,pts,aspect))
 		cam.position=cut_pos
 		cam.look_at(cut_look)
-		cam.fov=cut_fov-punch*.5
+		cam.fov=minf(cut_fov-punch*.5,75.0)
 		shot="iso"
 	else:
 		cam.position=TOWER

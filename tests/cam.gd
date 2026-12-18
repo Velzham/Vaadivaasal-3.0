@@ -4,7 +4,13 @@ var fails=[]
 func check(name:String,ok:bool,info:String=""):
 	print(("PASS " if ok else "FAIL ")+name+" "+info)
 	if not ok:fails.append(name)
-func _initialize():
+var ran=false
+func _process(_dt):
+	if ran:return false
+	ran=true
+	run()
+	return false
+func run():
 	var f=BroadcastCam.forward2()
 	var up=BroadcastCam.screen_to_world(Vector2(0,-1))
 	var right=BroadcastCam.screen_to_world(Vector2(1,0))
@@ -29,7 +35,24 @@ func _initialize():
 	check("lens zooms in on windup and out on stalk",tight<rig.fov-3.0,"%.1f vs %.1f"%[tight,rig.fov])
 	check("tower position fixed",cam.position.is_equal_approx(BroadcastCam.TOWER))
 	s.caught=true
+	s.p=s.b+Vector3(.6,0,0)
 	for i in 600:rig.update(1.0/120.0,s)
 	check("hold is the tightest shot",rig.fov<tight,"%.1f"%rig.fov)
+	# Both actors stay in frame in every shot except an escape.
+	var asp=16.0/9.0
+	var worst=0.0
+	for st in ["windup","charge","stalk","display","hook","recover"]:
+		for pair in [[Vector3(-6,0,-2),Vector3(7,0,3)],[Vector3(8,0,3),Vector3(-5,0,-3)],[Vector3(0,0,0),Vector3(1.2,0,0)]]:
+			var q={"b":pair[0],"p":pair[1],"hv":(pair[1]-pair[0]).normalized(),"st":st,"caught":false,"air":0.0,"spd":6.0,"started":true}
+			for i in 600:rig.update(1.0/120.0,q)
+			for pt in [pair[0]+Vector3(0,1,0),pair[1]+Vector3(0,1,0)]:
+				var l=cam.global_transform.affine_inverse()*pt
+				var sx=absf(l.x/-l.z)/tan(deg_to_rad(cam.fov*.5))
+				var sy=absf(l.y/-l.z)/tan(deg_to_rad(cam.fov*.5))*asp
+				worst=maxf(worst,maxf(sx,sy))
+	check("both actors inside the frame in every shot",worst<=1.0,"worst %.2f of half frame"%worst)
+	var far={"b":Vector3(12,0,0),"p":Vector3(-6,0,0),"hv":Vector3.RIGHT,"st":"escape","caught":false,"air":0.0,"spd":8.0,"started":true}
+	for i in 600:rig.update(1.0/120.0,far)
+	check("escape follows the bull alone",rig.fov<45.0,"%.1f"%rig.fov)
 	print("RESULT cam ","FAIL" if fails.size() else "PASS")
 	quit(1 if fails.size() else 0)

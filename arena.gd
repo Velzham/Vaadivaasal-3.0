@@ -219,28 +219,9 @@ func field():
  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  lane.material_override=mat
  lane.cast_shadow=0
- # The tower camera sits on one long side. That rail stays a low plinth so it never hides the sand.
- var low=int(signf(BroadcastCam.TOWER.z))
- for side in [-1,1]:
-  var z=side*5.65
-  for i in range(-16,17):
-   box(Vector3(i*.72,.23,z),Vector3(.72,.46,.38),IVORY if i%2 else RED)
-   if side==low:continue
-   if i%2==0:
-    box(Vector3(i*.72,.88,z),Vector3(.17,1.82,.18),"744629")
-    box(Vector3(i*.72,1.72,z),Vector3(.19,.11,.2),GOLD)
-  if side==low:continue
-  for h in [.64,1.04,1.45]:
-   box(Vector3(0,h,z),Vector3(24,.12,.12),"90502c")
-  for i in range(-43,44):
-   var height=1.65-.28*abs(sin(i*PI/12))
-   box(Vector3(i*.24,height,z-side*.16),Vector3(.16,.19,.05),[GOLD,"627926",RED,"36622a"][i%4]).rotation.z=.6
+ # Rails, tiered galleries and the crowd: identical on both long sides. See gallery.gd.
+ Gallery.build(self)
  make_gate()
- # Crowd stands behind the far rail. The camera side is open sand.
- for i in range(-18,19):
-  var x=i*.68
-  box(Vector3(x,1.15,-low*7.6),Vector3(.66,2.3,.4),[TEAL,"ae5429","c77f38"][abs(i/4)%3])
-  box(Vector3(x,2.28,-low*7.6),Vector3(.67,.26,1.55),IVORY if i%2 else RED).rotation.x=.21*low
 
  # Batch static rails and decorations by material. The clay and charge lane stay independent.
  for material in materials.values():
@@ -280,8 +261,8 @@ func make_gate():
  # Vaadivaasal. A tall gopuram-style gate with a name board, a chute behind it and a wide timber door.
  var x=-9.85
  for j in [-1,1]:
-  box(Vector3(x,.76,j*4.25),Vector3(.34,1.52,2.9),TEAL)
-  box(Vector3(x,1.51,j*4.25),Vector3(.46,.12,2.9),GOLD)
+  box(Vector3(x,.76,j*4.35),Vector3(.34,1.52,3.1),TEAL)
+  box(Vector3(x,1.51,j*4.35),Vector3(.46,.12,3.1),GOLD)
   box(Vector3(x,2.1,j*2.35),Vector3(.9,4.2,.9),TEAL)
   box(Vector3(x,.2,j*2.35),Vector3(1.3,.4,1.3),GOLD)
   box(Vector3(x,4.32,j*2.35),Vector3(1.15,.28,1.15),GOLD)
