@@ -39,14 +39,14 @@ func make_preview():
 	env.background_mode=Environment.BG_CLEAR_COLOR
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	# Same light as the arena (arena.gd field()): ambient ffeddb 0.40, sun fff3dd 0.72 at (-41,-128).
-	env.ambient_light_color=Color("ffeddb")
+	env.ambient_light_color=Color(VVTheme.HEX_LIGHT_AMBIENT)
 	env.ambient_light_energy=.40
 	var we=WorldEnvironment.new()
 	we.environment=env
 	vp.add_child(we)
 	var sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-41,-128,0)
-	sun.light_color=Color("fff3dd")
+	sun.light_color=Color(VVTheme.HEX_LIGHT_SUN)
 	sun.light_energy=.72
 	sun.shadow_enabled=true
 	sun.shadow_opacity=.77

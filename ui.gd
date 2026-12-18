@@ -1,16 +1,17 @@
 class_name UI
 extends RefCounted
 # Shared look for Home, Tholuvam, Training, Sandhai and the Arena result: teal panels, gold accents, big touch targets.
-const TEAL=Color("15544e")
-const DEEP=Color("103631")
-const GOLD=Color("efaa32")
-const RED=Color("bd4124")
-const IVORY=Color("fff0cc")
-const SAND=Color("c97a35")
+# Colours and styles live in vv_theme.gd. These aliases keep existing UI.* references working.
+const TEAL=VVTheme.TEAL
+const DEEP=VVTheme.DEEP
+const GOLD=VVTheme.GOLD
+const RED=VVTheme.RED
+const IVORY=VVTheme.IVORY
+const SAND=VVTheme.SAND
 
 static func backdrop(parent:Control):
 	var bg=ColorRect.new()
-	bg.color=Color("8c4a22")
+	bg.color=VVTheme.CLAY
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(bg)
 	var band=ColorRect.new()
@@ -19,21 +20,13 @@ static func backdrop(parent:Control):
 	band.size=Vector2(1280,460)
 	parent.add_child(band)
 
-static func style(bg:Color=DEEP,border:Color=GOLD,radius:int=14,bw:int=3)->StyleBoxFlat:
-	var sb=StyleBoxFlat.new()
-	sb.bg_color=bg
-	sb.border_color=border
-	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(radius)
-	sb.content_margin_left=16
-	sb.content_margin_right=16
-	return sb
+static func style(bg:Color=VVTheme.DEEP,border:Color=VVTheme.GOLD,radius:int=14,bw:int=3)->StyleBoxFlat:
+	return VVTheme.style(bg,border,radius,bw)
 
 static func panel(parent:Control,pos:Vector2,size:Vector2)->Panel:
 	var p=Panel.new()
 	p.position=pos
 	p.size=size
-	p.add_theme_stylebox_override("panel",style())
 	parent.add_child(p)
 	return p
 
@@ -41,7 +34,7 @@ static func label(parent:Control,text:String,pos:Vector2,size_px:int=26,color:Co
 	var l=Label.new()
 	l.text=text
 	l.position=pos
-	l.add_theme_font_size_override("font_size",size_px)
+	if size_px!=VVTheme.FS_BODY:l.add_theme_font_size_override("font_size",size_px)
 	l.modulate=color
 	if width>0:
 		l.size.x=width
@@ -54,12 +47,7 @@ static func button(parent:Control,text:String,pos:Vector2,size:Vector2,cb:Callab
 	b.text=text
 	b.position=pos
 	b.size=size
-	b.add_theme_font_size_override("font_size",28)
-	b.add_theme_color_override("font_color",IVORY if not accent else DEEP)
-	b.add_theme_stylebox_override("normal",style(GOLD if accent else TEAL,GOLD if not accent else IVORY))
-	b.add_theme_stylebox_override("hover",style(GOLD.lightened(.15) if accent else TEAL.lightened(.15),IVORY))
-	b.add_theme_stylebox_override("pressed",style(RED,IVORY))
-	b.add_theme_stylebox_override("disabled",style(Color(DEEP,.7),Color(IVORY,.25)))
+	if accent:b.theme_type_variation="AccentButton"
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
@@ -88,7 +76,7 @@ static func uyir_block(parent:Control,pos:Vector2,u:Dictionary,width:float=300.0
 # Title bar with day, coins, level; Home button when asked.
 static func header(parent:Control,title:String,tree:SceneTree,home:bool=true):
 	var bar_bg=ColorRect.new()
-	bar_bg.color=Color("103631f7")
+	bar_bg.color=VVTheme.BAR_BG
 	bar_bg.size=Vector2(1280,86)
 	parent.add_child(bar_bg)
 	label(parent,title,Vector2(36,18),38,GOLD)

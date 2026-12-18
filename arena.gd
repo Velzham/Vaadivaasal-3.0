@@ -121,10 +121,10 @@ var hoofdust:GPUParticles3D
 var cue_clock=0.0
 var cue_fired=0
 var dust_tex:Texture2D
-const TEAL="15544e"
-const GOLD="efaa32"
-const RED="bd4124"
-const IVORY="fff0cc"
+const TEAL=VVTheme.HEX_TEAL
+const GOLD=VVTheme.HEX_GOLD
+const RED=VVTheme.HEX_RED
+const IVORY=VVTheme.HEX_IVORY
 
 func box(pos:Vector3,size:Vector3,color:String):
  var obj=MeshInstance3D.new()
@@ -145,13 +145,13 @@ func field():
  var env=WorldEnvironment.new()
  env.environment=Environment.new()
  env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.environment.ambient_light_color=Color("ffeddb")
+ env.environment.ambient_light_color=Color(VVTheme.HEX_LIGHT_AMBIENT)
  env.environment.ambient_light_energy=.40
  add_child(env)
  var sun=DirectionalLight3D.new()
  add_child(sun)
  sun.rotation_degrees=Vector3(-41,-128,0)
- sun.light_color=Color("fff3dd")
+ sun.light_color=Color(VVTheme.HEX_LIGHT_SUN)
  sun.light_energy=.72
  sun.shadow_opacity=.77
  sun.shadow_enabled=true
@@ -508,7 +508,7 @@ func _ready():
  add_child(overlay)
  for y in [0,670]:
   var bar=ColorRect.new()
-  bar.color=Color("103631f7")
+  bar.color=VVTheme.BAR_BG
   bar.size=Vector2(1280,50)
   bar.position.y=y
   overlay.add_child(bar)
@@ -517,15 +517,15 @@ func _ready():
   label.position.y=9 if label==hud else 679
   label.size.x=1280
   label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  label.add_theme_font_size_override("font_size",22)
+  label.add_theme_font_size_override("font_size",VVTheme.FS_SMALL)
   label.modulate=Color(IVORY)
  overlay.add_child(meter)
  overlay.add_child(stam)
  overlay.add_child(prompt)
  prompt.text="HOLD"
- prompt.add_theme_font_size_override("font_size",40)
+ prompt.add_theme_font_size_override("font_size",VVTheme.FS_PROMPT)
  prompt.add_theme_color_override("font_color",Color(GOLD))
- prompt.add_theme_color_override("font_outline_color",Color("103631"))
+ prompt.add_theme_color_override("font_outline_color",VVTheme.DEEP)
  prompt.add_theme_constant_override("outline_size",10)
  prompt.size=Vector2(200,60)
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -791,52 +791,23 @@ func show_result():
  var won=score>=1
  GameState.record_round(won,3 if won else (1 if grips>0 else 0),passes)
  var rw=GameState.last_reward
+ var res=Control.new()
+ res.theme=VVTheme.shared()
+ res.set_anchors_preset(Control.PRESET_FULL_RECT)
+ overlay.add_child(res)
  var dim=ColorRect.new()
  dim.color=Color(.04,.12,.11,.72)
  dim.size=Vector2(1280,720)
- overlay.add_child(dim)
- var panel=Panel.new()
- panel.size=Vector2(560,420)
- panel.position=Vector2(360,150)
- var sb=StyleBoxFlat.new()
- sb.bg_color=Color("103631")
- sb.border_color=Color(GOLD)
- sb.set_border_width_all(4)
- sb.set_corner_radius_all(14)
- panel.add_theme_stylebox_override("panel",sb)
- overlay.add_child(panel)
- var title=Label.new()
- title.text="VAAGAI!" if won else "Bull escaped"
- title.add_theme_font_size_override("font_size",56)
- title.modulate=Color(GOLD) if won else Color(IVORY)
- title.size=Vector2(560,80)
- title.position=Vector2(0,24)
- title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- panel.add_child(title)
- var stats=Label.new()
- stats.text="Bull held         %s\nGrabs              %d\nBest hold        %d%%\n+%d xp   +%d coins   +%d reputation%s" % ["YES" if won else "NO",grips,int(minf(best_hold/HOLD_WIN,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""]
- stats.add_theme_font_size_override("font_size",28)
- stats.modulate=Color(IVORY)
- stats.size=Vector2(560,170)
- stats.position=Vector2(0,112)
- stats.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- panel.add_child(stats)
- var again=Button.new()
- again.text="Retry"
- again.size=Vector2(220,84)
- again.position=Vector2(50,310)
- again.add_theme_font_size_override("font_size",32)
- again.pressed.connect(func():get_tree().reload_current_scene())
- panel.add_child(again)
- var home=Button.new()
- home.text="Home"
- home.size=Vector2(220,84)
- home.position=Vector2(290,310)
- home.add_theme_font_size_override("font_size",32)
- home.pressed.connect(func():
+ res.add_child(dim)
+ var panel=UI.panel(res,Vector2(360,150),Vector2(560,420))
+ var title=UI.label(panel,"VAAGAI!" if won else "Bull escaped",Vector2(0,24),VVTheme.FS_TITLE,UI.GOLD if won else UI.IVORY,560,HORIZONTAL_ALIGNMENT_CENTER)
+ title.size.y=80
+ var stats=UI.label(panel,"Bull held         %s\nGrabs              %d\nBest hold        %d%%\n+%d xp   +%d coins   +%d reputation%s" % ["YES" if won else "NO",grips,int(minf(best_hold/HOLD_WIN,1.0)*100),rw.xp,rw.coins,rw.rep,("\nLEVEL UP!  Level %d" % rw.level) if rw.level_up else ""],Vector2(0,112),VVTheme.FS_BUTTON,UI.IVORY,560,HORIZONTAL_ALIGNMENT_CENTER)
+ stats.size.y=170
+ var again=UI.button(panel,"Retry",Vector2(50,310),Vector2(220,84),func():get_tree().reload_current_scene(),true)
+ UI.button(panel,"Home",Vector2(290,310),Vector2(220,84),func():
   if ResourceLoader.exists("res://home.tscn"):get_tree().change_scene_to_file("res://home.tscn")
   else:get_tree().reload_current_scene())
- panel.add_child(home)
  again.grab_focus()
 
 func world(pos):
