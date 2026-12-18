@@ -20,7 +20,8 @@ func _process_modification():
 	if sk==null or influence<=0.001:return
 	var inv=sk.global_transform.affine_inverse()
 	for arm in arms:
-		var infl=influence*arm.w
+		# SkeletonModifier3D applies the overall influence on commit.
+		var infl=arm.w
 		if infl<=0.001:continue
 		var S=sk.get_bone_global_pose(arm.a).origin
 		var E=sk.get_bone_global_pose(arm.b).origin

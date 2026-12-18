@@ -14,6 +14,8 @@ var hand_mark=[]
 var grip_w=0.0
 var ready_w=0.0         # one arm raised toward the hump: the catch cue
 var ready_hand=0
+var reaching=false
+var sneaking=false
 var bull_skel:Skeleton3D
 var hump_bone=-1
 var hand_pick=0
@@ -37,7 +39,7 @@ var stam=ColorRect.new()
 # Rider movement (px/s). 50 px = 1 m. Clip native speeds: walk 1.1, jog 5.25, sprint 6.6 m/s.
 const RUN_V=290.0
 const SPRINT_V=420.0
-const SNEAK_V=115.0   # hold C or Ctrl: quiet. Touch: a light push on the stick walks quietly
+const SNEAK_V=47.0   # hold C or Ctrl: quiet. Touch: a light push on the stick walks quietly
 var noise_r=0.0
 var cone_mesh:MeshInstance3D
 var cone_mat:StandardMaterial3D
@@ -314,6 +316,21 @@ func motion_tree(actor:Node3D,states:Dictionary):
    node.loop_mode=Animation.LOOP_LINEAR
   elif state in ["load","dash","carry"]:
    clip.length={"load":36,"dash":15,"carry":18}[state]/30.0
+  if state=="sneak":
+   # Shorten the walk stride with the rig's crouch. At rest settle into cover.
+   var combo=AnimationNodeBlendTree.new()
+   var low=AnimationNodeAnimation.new()
+   low.animation="Crouch_Idle"
+   combo.add_node("walk",node)
+   combo.add_node("pace",AnimationNodeTimeScale.new())
+   combo.add_node("low",low)
+   combo.add_node("stance",AnimationNodeBlend2.new())
+   combo.connect_node("pace",0,"walk")
+   combo.connect_node("stance",0,"pace")
+   combo.connect_node("stance",1,"low")
+   combo.connect_node("output",0,"stance")
+   machine.add_node(state,combo)
+   continue
   if state=="loco":
    # Speed-driven locomotion: idle, walk and jog blend by ground speed. Time scale follows speed to plant feet.
    var combo=AnimationNodeBlendTree.new()
@@ -556,7 +573,7 @@ func _ready():
  build_bull_tree(master)
  veeran=load("res://Veeran.glb").instantiate()
  add_child(veeran)
- man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","getup":"GetUp","jump":"Jump_Start"})
+ man_motion=motion_tree(veeran,{"loco":"Idle","sneak":"Walk","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","getup":"GetUp","jump":"Jump_Start"})
  veeran.rotation.y=-PI/2
  skin_fix()
  make_ik()
@@ -622,7 +639,9 @@ func make_ik():
 
 func grip_ik(side:float,dt:float):
  var catching=caught
- var ready=in_zone and not caught and fall_t<=0
+ var ready=in_zone and not caught and fall_t<=0 and getup_t<=0 and dash<=0
+ var entering=ready and not reaching
+ reaching=ready
  grip_w=move_toward(grip_w,1.0 if catching else 0.0,dt/(.16 if catching else .14))
  ready_w=move_toward(ready_w,1.0 if ready else 0.0,dt/(.2 if ready else .16))
  var any=maxf(grip_w,ready_w)
@@ -639,12 +658,13 @@ func grip_ik(side:float,dt:float):
   var hp=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
   var nr=Vector3(-hvw.z,0,hvw.x)
   var tgt=hp+Vector3(0,.34,0)+nr*sd*.16-hvw*.05
-  if ready_w<.05:
+  if entering:
    var sk2:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
-   var hl=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("hand_l")).origin
-   var hr=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("hand_r")).origin
+   var hl=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("upperarm_l")).origin
+   var hr=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("upperarm_r")).origin
    ready_hand=0 if hl.distance_to(tgt)<=hr.distance_to(tgt) else 1
-  hand_mark[ready_hand].global_position=tgt
+  var mark=hand_mark[ready_hand]
+  mark.global_position=tgt if entering else mark.global_position.lerp(tgt,1.0-exp(-32.0*dt))
  if not catching:return
  var h=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
  # One hand on the near flank, one on the crest. Pick the pairing once per grip.
@@ -800,7 +820,7 @@ func _physics_process(dt):
  dodge_buf=maxf(0.0,dodge_buf-dt)
  var dash_pressed=dodge_buf>0 or Input.is_key_pressed(KEY_E) or touch.take_dash()
  var sprint=Input.is_key_pressed(KEY_SHIFT) or touch.sprint
- var sneak=Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)
+ sneaking=Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL) or touch.sneak or (touch.move.length()>0 and touch.move.length()<.44 and not sprint)
 
  if ready_to_start:
   if grip or move.length()>0:
@@ -840,7 +860,7 @@ func _physics_process(dt):
    var k=clampf(1.0-el/DODGE_T,0,1)
    vel=dodge_dir*DODGE_V*(.15+.85*k*k)
   else:
-   var tv=move*(SNEAK_V if sneak else (SPRINT_V if sprint else RUN_V))
+   var tv=move*(SNEAK_V if sneaking else (SPRINT_V if sprint else RUN_V))
    var rate=ACC if tv.length()>.1 else DEC
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
    vel=vel.move_toward(tv,rate*dt)
@@ -1040,6 +1060,11 @@ func draw_game(move):
  elif move.length()>0 or vel.length()>25.0:
   aim=vel.normalized() if vel.length()>25 else move
   action="loco"
+ if sneaking and not caught and dash<=0 and not round_done():
+  action="sneak"
+  var quiet=clampf(vel.length()/SNEAK_V,0,1)
+  man_tree.set("parameters/sneak/stance/blend_amount",lerpf(1.0,.35,quiet))
+  man_tree.set("parameters/sneak/pace/scale",1.31*quiet)
  if fall_t>0:
   fall_t-=1.0/120.0
   action="fall"
@@ -1052,7 +1077,7 @@ func draw_game(move):
  if round_done() and over_t>.4 and not caught:
   action="celebrate" if outcome=="won" else "loco"
   aim=Vector2(0,1)
- if action=="brace":veeran.position.y=-.038
+ if action in ["brace","sneak"]:veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
  var run_v=vel.length()*.02 if action=="loco" else 0.0
  vis_v=lerpf(vis_v,run_v,.3)
@@ -1088,7 +1113,7 @@ func draw_game(move):
   var hl=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
   var hr=sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hand_r")).origin
   var np=bull.position-hvw*.10+Vector3(0,1.5,0)+nw*side_lock*.26
-  hand_pick=0 if hl.distance_to(np)<=hr.distance_to(np) else 1
+  hand_pick=ready_hand if reaching else (0 if hl.distance_to(np)<=hr.distance_to(np) else 1)
  if was_caught and not caught:
   shake=maxf(shake,.05)
   kick(puff,veeran.position+Vector3(0,.1,0))
@@ -1119,6 +1144,7 @@ func draw_game(move):
  hud.text="VAADI VAASAL      /      JALLIKATTU                   HOLD THE BULL BEFORE IT ESCAPES                    %d FPS" % Engine.get_frames_per_second()
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
+ if sneaking and not caught:hint="Sneaking • Approach the flank"
  if in_zone:hint="Arm raised: grab now (SPACE / HOLD)"
  if caught:hint=("LEAN %s!   " % lean_word(brain.threat_vec) if brain.threat>0 else "Hold on.   ")+"MOVES %d/%d    GRIP %d%%" % [brain.survived,HOLD_EVENTS,int(maxf(stamina,0)*100)]
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"

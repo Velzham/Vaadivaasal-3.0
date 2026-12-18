@@ -11,6 +11,9 @@ const SPRINT_C=Vector2(1150,360)
 const SPRINT_R=62.0
 var move=Vector2.ZERO
 var grip=false
+const SNEAK_C=Vector2(965,390)
+var sneak=false
+var _sneak_id=-1
 var sprint=false
 var dodge_ready=true
 var _sprint_id=-1
@@ -33,6 +36,8 @@ func _input(e):
 				_stick_id=e.index;_set_stick(pos)
 			elif _hold_id==-1 and pos.distance_to(HOLD_C)<HOLD_R*1.25:
 				_hold_id=e.index;grip=true
+			elif _sneak_id==-1 and pos.distance_to(SNEAK_C)<70:
+				_sneak_id=e.index;sneak=true
 			elif _sprint_id==-1 and pos.distance_to(SPRINT_C)<SPRINT_R*1.3:
 				_sprint_id=e.index;sprint=true
 			elif _dodge_id==-1 and pos.distance_to(DODGE_C)<DODGE_R*1.3:
@@ -41,6 +46,7 @@ func _input(e):
 			if e.index==_stick_id:_stick_id=-1;move=Vector2.ZERO;_knob=Vector2.ZERO
 			if e.index==_hold_id:_hold_id=-1;grip=false
 			if e.index==_dodge_id:_dodge_id=-1
+			if e.index==_sneak_id:_sneak_id=-1;sneak=false
 			if e.index==_sprint_id:_sprint_id=-1;sprint=false
 		queue_redraw()
 	elif e is InputEventScreenDrag and e.index==_stick_id:
@@ -73,6 +79,9 @@ func _draw():
 	draw_circle(SPRINT_C,SPRINT_R,Color(VVTheme.TOUCH_TEAL,.6 if sprint else .35))
 	draw_arc(SPRINT_C,SPRINT_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
 	var f=ThemeDB.fallback_font
+	draw_circle(SNEAK_C,56,Color(VVTheme.TOUCH_TEAL,.68 if sneak else .35))
+	draw_arc(SNEAK_C,56,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
+	draw_string(f,SNEAK_C+Vector2(-52,8),"SNEAK",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
 	draw_string(f,SPRINT_C+Vector2(-52,8),"SPRINT",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
 	draw_string(f,HOLD_C+Vector2(-52,9),"HOLD",HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
 	draw_string(f,DODGE_C+Vector2(-52,8),"DODGE",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
