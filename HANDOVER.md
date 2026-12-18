@@ -144,6 +144,9 @@ Bull on the hump (brain "carry"): runs for the open side and every 0.3-0.7 s (le
 Bot test (fight.gd, forced grab, VV_NO_SAVE): lean correctly: won in 9.8 s, 6/6 countered, grip 0.61. Never lean: thrown after 3 moves (5.1 s). So a first attempt without leaning always fails, a bot that reads the cue always wins. Tuning (event count, drain, windows) is OPEN until the design docs arrive. Human feel: NOT RUN. Touch uses the stick for the lean; the HOLD button must stay pressed.
 Old playing bots (bot6/bot7) do not lean and now lose the hold.
 
+## Round 2 fix 6: ready-to-grab arm pose, no HOLD text
+The floating "HOLD" label is removed. In the catch zone (flank or rear, bull not facing him) Veeran raises the near arm toward the hump (ArmIK, 0.2 s ease in, now per arm weights in arm_ik.gd). On grab the arm hand-over is the existing lunge (0.16 s ramp to both-hand grip, jump to the flank). The touch HOLD button keeps a steady gold ring while in the zone (no pulse, no text). Bottom hint reads "Arm raised: grab now (SPACE / HOLD)". Frames: checkpoint-c1/ready-to-grab.png (ready pose x5, then grab). Visual check: the raised arm reads from the high camera; the second arm also looks raised because of the base idle pose. Pose polish (hand shape, shoulder) goes to Astra. Human check: NOT RUN.
+
 ## How to test
 Menus: `godot --path .` opens Home. Delete user://save.json (Godot app_userdata, Vaadi folder) for a fresh game. Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
 Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.

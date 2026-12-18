@@ -12,6 +12,8 @@ var vis_v=0.0
 var hand_ik:ArmIK
 var hand_mark=[]
 var grip_w=0.0
+var ready_w=0.0         # one arm raised toward the hump: the catch cue
+var ready_hand=0
 var bull_skel:Skeleton3D
 var hump_bone=-1
 var hand_pick=0
@@ -603,9 +605,29 @@ func make_ik():
 
 func grip_ik(side:float,dt:float):
  var catching=caught
+ var ready=in_zone and not caught and fall_t<=0
  grip_w=move_toward(grip_w,1.0 if catching else 0.0,dt/(.16 if catching else .14))
- hand_ik.active=grip_w>.001
- hand_ik.influence=smoothstep(0,1,grip_w)
+ ready_w=move_toward(ready_w,1.0 if ready else 0.0,dt/(.2 if ready else .16))
+ var any=maxf(grip_w,ready_w)
+ hand_ik.active=any>.001
+ hand_ik.influence=smoothstep(0,1,any)
+ for i in 2:
+  var w=grip_w
+  if i==(hand_pick if catching else ready_hand):w=any
+  hand_ik.arms[i].w=1.0 if any<.001 else clampf(w/any,0,1)
+ if ready and not catching:
+  # Ready-to-grab pose: the near arm reaches up and out toward the hump.
+  var sd=signf((p-b).x*-sin(brain.h)+(p-b).y*cos(brain.h))
+  if sd==0:sd=1.0
+  var hp=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
+  var nr=Vector3(-hvw.z,0,hvw.x)
+  var tgt=hp+Vector3(0,.34,0)+nr*sd*.16-hvw*.05
+  if ready_w<.05:
+   var sk2:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
+   var hl=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("hand_l")).origin
+   var hr=sk2.global_transform*sk2.get_bone_global_pose(sk2.find_bone("hand_r")).origin
+   ready_hand=0 if hl.distance_to(tgt)<=hr.distance_to(tgt) else 1
+  hand_mark[ready_hand].global_position=tgt
  if not catching:return
  var h=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
  # One hand on the near flank, one on the crest. Pick the pairing once per grip.
@@ -1038,19 +1060,14 @@ func draw_game(move):
  meter.size=Vector2(1280*clampf(float(brain.survived if brain!=null else 0)/HOLD_EVENTS,0,1),5)
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
- prompt.visible=in_zone and not caught
- if prompt.visible:
-  var sp=camera.unproject_position(veeran.position+Vector3(0,2.5,0))*Vector2(1280.0/get_viewport().get_visible_rect().size.x,720.0/get_viewport().get_visible_rect().size.y)
-  prompt.position=sp-Vector2(100,30)
-  prompt.scale=Vector2.ONE*(1.0+.08*sin(Time.get_ticks_msec()*.012))
-  prompt.pivot_offset=Vector2(100,30)
+ prompt.visible=false
  touch.prompt=in_zone and not caught
  touch.dodge_ready=cooldown<=0
  touch.queue_redraw()
  hud.text="VAADI VAASAL      /      JALLIKATTU                   HOLD THE BULL BEFORE IT ESCAPES                    %d FPS" % Engine.get_frames_per_second()
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
- if in_zone:hint="Press SPACE / HOLD now"
+ if in_zone:hint="Arm raised: grab now (SPACE / HOLD)"
  if caught:hint=("LEAN %s!   " % lean_word(brain.threat_vec) if brain.threat>0 else "Hold on.   ")+"MOVES %d/%d    GRIP %d%%" % [brain.survived,HOLD_EVENTS,int(maxf(stamina,0)*100)]
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"

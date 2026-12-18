@@ -6,7 +6,7 @@ var arms=[]   # {a,b,c,target:Node3D,pole:Vector3 (model-space hint)}
 
 func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
 	var sk=get_skeleton()
-	arms.append({"a":sk.find_bone(root),"b":sk.find_bone(mid),"c":sk.find_bone(tip),"t":target,"pole":pole})
+	arms.append({"a":sk.find_bone(root),"b":sk.find_bone(mid),"c":sk.find_bone(tip),"t":target,"pole":pole,"w":1.0})
 
 func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
 	var g=sk.get_bone_global_pose(bone)
@@ -20,6 +20,8 @@ func _process_modification():
 	if sk==null or influence<=0.001:return
 	var inv=sk.global_transform.affine_inverse()
 	for arm in arms:
+		var infl=influence*arm.w
+		if infl<=0.001:continue
 		var S=sk.get_bone_global_pose(arm.a).origin
 		var E=sk.get_bone_global_pose(arm.b).origin
 		var H=sk.get_bone_global_pose(arm.c).origin
@@ -36,8 +38,8 @@ func _process_modification():
 		p=p.normalized()
 		var E2=S+u*a+p*h
 		var T2=S+u*d
-		_swing(sk,arm.a,E-S,E2-S,influence)
+		_swing(sk,arm.a,E-S,E2-S,infl)
 		# After the upper arm moves, elbow and hand follow. Re-read and swing the forearm.
 		var E3=sk.get_bone_global_pose(arm.b).origin
 		var H3=sk.get_bone_global_pose(arm.c).origin
-		_swing(sk,arm.b,H3-E3,T2-E3,influence)
+		_swing(sk,arm.b,H3-E3,T2-E3,infl)
