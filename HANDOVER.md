@@ -1,3 +1,7 @@
+## Round 3 · shoulder-height guard and catch
+Hold Space or the gold mobile grab button during the approach. Steer perpendicular to the charge to choose a flank. Veeran cuts across the line, closes on the shoulder and reaches over the hump. E remains a separate roll. Keep holding between fights, then tap twice and lean as prompted. The camera frames contact and the bull slows under load.
+PASS for seeded gate-to-win tests with either flank, late press and simulated touch. No input led to knockdown. Missing taps caused a throw. Eight sampled ready angles kept the lead wrist below shoulder level. Physical mobile not run. Review build/round3-catch/hold.mp4 and ready.jpg. Visual approval pending.
+
 ## Round 3 · focus and tail follow-up
 Within 186 units Veeran faces the hump and raises one arm, including from the front. Only the grab prompt indicates a valid catch. Elbow and wrist follow a shoulder-relative guard until the jump blends into grip IK. The tail now bends progressively down all six links, with a higher carriage at speed. Foreleg solve unchanged.
 PASS on Mac for eight approach angles, arm drop, planted turn, both grip sides, simulated touch and failure. Physical Android not run. See build/round3-focus for the review video and stills. Visual review pending.

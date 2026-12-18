@@ -5,11 +5,19 @@ extends SkeletonModifier3D
 var prepare=0.0
 var forward=Vector3.BACK
 var lead=0
+var near_hand=0
 var arms=[]   # {a,b,c,target:Node3D,pole:Vector3 (model-space hint)}
 
 func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
 	var sk=get_skeleton()
 	arms.append({"a":sk.find_bone(root),"b":sk.find_bone(mid),"c":sk.find_bone(tip),"finger":sk.find_bone(tip.replace("hand","middle_01")),"t":target,"pole":pole,"w":1.0})
+
+	var digits=[]
+	for name in ["index","middle","ring","pinky"]:
+		for joint in ["01","02","03"]:
+			var id=sk.find_bone(name+"_"+joint+tip.right(2))
+			if id>=0:digits.append(id)
+	arms.back().digits=digits
 
 func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
 	var g=sk.get_bone_global_pose(bone)
@@ -40,9 +48,9 @@ func _process_modification():
 			var up=(inv.basis*Vector3.UP).normalized()
 			var out=up.cross(front).normalized()
 			if S.dot(out)<0:out=-out
-			var reach=front*.78+up*.52+out*.13 if i==lead else front*.54-up*.39+out*.14
+			var reach=front*.94-up*.14+out*.09 if i==lead else front*.42-up*.10+out*.28
 			T=T.lerp(S+reach*(l1+l2),prepare)
-			pole=pole.lerp((-up+out*.42).normalized(),prepare)
+			pole=pole.lerp((-up+out*(.42 if i==lead else 1.05)).normalized(),prepare)
 		var to=T-S
 		var d=clampf(to.length(),absf(l1-l2)+.02,l1+l2-.005)
 		var u=to.normalized()
@@ -58,8 +66,16 @@ func _process_modification():
 		var E3=sk.get_bone_global_pose(arm.b).origin
 		var H3=sk.get_bone_global_pose(arm.c).origin
 		_swing(sk,arm.b,H3-E3,T2-E3,infl)
-		if prepare>0 and arm.finger>=0:
-			# Keep the wrist in line with the forearm through the ready pose.
+		if arm.finger>=0:
 			var wrist=sk.get_bone_global_pose(arm.c).origin
 			var knuckle=sk.get_bone_global_pose(arm.finger).origin
-			_swing(sk,arm.c,knuckle-wrist,wrist-E3,prepare)
+			var ahead=(inv.basis*forward).normalized()
+			var vertical=(inv.basis*Vector3.UP).normalized()
+			# Palm out in the guard. Lay the fingers over the hump at contact.
+			var guard=vertical*.84+ahead*.54 if i==lead else vertical*.54+ahead*.84
+			var wrap=ahead-vertical*(.08 if i==near_hand else .32)
+			_swing(sk,arm.c,knuckle-wrist,wrap.lerp(guard,prepare),1.0)
+			if prepare>0 and i==lead:
+				for id in arm.digits:
+					var rest=sk.get_bone_rest(id).basis.get_rotation_quaternion()
+					sk.set_bone_pose_rotation(id,sk.get_bone_pose_rotation(id).slerp(rest,prepare))

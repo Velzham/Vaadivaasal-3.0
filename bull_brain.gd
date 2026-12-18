@@ -397,7 +397,9 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			var ag2=ai.aggression()
 			if ev_kind=="":
 				ev_gap-=dt
-				spd=move_toward(spd,75.0*speed_mult,200.0*dt)
+				# Load the shoulders on contact and bleed off charge momentum.
+				var braking=1100.0 if spd>110.0 else 200.0
+				spd=move_toward(spd,75.0*speed_mult,braking*dt)
 				var weave=sin(spin*1.7)*.55
 				if hunt_t>hunt_limit:
 					face((Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
