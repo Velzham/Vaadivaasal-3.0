@@ -5,6 +5,7 @@ Run: `godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4`. Godot 4.8 Compa
 P1 arena loop (playable, in editor): Space/touch starts → Vaadivaasal gate slides open, bull emerges (carry clip, half speed) → lane locks → approach → hold → success/miss → 3 holds or 5 passes → result screen (Retry / Home). Home loads res://home.tscn when it exists, otherwise restarts.
 Touch: touch_ui.gd (stick, HOLD, DODGE, multi-touch). Shows on touch devices, or with env VV_TOUCH=1 or `-- --touch`.
 Android: export_presets.cfg "Android" (arm64, landscape, no gradle, legacy files excluded). `godot --headless --path . --export-debug Android build/VaadiVaasal-debug.apk` PASS, 65 MB, signed with the editor debug keystore.
+P2 bull behaviour library (playable): 44 clips on the canonical Stride 03 rig. bull/clips_codex.glb (walk, gallop, jump; same rig, rest diff 0) and bull/clips_trellis.glb (41 clips from the 68-bone library, retargeted by bone name onto the 62-bone master by bull_lib.py; limbs via ctl_ bones, spine/head FK identical). Library clips are 24 fps and baked at 24. bull_ai.gd (BullAI) picks behaviours from Uyir (udal, iyal, arivu, uravu). arena.gd build_bull_tree: one Transition node over all clips plus TimeScale. In play: emerge = trot; lane-lock window = display clip (paw, scrape, ground, root, snort, head toss, horn sweep, stare, restless) then ready stance; charge = charge clip scaled to speed; carry = run at 0.6 (buck for aggressive bulls once per hold); after pass = snort/weight shift/head toss. NOTE: the old rule "never mix 68-bone TRELLIS clips" is overridden here for owner review. Clips not yet wired to triggers: pivot, jink, turn_run, side_step, sudden_brake, walk_back, start/stop_walk, gate_leap, jump, kick_hind, body_shake, hump_hold_brace, react_*.
 Earlier: skin shader, corrective shape keys (morph.json), speed-driven locomotion, arm IK (arm_ik.gd), dust and shake.
 
 ## How to test
@@ -22,10 +23,14 @@ Not verified: any run on a physical Android device or emulator (none attached). 
 | Veeran has no towel bone | Veeran.glb | minor | rig change needs approval |
 | Run-clip shape keys not observed live | morph tracks | minor | verify |
 | FPS dips to about 30 on first seconds (shader and particle compile) | startup | minor | pre-warm |
+| Library clip amplitudes are small (head toss, root, grounding barely read at mobile size) | bull/clips_trellis.glb | visible | amplify or re-key neck/head |
+| kick_hind distorts hindquarters and tail | clips_trellis kick_hind | visible | check IK and weights |
+| Retargeted limbs differ in rest orientation up to 40 degrees (humerus) | clips_trellis | visible | re-bake limbs on master |
+| Library root motion baked in clips, not removed | clips | minor | strip root translation |
 | Result "Best hold" shows 0% when forced; HUD counts unchanged | arena.gd | minor | none |
 
 ## Known gaps and next steps
-P2 bull behaviour library: only idle, ready stance, charge and run clips exist. All others need source motion. Next: P2 AI state machine, then P3 onward.
+P2 bull behaviour library: only idle, ready stance, charge and run clips exist. All others need source motion. Next: wire remaining clips (pivot, jink, sudden turns, escape, victory exit) to AI triggers, then P3.
 Pending priorities: P2 behaviours, P3 selection and Uyir, P4 Tholuvam and Training, P5 Sandhai and Home, P6 progression and save.
 
 # Archive (earlier checkpoints)

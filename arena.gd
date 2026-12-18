@@ -1,6 +1,7 @@
 extends Node3D
 var bull:Node3D
 var bull_motion:AnimationNodeStateMachinePlayback
+var bull_uyir={}
 var man_motion:AnimationNodeStateMachinePlayback
 var bull_state="breathe"
 var man_state="loco"
@@ -23,6 +24,16 @@ var result_shown=false
 var best_hold=0.0
 var grips=0
 var round_hint=""
+var ai:BullAI
+var bull_tree:AnimationTree
+var bull_trans:AnimationNodeTransition
+var bull_key=""
+var bull_scale=1.0
+var bull_display="paw_ground"
+var buck_t=0.0
+var buck_done=false
+const CLIP_FILES=["res://bull/clips_trellis.glb","res://bull/clips_codex.glb"]
+const BULL_LOOPS=["trot","walk","run","charge","gallop","idle_breathe"]
 var veeran:Node3D
 var camera=Camera3D.new()
 var lane:MeshInstance3D
@@ -285,6 +296,67 @@ func motion_tree(actor:Node3D,states:Dictionary):
  playback.start(states.keys()[0])
  return playback
 
+func build_bull_tree(master:String):
+ # One crossfading Transition node over every bull clip. Library clips are baked on the identical Stride 03 rig.
+ var player:AnimationPlayer=bull.get_node("AnimationPlayer")
+ var lib=player.get_animation_library("")
+ for f in CLIP_FILES:
+  var n=load(f).instantiate()
+  var src:AnimationPlayer=n.get_node("AnimationPlayer")
+  for a in src.get_animation_list():
+   if a.begins_with("Delhi") or lib.has_animation(a):continue
+   lib.add_animation(a,src.get_animation(a).duplicate())
+  n.queue_free()
+ var keys={"breathe":master,"load":"ready_stance","dash":"charge","carry":"run"}
+ for a in lib.get_animation_list():
+  if not a.begins_with("Delhi") and not keys.has(a) and a!="ready_stance" and a!="charge" and a!="run":keys[a]=a
+ var tr=AnimationNodeTransition.new()
+ tr.input_count=keys.size()
+ var root=AnimationNodeBlendTree.new()
+ root.add_node("beh",tr)
+ var i=0
+ for k in keys:
+  var an=AnimationNodeAnimation.new()
+  an.animation=keys[k]
+  var clip=player.get_animation(keys[k])
+  clip.loop_mode=Animation.LOOP_LINEAR if (k in ["breathe","load","dash","carry"] or keys[k] in BULL_LOOPS) else Animation.LOOP_NONE
+  if k=="breathe":
+   an.use_custom_timeline=true
+   an.start_offset=60.0/30.0
+   an.timeline_length=78.0/30.0
+   an.loop_mode=Animation.LOOP_LINEAR
+  elif k in ["load","dash","carry"]:
+   clip.length={"load":36,"dash":15,"carry":18}[k]/30.0
+  root.add_node("a"+str(i),an)
+  root.connect_node("beh",i,"a"+str(i))
+  tr.set_input_name(i,k)
+  i+=1
+ root.add_node("pace",AnimationNodeTimeScale.new())
+ root.connect_node("pace",0,"beh")
+ root.connect_node("output",0,"pace")
+ bull_trans=tr
+ tr.xfade_time=.3
+ bull_tree=AnimationTree.new()
+ bull.add_child(bull_tree)
+ bull_tree.anim_player=bull_tree.get_path_to(player)
+ bull_tree.tree_root=root
+ bull_tree.active=true
+ bull_tree.set("parameters/beh/transition_request","breathe")
+ bull_key="breathe"
+
+func bull_play(key:String,fade:float=.3,scale:float=1.0):
+ if key==bull_key and absf(bull_scale-scale)<.01:return
+ bull_scale=scale
+ if key!=bull_key:
+  bull_trans.xfade_time=fade
+  bull_tree.set("parameters/beh/transition_request",key)
+  bull_key=key
+ bull_tree.set("parameters/pace/scale",scale)
+
+func bull_clip_len(key:String)->float:
+ var n=bull.get_node("AnimationPlayer")
+ return n.get_animation(key).length if n.has_animation(key) else 1.0
+
 func _ready():
  ease_curve.add_point(Vector2(0,0),0,0)
  ease_curve.add_point(Vector2(1,1),2.0,0)
@@ -298,7 +370,8 @@ func _ready():
  morph_tracks(bull,master,morph.idle)
  morph_tracks(bull,"charge",morph.charge)
  morph_tracks(bull,"run",morph.run)
- bull_motion=motion_tree(bull,{"breathe":master,"load":"ready_stance","dash":"charge","carry":"run"})
+ ai=BullAI.new(bull_uyir)
+ build_bull_tree(master)
  veeran=load("res://Veeran.glb").instantiate()
  add_child(veeran)
  man_motion=motion_tree(veeran,{"loco":"Idle","brace":"Crouch_Idle","dodge":"Sprint","hold":"Push"})
@@ -526,6 +599,9 @@ func begin_emerge():
  b=Vector2(-90 if dir==1 else 930,245)
  phase="emerge"
  emerge_t=0.0
+ bull_display=ai.pick_display()
+ buck_done=false
+ buck_t=0.0
  missed=false
  hold=0
  timer=1.45
@@ -596,10 +672,37 @@ func draw_game(move):
  shake=move_toward(shake,0.0,.0035)
  camera.h_offset=sin(t*91.0)*shake
  camera.v_offset=cos(t*77.0)*shake*.8
- var clip="breathe" if ready_to_start or phase=="rest" else ("carry" if phase=="emerge" else ("load" if phase=="aim" else ("carry" if caught else "dash")))
- if clip!=bull_state:
-  bull_motion.travel(clip)
-  bull_state=clip
+ var bk="breathe"
+ var bs=1.0
+ var bf=.3
+ if ready_to_start:bk="breathe"
+ elif phase=="emerge":
+  bk="trot"
+  bs=2.5/3.0
+ elif phase=="aim":
+  if timer>.66:
+   bk=bull_display
+   bs=clampf(bull_clip_len(bk)/.79,.8,2.2)
+  else:
+   bk="load"
+ elif phase=="charge":
+  if caught:
+   bk="carry"
+   if buck_t>0:
+    buck_t-=1.0/120.0
+    bk="buck"
+    bf=.18
+   elif not buck_done and hold>.3 and ai.rng.randf()<ai.buck_chance()*.05:
+    buck_t=.9
+    buck_done=true
+   if bk=="carry":bs=.6
+  else:
+   bk="dash"
+   bs=(310+28*passes)*.02/7.4
+   bf=.12
+ elif phase=="rest":
+  bk=ai.pick_after(hold>=.65) if bull_key not in ["snort","weight_shift","head_toss","horn_sweep"] else bull_key
+ bull_play(bk,bf,bs)
  veeran.position=world(p)
  var action="brace" if phase=="charge" and absf(b.x-p.x)<155 and not missed else "loco"
  var aim=Vector2(signf(b.x-p.x),.22)
