@@ -1,8 +1,34 @@
-# Vaadivaasal · 18 Dec · Claude / agy
-Continue the working Godot 4.8 Compatibility prototype here. Godot is proposed for production. Leave Phaser 668c536 and the reference projects untouched. No new rigs, engine changes, labs or installs. Preserve camera, lighting and gameplay.
+# Vaadivaasal Godot · handover (role: feature completion; Astra owns precision polish)
+Run: `godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4`. Godot 4.8 Compatibility, landscape 1280x720. Git: main, tags godot-c1. Source of truth named in the brief (master design V1.2, decision register) is NOT on disk. Only README.md and ROADMAP.md of the Phaser project mention Uyir (உடல், இயல்பு, அறிவு, உறவு). Provide the two documents before P3.
 
-Run `godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4`. Space starts. After lock, move 35–88 world units off the stripe (~0.26 s with W/S), hold Space beside the hump for 0.65 s. Shift dodge, P pause, R retry, Esc quit. Three holds win in five passes. arena.gd owns the scene, two AnimationTrees, UI and 120 Hz simulation.
+## Done and working
+P1 arena loop (playable, in editor): Space/touch starts → Vaadivaasal gate slides open, bull emerges (carry clip, half speed) → lane locks → approach → hold → success/miss → 3 holds or 5 passes → result screen (Retry / Home). Home loads res://home.tscn when it exists, otherwise restarts.
+Touch: touch_ui.gd (stick, HOLD, DODGE, multi-touch). Shows on touch devices, or with env VV_TOUCH=1 or `-- --touch`.
+Android: export_presets.cfg "Android" (arm64, landscape, no gradle, legacy files excluded). `godot --headless --path . --export-debug Android build/VaadiVaasal-debug.apk` PASS, 65 MB, signed with the editor debug keystore.
+Earlier: skin shader, corrective shape keys (morph.json), speed-driven locomotion, arm IK (arm_ik.gd), dust and shake.
 
+## How to test
+Scripted full loop: scratchpad play3.gd equivalent (REF/.../Godot-Stride03-20261218/play.gd, extend to 50 s). Result: 3 holds, result shown at 17 s, 60–100 FPS on this M3. Touch preview: `VV_TOUCH=1 godot --path .`.
+Not verified: any run on a physical Android device or emulator (none attached). Touch events tested by emulation only through screenshots, not real touches.
+
+## Refinement backlog for Astra
+| Issue | Where | Severity | Suggested fix |
+|---|---|---|---|
+| Hands/fingers not oriented on hump, pole hint fixed | arm_ik.gd, hold | visible | add hand rotation solve, pole from body side |
+| Walk/Jog blend not phase matched, native speeds estimated | arena.gd loco blend space | visible | measure stride lengths, sync phases |
+| Foot slip about 0.4–1.0 m/s at jog | Veeran loco | minor | tune pace, add foot lock |
+| Bull emerge uses run clip at 0.6 speed, not a walk | arena.gd carry state | visible | add walk clip from reference footage |
+| TwoBoneIK3D had no effect in 4.8 (cause unknown) | arm IK | minor | investigate, then replace arm_ik.gd |
+| Veeran has no towel bone | Veeran.glb | minor | rig change needs approval |
+| Run-clip shape keys not observed live | morph tracks | minor | verify |
+| FPS dips to about 30 on first seconds (shader and particle compile) | startup | minor | pre-warm |
+| Result "Best hold" shows 0% when forced; HUD counts unchanged | arena.gd | minor | none |
+
+## Known gaps and next steps
+P2 bull behaviour library: only idle, ready stance, charge and run clips exist. All others need source motion. Next: P2 AI state machine, then P3 onward.
+Pending priorities: P2 behaviours, P3 selection and Uyir, P4 Tholuvam and Training, P5 Sandhai and Home, P6 progression and save.
+
+# Archive (earlier checkpoints)
 ## Identity
 Read-only master /Volumes/Velzham/VELAPPS/VaadiVaasal/production/kangayam-stride-03/Kangayam.blend. Blender verified 62 bones, 30,964 body vertices, separate Eye.L/R. SHA-256 8f98539339fa0fcd9888b9c54bfb1a8dcedc87468f2588f4ad68d2936859e76d matches review/manifest.json and source.sha256. Reference Git f9a678b src/debug/bullLab/main.ts lines 32,379–386 binds stride=03. See HANDOVER.md line 72, docs/BULL_PROVENANCE_AUDIT.md and commits e10458e, a31ce85.
 

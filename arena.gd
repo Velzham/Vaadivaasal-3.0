@@ -13,6 +13,16 @@ var bull_skel:Skeleton3D
 var hump_bone=-1
 var hand_pick=0
 var side_lock=1.0
+var touch:TouchUI
+var overlay:CanvasLayer
+var doors={}
+var emerge_t=0.0
+var started=false
+var over_t=0.0
+var result_shown=false
+var best_hold=0.0
+var grips=0
+var round_hint=""
 var veeran:Node3D
 var camera=Camera3D.new()
 var lane:MeshInstance3D
@@ -118,6 +128,7 @@ func field():
   box(Vector3(x,2.65,0),Vector3(.94,.42,4.35),RED)
   box(Vector3(x,2.93,0),Vector3(1.04,.16,4.64),GOLD)
   for i in range(-6,7):
+   if abs(i)<=4:continue
    box(Vector3(x,1.15,i*.22),Vector3(.18,2.3,.20),"69351e" if i%2 else "91512a")
   for h in [.45,1.84]:
    box(Vector3(x-side*.11,h,0),Vector3(.12,.13,3),GOLD)
@@ -160,6 +171,24 @@ func morph_tracks(actor:Node3D,clip_name:String,weights:Dictionary):
   var vals=weights[shape]
   for i in vals.size():clip.track_insert_key(idx,i/30.0,float(vals[i]))
 
+func make_doors():
+ # Vaadivaasal: a sliding gate at each end. The bull is released through the one on its side.
+ var m=StandardMaterial3D.new()
+ m.albedo_color=Color("69351e")
+ m.roughness=.9
+ for side in [-1,1]:
+  var d=MeshInstance3D.new()
+  var bm=BoxMesh.new()
+  bm.size=Vector3(.2,2.3,1.9)
+  d.mesh=bm
+  d.material_override=m
+  d.position=Vector3(side*9.85,1.15,0)
+  add_child(d)
+  doors[side]=d
+
+func door_open(side:int,amount:float):
+ doors[side].position.y=1.15+2.45*clampf(amount,0,1)
+
 func motion_tree(actor:Node3D,states:Dictionary):
  var player:AnimationPlayer=actor.get_node("AnimationPlayer")
  var machine=AnimationNodeStateMachine.new()
@@ -194,6 +223,14 @@ func motion_tree(actor:Node3D,states:Dictionary):
    machine.add_node(state,combo)
    continue
   if state=="dodge":
+   var combo=AnimationNodeBlendTree.new()
+   combo.add_node("clip",node)
+   combo.add_node("speed",AnimationNodeTimeScale.new())
+   combo.connect_node("speed",0,"clip")
+   combo.connect_node("output",0,"speed")
+   machine.add_node(state,combo)
+   continue
+  if state=="carry":
    var combo=AnimationNodeBlendTree.new()
    combo.add_node("clip",node)
    combo.add_node("speed",AnimationNodeTimeScale.new())
@@ -243,6 +280,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
   tree.set("parameters/hold/pace/scale",.55)
   tree.set("parameters/dodge/speed/scale",1.6)
   man_tree=tree
+ if states.has("carry"):tree.set("parameters/carry/speed/scale",.6)
  var playback=tree.get("parameters/playback")
  playback.start(states.keys()[0])
  return playback
@@ -251,6 +289,7 @@ func _ready():
  ease_curve.add_point(Vector2(0,0),0,0)
  ease_curve.add_point(Vector2(1,1),2.0,0)
  field()
+ make_doors()
  bull=load("res://Stride03.glb").instantiate()
  add_child(bull)
  bull.scale=Vector3.ONE*1.49
@@ -267,7 +306,7 @@ func _ready():
  skin_fix()
  make_ik()
  make_dust()
- var overlay=CanvasLayer.new()
+ overlay=CanvasLayer.new()
  add_child(overlay)
  for y in [0,670]:
   var bar=ColorRect.new()
@@ -285,6 +324,9 @@ func _ready():
  overlay.add_child(meter)
  meter.color=Color(GOLD)
  meter.position.y=665
+ touch=TouchUI.new()
+ touch.visible=DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch") or OS.get_environment("VV_TOUCH")!=""
+ overlay.add_child(touch)
  draw_game(Vector2.ZERO)
 
 func make_ik():
@@ -409,25 +451,46 @@ func axis(a,c):
  return float(Input.is_key_pressed(a) or Input.is_key_pressed(c))
 
 func _physics_process(dt):
- if paused or score>=3 or passes>=5:return
+ if paused:return
+ if score>=3 or passes>=5:
+  over_t+=dt
+  if over_t>1.5 and not result_shown:show_result()
+  draw_game(Vector2.ZERO)
+  return
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
- var grip=Input.is_key_pressed(KEY_SPACE)
+ if touch.move.length()>0:move=touch.move
+ var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
+ var dash_pressed=Input.is_key_pressed(KEY_SHIFT) or touch.take_dash()
 
  if ready_to_start:
-  if grip or move.length()>0:ready_to_start=false
+  if grip or move.length()>0:
+   ready_to_start=false
   else:
    timer=1.45
    draw_game(move)
    return
+ if not started:
+  started=true
+  begin_emerge()
  timer-=dt
  dash=maxf(0,dash-dt)
  cooldown=maxf(0,cooldown-dt)
- if Input.is_key_pressed(KEY_SHIFT) and cooldown<=0 and not caught:
+ if dash_pressed and cooldown<=0 and not caught:
   dash=.16
   cooldown=.85
  if not caught:
   p=(p+move*(505 if dash>0 else 210)*dt).clamp(Vector2(115,0),Vector2(725,490))
- if phase=="aim":
+ if phase=="emerge":
+  timer=1.45
+  emerge_t+=dt
+  b.x+=dir*125.0*dt
+  var inside=(b.x-(75.0 if dir==1 else 765.0))*dir
+  door_open(-dir,minf(emerge_t/.45,1.0) if inside<-70 else maxf(0.0,1.0-(inside+70)/50.0))
+  if inside>=0:
+   b.x=75 if dir==1 else 765
+   door_open(-dir,0)
+   phase="aim"
+ elif phase=="aim":
   if timer>.66:b.y=move_toward(b.y,p.y,180*dt)
   if timer<=0:phase="charge"
  elif phase=="charge":
@@ -436,13 +499,16 @@ func _physics_process(dt):
   var dy=absf(p.y-b.y)
   if caught:
    p.x=b.x
-   if grip:hold+=dt
+   if grip:
+    hold+=dt
+    best_hold=maxf(best_hold,hold)
    else:
     missed=true
     caught=false
   elif not missed and dash<=0:
    if grip and dx>=-28 and dx<=48 and dy>=35 and dy<=88:
     caught=true
+    grips+=1
     speed=minf(145,(830-b.x if dir==1 else b.x-10)/(.65+dt))
    elif p.distance_to(b)<35:missed=true
   if hold>=.65 or b.x>=830 or b.x<=10:
@@ -453,12 +519,67 @@ func _physics_process(dt):
    caught=false
  elif timer<=0:
   dir=-dir
-  b.x=75 if dir==1 else 765
-  phase="aim"
-  missed=false
-  hold=0
-  timer=1.45
+  begin_emerge()
  draw_game(move)
+
+func begin_emerge():
+ b=Vector2(-90 if dir==1 else 930,245)
+ phase="emerge"
+ emerge_t=0.0
+ missed=false
+ hold=0
+ timer=1.45
+
+func show_result():
+ result_shown=true
+ var won=score>=3
+ var dim=ColorRect.new()
+ dim.color=Color(.04,.12,.11,.72)
+ dim.size=Vector2(1280,720)
+ overlay.add_child(dim)
+ var panel=Panel.new()
+ panel.size=Vector2(560,380)
+ panel.position=Vector2(360,170)
+ var sb=StyleBoxFlat.new()
+ sb.bg_color=Color("103631")
+ sb.border_color=Color(GOLD)
+ sb.set_border_width_all(4)
+ sb.set_corner_radius_all(14)
+ panel.add_theme_stylebox_override("panel",sb)
+ overlay.add_child(panel)
+ var title=Label.new()
+ title.text="VAAGAI!" if won else "Round over"
+ title.add_theme_font_size_override("font_size",56)
+ title.modulate=Color(GOLD) if won else Color(IVORY)
+ title.size=Vector2(560,80)
+ title.position=Vector2(0,24)
+ title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ panel.add_child(title)
+ var stats=Label.new()
+ stats.text="Clean holds    %d / 3\nPasses used    %d / 5\nBest hold      %d%%" % [score,passes,int(minf(best_hold/.65,1.0)*100)]
+ stats.add_theme_font_size_override("font_size",28)
+ stats.modulate=Color(IVORY)
+ stats.size=Vector2(560,130)
+ stats.position=Vector2(0,122)
+ stats.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ panel.add_child(stats)
+ var again=Button.new()
+ again.text="Retry"
+ again.size=Vector2(220,84)
+ again.position=Vector2(50,266)
+ again.add_theme_font_size_override("font_size",32)
+ again.pressed.connect(func():get_tree().reload_current_scene())
+ panel.add_child(again)
+ var home=Button.new()
+ home.text="Home"
+ home.size=Vector2(220,84)
+ home.position=Vector2(290,266)
+ home.add_theme_font_size_override("font_size",32)
+ home.pressed.connect(func():
+  if ResourceLoader.exists("res://home.tscn"):get_tree().change_scene_to_file("res://home.tscn")
+  else:get_tree().reload_current_scene())
+ panel.add_child(home)
+ again.grab_focus()
 
 func world(pos):
  return Vector3((pos.x-420)*.02,0,(pos.y-245)*.02)
@@ -475,7 +596,7 @@ func draw_game(move):
  shake=move_toward(shake,0.0,.0035)
  camera.h_offset=sin(t*91.0)*shake
  camera.v_offset=cos(t*77.0)*shake*.8
- var clip="breathe" if ready_to_start or phase=="rest" else ("load" if phase=="aim" else ("carry" if caught else "dash"))
+ var clip="breathe" if ready_to_start or phase=="rest" else ("carry" if phase=="emerge" else ("load" if phase=="aim" else ("carry" if caught else "dash")))
  if clip!=bull_state:
   bull_motion.travel(clip)
   bull_state=clip
@@ -538,5 +659,6 @@ func draw_game(move):
  if caught:hint="HOLD   %d%%" % int(hold/.65*100)
  if phase=="rest":hint="Clean hold!" if hold>=.65 else "Missed"
  if passes>=5 or score>=3:hint="VAAGAI!    Victory" if score>=3 else "Round over"
- if ready_to_start:hint="SPACE   Start round"
+ if phase=="emerge":hint="The bull is released"
+ if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
  cue.text="WASD / arrows   Move      SHIFT   Dodge           •           "+hint+"           •           P   Pause      R   Retry"

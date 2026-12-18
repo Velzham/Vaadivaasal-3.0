@@ -1,0 +1,64 @@
+class_name TouchUI
+extends Control
+# Landscape touch controls: left stick moves, HOLD grips, DODGE sidesteps. Multi-touch safe.
+const STICK_C=Vector2(190,540)
+const STICK_R=110.0
+const HOLD_C=Vector2(1120,520)
+const HOLD_R=96.0
+const DODGE_C=Vector2(950,600)
+const DODGE_R=66.0
+var move=Vector2.ZERO
+var grip=false
+var dash_req=false
+var _stick_id=-1
+var _hold_id=-1
+var _dodge_id=-1
+var _knob=Vector2.ZERO
+
+func _ready():
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+
+func _input(e):
+	if e is InputEventScreenTouch:
+		var pos=_to_view(e.position)
+		if e.pressed:
+			if _stick_id==-1 and pos.distance_to(STICK_C)<STICK_R*1.7:
+				_stick_id=e.index;_set_stick(pos)
+			elif _hold_id==-1 and pos.distance_to(HOLD_C)<HOLD_R*1.25:
+				_hold_id=e.index;grip=true
+			elif _dodge_id==-1 and pos.distance_to(DODGE_C)<DODGE_R*1.3:
+				_dodge_id=e.index;dash_req=true
+		else:
+			if e.index==_stick_id:_stick_id=-1;move=Vector2.ZERO;_knob=Vector2.ZERO
+			if e.index==_hold_id:_hold_id=-1;grip=false
+			if e.index==_dodge_id:_dodge_id=-1
+		queue_redraw()
+	elif e is InputEventScreenDrag and e.index==_stick_id:
+		_set_stick(_to_view(e.position));queue_redraw()
+
+func _to_view(p:Vector2)->Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse()*p
+
+func _set_stick(pos:Vector2):
+	var d=(pos-STICK_C).limit_length(STICK_R)
+	_knob=d
+	move=d/STICK_R if d.length()>STICK_R*.18 else Vector2.ZERO
+
+func take_dash()->bool:
+	var r=dash_req
+	dash_req=false
+	return r
+
+func _draw():
+	var a=.34
+	draw_circle(STICK_C,STICK_R,Color(1,.94,.8,.10))
+	draw_arc(STICK_C,STICK_R,0,TAU,48,Color(1,.94,.8,a),3.0)
+	draw_circle(STICK_C+_knob,46,Color(1,.94,.8,.45 if _stick_id!=-1 else .28))
+	draw_circle(HOLD_C,HOLD_R,Color(.94,.67,.2,.55 if grip else .28))
+	draw_arc(HOLD_C,HOLD_R,0,TAU,48,Color(1,.94,.8,.6),3.0)
+	draw_circle(DODGE_C,DODGE_R,Color(.08,.33,.3,.55 if _dodge_id!=-1 else .35))
+	draw_arc(DODGE_C,DODGE_R,0,TAU,48,Color(1,.94,.8,.6),3.0)
+	var f=ThemeDB.fallback_font
+	draw_string(f,HOLD_C+Vector2(-52,9),"HOLD",HORIZONTAL_ALIGNMENT_CENTER,104,26,Color(1,.94,.8))
+	draw_string(f,DODGE_C+Vector2(-52,8),"DODGE",HORIZONTAL_ALIGNMENT_CENTER,104,22,Color(1,.94,.8))
