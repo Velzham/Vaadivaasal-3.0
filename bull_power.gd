@@ -6,9 +6,9 @@ extends Node3D
 #   after-image (fast charge)   glowing ghosts of the pose trail behind
 #   power up (gore)             band of light sweeps up the body, embers, flash. Level 0-3 raises the idle glow.
 # No gameplay effect. The arena owns the clock and calls tick() every physics frame.
-const GHOSTS=5
+const GHOSTS=4
 const GHOST_EVERY=.075
-const GHOST_LIFE=.42
+const GHOST_LIFE=.30
 
 var mesh:MeshInstance3D
 var aura:ShaderMaterial

@@ -15,6 +15,10 @@ void vertex(){
 	VERTEX.y+=.035*abs(sin(t));
 	if(UV.x>.5){
 		float side=VERTEX.x>0.?1.:-1.;
+		vec2 pivot=vec2(side*.23,1.28);
+		float angle=side*(step(.66,fract(seed+side*.27))*1.85+.21*sin(t+side));
+		float ca=cos(angle), sa=sin(angle);
+		VERTEX.xy=pivot+mat2(vec2(ca,sa),vec2(-sa,ca))*(VERTEX.xy-pivot);
 		float up=max(VERTEX.y-1.15,0.);
 		VERTEX.y+=.06*sin(t+side*1.2)*up;
 		VERTEX.x+=side*.06*sin(t*.5+side)*up;
@@ -23,7 +27,7 @@ void vertex(){
 	part=UV.y;
 	float skin=mix(.28,.78,hash(seed*3.0));
 	skin_c=vec3(skin,skin*.68,skin*.5);
-	cloth=COLOR.rgb;
+	cloth=mix(COLOR.rgb,vec3(.09,.13,.19),step(.58,seed));
 }
 void fragment(){
 	vec3 c=skin_c;

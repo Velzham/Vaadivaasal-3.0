@@ -51,27 +51,30 @@ static func person_mesh()->ArrayMesh:
 		[1.0,Vector3(0,1.08,0),Vector3(.42,.56,.25),0.0,0.0,Color.WHITE],
 		[0.0,Vector3(0,1.5,0),Vector3(.22,.24,.22),0.0,0.0,Color.WHITE],
 		[.25,Vector3(0,1.64,-.01),Vector3(.24,.08,.24),0.0,0.0,Color.WHITE],
-		[0.0,Vector3(-.34,1.52,.02),Vector3(.09,.52,.09),-.42,1.0,Color.WHITE],
-		[0.0,Vector3(.34,1.52,.02),Vector3(.09,.52,.09),.42,1.0,Color.WHITE]]
+		[0.0,Vector3(-.34,1.52,.02),Vector3(.09,.52,.09),.42,1.0,Color.WHITE],
+		[0.0,Vector3(.34,1.52,.02),Vector3(.09,.52,.09),-.42,1.0,Color.WHITE]]
 	for p in parts:
 		var basis=Basis(Vector3.BACK,p[3])
 		var col=Color(p[5].r,p[5].g,p[5].b,p[0])
 		var s:Vector3=p[2]*.5
-		var faces=[
-			[Vector3.BACK,Vector3(-s.x,-s.y,s.z),Vector3(s.x,-s.y,s.z),Vector3(s.x,s.y,s.z),Vector3(-s.x,s.y,s.z)],
-			[Vector3.FORWARD,Vector3(s.x,-s.y,-s.z),Vector3(-s.x,-s.y,-s.z),Vector3(-s.x,s.y,-s.z),Vector3(s.x,s.y,-s.z)],
-			[Vector3.RIGHT,Vector3(s.x,-s.y,s.z),Vector3(s.x,-s.y,-s.z),Vector3(s.x,s.y,-s.z),Vector3(s.x,s.y,s.z)],
-			[Vector3.LEFT,Vector3(-s.x,-s.y,-s.z),Vector3(-s.x,-s.y,s.z),Vector3(-s.x,s.y,s.z),Vector3(-s.x,s.y,-s.z)],
-			[Vector3.UP,Vector3(-s.x,s.y,s.z),Vector3(s.x,s.y,s.z),Vector3(s.x,s.y,-s.z),Vector3(-s.x,s.y,-s.z)],
-			[Vector3.DOWN,Vector3(-s.x,-s.y,-s.z),Vector3(s.x,-s.y,-s.z),Vector3(s.x,-s.y,s.z),Vector3(-s.x,-s.y,s.z)]]
-		for f in faces:
-			var base=v.size()
-			for k in 4:
-				v.append(basis*f[k+1]+p[1])
-				n.append(basis*f[0])
+		# Faceted heads and shirts, narrower at the chin and waist.
+		var sides=6 if p[0]!=.5 and p[4]==0.0 else 4
+		var base=v.size()
+		for row in 2:
+			var taper=.74 if row==0 and sides==6 and p[0]!=.25 else 1.0
+			for k in sides:
+				var angle=TAU*(k+.5)/sides
+				var radial=Vector3(cos(angle),0,sin(angle))
+				v.append(basis*((radial*taper+Vector3.UP*(2*row-1))*s)+p[1])
+				n.append(basis*radial)
 				c.append(col)
 				uv.append(Vector2(p[4],p[0]))
-			idx.append_array([base,base+1,base+2,base,base+2,base+3])
+		for k in sides:
+			var a=base+k
+			var b=base+(k+1)%sides
+			idx.append_array([a,b,a+sides,b,b+sides,a+sides])
+		for k in range(1,sides-1):
+			idx.append_array([base,base+k+1,base+k,base+sides,base+sides+k,base+sides+k+1])
 	var arr=[]
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX]=v
@@ -106,7 +109,7 @@ static func _crowd(arena):
 			# People face the arena. The mesh looks along +z.
 			var yaw=(PI if side==1 else 0.0)+sp.yaw
 			mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*sp.s),pos))
-			mm.set_instance_custom_data(i,Color(sp.col.r,sp.col.g,sp.col.b,sp.ph))
+			mm.set_instance_custom_data(i,Color(sp.col.r,sp.col.g,sp.col.b,fposmod(sp.ph+side*.21,1.0)))
 			i+=1
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm

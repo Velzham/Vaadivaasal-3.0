@@ -20,8 +20,8 @@ void fragment(){
 	float h=wy-base_y;
 	float streak=smoothstep(.55,1.,sin(h*13.-TIME*7.+hash(floor(h*3.))*6.));
 	float band=0.;
-	if(sweep>=0.){band=exp(-pow((h-sweep*2.3)*4.5,2.));}
-	float e=f*1.5+streak*.45+band*1.6;
+	if(sweep>=0.){float d=(h-sweep*2.3)*4.5;band=exp(-d*d);}
+	float e=(f*1.35+streak*.32+band*1.05)*mix(.24,1.,smoothstep(.14,.88,h));
 	vec3 c=mix(tint,hot,clamp(streak*.6+f*.3,0.,1.));
 	c=mix(c,vec3(1.,.95,.7),clamp(band,0.,1.));
 	ALBEDO=c*e*intensity*(1.0+ghost*.2);
