@@ -1,3 +1,8 @@
+## Round 2 motion checkpoint · b80ae0c
+Run godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4. Local build/review-b80ae0c holds original.mp4 (84005ea), after.mp4, grip.mp4, debug VaadiVaasal.apk, checksums, tests and logs. Run play.gd externally with VV_NO_SAVE=1 and --fixed-fps 30 --quit-after 390. Seed 42 matched all 64 sampled state/position rows. Grip capture starts in catch range. Movie FPS counters include offline encoding.
+
+Arena uses individual clip rates and eased fades, speed-matched carry, bounded display offsets and rider reactions. Measured walk/trot/charge stance speeds 1.39/2.74/7.42 m/s. No brain or rule edits. Check live performance and foot drift during pivots and hold actions next. M3 dodge averaged 23.2 FPS. No Android device. Shared skills index ~/VelzhamToolkit/SKILLS.md. Earlier notes below are historical.
+
 # Vaadivaasal Godot · handover (role: feature completion; Astra owns precision polish)
 Run: `godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4`. Godot 4.8 Compatibility, landscape 1280x720. Git: main, tags godot-c1. Source of truth named in the brief (master design V1.2, decision register) is NOT on disk. Only README.md and ROADMAP.md of the Phaser project mention Uyir (உடல், இயல்பு, அறிவு, உறவு). Provide the two documents before P3.
 
