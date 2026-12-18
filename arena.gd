@@ -90,6 +90,9 @@ const HOLD_EVENTS=6     # fight moves to survive for a win (OPEN)
 var touch:TouchUI
 var overlay:CanvasLayer
 var doors={}
+const DOOR_Y=1.75
+var rig:BroadcastCam
+var power:BullPower
 var emerge_t=0.0
 var started=false
 var over_t=0.0
@@ -184,6 +187,15 @@ func field():
  env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.environment.ambient_light_color=Color(VVTheme.HEX_LIGHT_AMBIENT)
  env.environment.ambient_light_energy=.40
+ var sky=Sky.new()
+ var sky_m=ProceduralSkyMaterial.new()
+ sky_m.sky_top_color=Color("4f8fa8")
+ sky_m.sky_horizon_color=Color("f2c48a")
+ sky_m.ground_horizon_color=Color("d79a5c")
+ sky_m.ground_bottom_color=Color("b57a44")
+ sky.sky_material=sky_m
+ env.environment.sky=sky
+ env.environment.background_mode=Environment.BG_SKY
  add_child(env)
  var sun=DirectionalLight3D.new()
  add_child(sun)
@@ -192,16 +204,12 @@ func field():
  sun.light_energy=.72
  sun.shadow_opacity=.77
  sun.shadow_enabled=true
- sun.directional_shadow_max_distance=34
+ sun.directional_shadow_max_distance=60
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
  sun.shadow_bias=0.018
  sun.shadow_normal_bias=0.35
  add_child(camera)
- camera.projection=Camera3D.PROJECTION_ORTHOGONAL
- camera.far=42
- camera.size=11.6
- camera.position=Vector3(0,15,19)
- camera.look_at(Vector3.ZERO)
+ rig=BroadcastCam.new(camera)
  var ground=box(Vector3(0,-0.1,0),Vector3(50,.2,50),GOLD)
  var sand=ShaderMaterial.new()
  sand.shader=load("res://sand.gdshader")
@@ -211,37 +219,27 @@ func field():
  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  lane.material_override=mat
  lane.cast_shadow=0
+ # The tower camera sits at the -z side. That rail stays a low plinth so it never hides the sand.
  for side in [-1,1]:
   var z=side*5.65
   for i in range(-16,17):
    box(Vector3(i*.72,.23,z),Vector3(.72,.46,.38),IVORY if i%2 else RED)
+   if side==-1:continue
    if i%2==0:
     box(Vector3(i*.72,.88,z),Vector3(.17,1.82,.18),"744629")
     box(Vector3(i*.72,1.72,z),Vector3(.19,.11,.2),GOLD)
+  if side==-1:continue
   for h in [.64,1.04,1.45]:
    box(Vector3(0,h,z),Vector3(24,.12,.12),"90502c")
   for i in range(-43,44):
    var height=1.65-.28*abs(sin(i*PI/12))
    box(Vector3(i*.24,height,z-side*.16),Vector3(.16,.19,.05),[GOLD,"627926",RED,"36622a"][i%4]).rotation.z=.6
-  var x=side*9.85
-  if side==1:continue # open far side: the bull can leave here
-  for j in [-1,1]:
-   box(Vector3(x,.76,j*3.6),Vector3(.34,1.52,4.1),TEAL)
-   box(Vector3(x,1.51,j*3.6),Vector3(.46,.12,4.1),GOLD)
-   for h in [.23,1.87,2.33]:
-    box(Vector3(x,h,j*1.68),Vector3(.78,.18,.78),GOLD)
-   box(Vector3(x,1.27,j*1.68),Vector3(.64,2.52,.64),TEAL)
-  box(Vector3(x,2.65,0),Vector3(.94,.42,4.35),RED)
-  box(Vector3(x,2.93,0),Vector3(1.04,.16,4.64),GOLD)
-  for i in range(-6,7):
-   if abs(i)<=4:continue
-   box(Vector3(x,1.15,i*.22),Vector3(.18,2.3,.20),"69351e" if i%2 else "91512a")
-  for h in [.45,1.84]:
-   box(Vector3(x-side*.11,h,0),Vector3(.12,.13,3),GOLD)
+ make_gate()
+ # Crowd stands behind the far rail. The camera side is open sand.
  for i in range(-18,19):
   var x=i*.68
-  box(Vector3(x,1.15,-7.6),Vector3(.66,2.3,.4),[TEAL,"ae5429","c77f38"][abs(i/4)%3])
-  box(Vector3(x,2.28,-7.6),Vector3(.67,.26,1.55),IVORY if i%2 else RED).rotation.x=.21
+  box(Vector3(x,1.15,7.6),Vector3(.66,2.3,.4),[TEAL,"ae5429","c77f38"][abs(i/4)%3])
+  box(Vector3(x,2.28,7.6),Vector3(.67,.26,1.55),IVORY if i%2 else RED).rotation.x=-.21
 
  # Batch static rails and decorations by material. The clay and charge lane stay independent.
  for material in materials.values():
@@ -277,23 +275,72 @@ func morph_tracks(actor:Node3D,clip_name:String,weights:Dictionary):
   var vals=weights[shape]
   for i in vals.size():clip.track_insert_key(idx,i/30.0,float(vals[i]))
 
+func make_gate():
+ # Vaadivaasal. A tall gopuram-style gate with a name board, a chute behind it and a wide timber door.
+ var x=-9.85
+ for j in [-1,1]:
+  box(Vector3(x,.76,j*4.25),Vector3(.34,1.52,2.9),TEAL)
+  box(Vector3(x,1.51,j*4.25),Vector3(.46,.12,2.9),GOLD)
+  box(Vector3(x,2.1,j*2.35),Vector3(.9,4.2,.9),TEAL)
+  box(Vector3(x,.2,j*2.35),Vector3(1.3,.4,1.3),GOLD)
+  box(Vector3(x,4.32,j*2.35),Vector3(1.15,.28,1.15),GOLD)
+  for h in [1.1,2.5,3.7]:
+   box(Vector3(x,h,j*2.35),Vector3(1.02,.14,1.02),GOLD)
+  box(Vector3(x-2.0,.95,j*2.15),Vector3(4.2,1.9,.3),"744629")
+  box(Vector3(x-2.0,1.95,j*2.15),Vector3(4.3,.12,.42),GOLD)
+ box(Vector3(x-4.1,.95,0),Vector3(.3,1.9,4.6),"744629")
+ box(Vector3(x,4.65,0),Vector3(1.0,.55,5.8),RED)
+ box(Vector3(x,5.0,0),Vector3(1.1,.14,6.0),GOLD)
+ box(Vector3(x,5.75,0),Vector3(.32,1.3,5.4),"163d38")
+ box(Vector3(x,6.45,0),Vector3(.5,.14,5.6),GOLD)
+ box(Vector3(x,6.8,0),Vector3(.8,.55,3.8),RED)
+ box(Vector3(x,7.3,0),Vector3(.6,.45,2.3),GOLD)
+ box(Vector3(x,7.75,0),Vector3(.3,.5,.3),GOLD)
+ for i in range(-10,11):
+  box(Vector3(x+.58,4.28-.1*abs(sin(i*.9)),i*.26),Vector3(.05,.24,.15),GOLD if i%3==0 else "36622a")
+  box(Vector3(x-.58,4.28-.1*abs(sin(i*.9)),i*.26),Vector3(.05,.24,.15),GOLD if i%3==0 else "36622a")
+ var font=SystemFont.new()
+ font.font_names=PackedStringArray(["Tamil Sangam MN","Noto Sans Tamil","Latha","Nirmala UI"])
+ for face in [1,-1]:
+  for line in [["வாடிவாசல்",150,5.95],["VAADIVAASAL",60,5.25]]:
+   var l=Label3D.new()
+   l.text=line[0]
+   l.font=font
+   l.font_size=line[1]
+   l.pixel_size=.0062
+   l.modulate=Color(GOLD)
+   l.outline_modulate=Color(VVTheme.DEEP)
+   l.outline_size=14
+   l.shaded=false
+   l.double_sided=false
+   l.position=Vector3(x+face*.2,line[2],0)
+   l.rotation.y=PI/2 if face==1 else -PI/2
+   add_child(l)
+
 func make_doors():
  # Vaadivaasal: the single gate, on the left. The far side is open.
  var m=StandardMaterial3D.new()
  m.albedo_color=Color("69351e")
  m.roughness=.9
- for side in [-1]:
-  var d=MeshInstance3D.new()
-  var bm=BoxMesh.new()
-  bm.size=Vector3(.2,2.3,1.9)
-  d.mesh=bm
-  d.material_override=m
-  d.position=Vector3(side*9.85,1.15,0)
-  add_child(d)
-  doors[side]=d
+ var d=MeshInstance3D.new()
+ var bm=BoxMesh.new()
+ bm.size=Vector3(.24,3.5,3.8)
+ d.mesh=bm
+ d.material_override=m
+ d.position=Vector3(-9.85,DOOR_Y,0)
+ add_child(d)
+ doors[-1]=d
+ for z in [-1.4,-.47,.47,1.4]:
+  var plank=box(Vector3(-9.95,DOOR_Y,z),Vector3(.1,3.5,.12),"43210f")
+  plank.reparent(d)
+  plank.position=Vector3(-.1,0,z)
+ for h in [-1.1,1.1]:
+  var band=box(Vector3(-9.95,DOOR_Y+h,0),Vector3(.12,.16,3.8),GOLD)
+  band.reparent(d)
+  band.position=Vector3(-.1,h,0)
 
 func door_open(side:int,amount:float):
- doors[side].position.y=1.15+2.45*clampf(amount,0,1)
+ doors[side].position.y=DOOR_Y+3.7*clampf(amount,0,1)
 
 # Existing clip played backwards: gives a get-up from Death01 without a new rig or new animation work.
 func reversed_clip(src:Animation,lead:float=0.0)->Animation:
@@ -596,6 +643,10 @@ func _ready():
  skin_fix()
  make_ik()
  make_dust()
+ power=BullPower.new()
+ add_child(power)
+ power.rig=rig
+ power.setup(bull,dust_tex)
  make_cone()
  overlay=CanvasLayer.new()
  add_child(overlay)
@@ -619,6 +670,7 @@ func _ready():
   label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   label.add_theme_font_size_override("font_size",VVTheme.FS_SMALL)
   label.modulate=Color(IVORY)
+ make_broadcast_ui()
  overlay.add_child(meter)
  overlay.add_child(stam)
  overlay.add_child(prompt)
@@ -865,6 +917,7 @@ func _physics_process(dt):
   return
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
  if touch.move.length()>0:move=touch.move
+ move=BroadcastCam.screen_to_world(move)
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
  dodge_buf=maxf(0.0,dodge_buf-dt)
  var dodge_edge=touch.take_dash() or dodge_buf>0
@@ -959,7 +1012,9 @@ func _physics_process(dt):
  b=brain.b
  for ev in brain.events:
   if ev=="skid":kick(burst,bull.position+Vector3(0,.1,0))
-  elif ev=="dust_burst":kick(puff,bull.position+Vector3(0,.15,0))
+  elif ev=="dust_burst":
+   kick(puff,bull.position+Vector3(0,.15,0))
+   power.release(bull.position)
   elif ev=="grip_fail":
    stamina-=FAIL_DRAIN
    shake=.07
@@ -1032,9 +1087,12 @@ func _physics_process(dt):
    var gore_kind="toss" if brain.st=="charge" else "flick"
    brain.on_gore()
    launch_rider(gore_kind)
+   power.power_up()
+   moment(gore_kind)
    missed=true
   elif BullMoves.kick_hits(brain,p) and not down and not dodge_inv:
    launch_rider("kick")
+   moment("kick")
    missed=true
   if brain.escaped and outcome=="":outcome="escaped"
  if outcome!="":
@@ -1083,27 +1141,11 @@ func world(pos):
 func draw_game(move):
  var hunting=brain!=null
  var d_bp=b.distance_to(p)
- var focus=0.0
- if hunting and brain.st in ["charge","hook","escape","carry"]:focus=clampf(1.0-d_bp/340.0,0,1)
- # Track the actual pair through the lunge, then frame both shoulders.
- var closing=caught or cut_t>0 or (in_zone and d_bp<110)
- close_view=lerpf(close_view,1.0 if closing else 0.0,.052 if closing else .027)
- var target=world((b+p)*.5)
- if caught and jump_t>0:target=world(b).lerp(jump_from,.5*jump_t/jump_duration)
- var follow=maxf(focus,close_view)
- # Favour a three-quarter view from Veeran's side. Limit camera rotation
- # through spins, and frame the hump above the ground plane.
- var angle=0.0
- if caught:
-  var flank=Vector3(-sin(brain.h),0,cos(brain.h))*side_lock
-  angle=flank.x*.82
-  target+=flank*.18
- view_angle=lerpf(view_angle,angle,.022)
- view_center=view_center.lerp(target*follow+Vector3.UP*close_view*1.02,.095)
- var zoom=lerpf(11.6-3.6*focus,4.95 if caught else 7.25,close_view)
- camera.size=lerpf(camera.size,zoom,.055)
- camera.position=view_center+Vector3(0,15+close_view*2,19-close_view*2).rotated(Vector3.UP,view_angle)
- camera.look_at(view_center)
+ # TV telecast: the tower camera pans and zooms with the action. See broadcast_cam.gd.
+ var hv3=Vector3(cos(brain.h),0,sin(brain.h)) if hunting else Vector3.RIGHT
+ rig.shake=shake
+ rig.update(1.0/120.0,{"b":world(b),"p":world(p),"hv":hv3,"st":brain.st if hunting else "idle",
+  "caught":caught,"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
  bull.position=world(b)
  var h=brain.h if hunting else 0.0
  hvw=Vector3(cos(h),0,sin(h))
@@ -1134,8 +1176,6 @@ func draw_game(move):
   nw=Vector3(-hvw.z,0,hvw.x)
  var t=Time.get_ticks_msec()/1000.0
  shake=move_toward(shake,0.0,.0035)
- camera.h_offset=sin(t*91.0)*shake
- camera.v_offset=cos(t*77.0)*shake*.8
  var bk="breathe"
  var bs=1.0
  var bf=.3
@@ -1153,6 +1193,8 @@ func draw_game(move):
    bs=1.48
   elif bk=="buck":bs=1.23
  bull_play(bk,bf,bs)
+ power.tick(1.0/120.0,{"pos":bull.position,"st":st,"root":hunting and brain.root_mode,"spd":speed})
+ broadcast_tick(1.0/120.0)
  if was_caught and not caught:
   release_offset=veeran.position-world(p)
  release_offset=release_offset.lerp(Vector3.ZERO,.12)
@@ -1322,6 +1364,7 @@ func draw_game(move):
  cue.text=hint if touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
 
 func lean_word(v:Vector2)->String:
+ v=BroadcastCam.world_to_screen(v)
  if absf(v.x)>absf(v.y):return "RIGHT" if v.x>0 else "LEFT"
  return "DOWN" if v.y>0 else "UP"
 
@@ -1376,3 +1419,52 @@ func move_fx(ev:String):
   shake=maxf(shake,.03)
  elif ev=="toss_hit":
   kick(burst,bull.position+hvw*.9+Vector3(0,.3,0))
+
+# --- Telecast layer: lower-third banner, slow motion on impact, power flash. See broadcast_cam.gd and bull_power.gd.
+var banner_bar:ColorRect
+var banner_lbl:Label
+var flash:ColorRect
+var banner_t=0.0
+var slow_ticks=0
+const MOMENTS={"toss":["TOSSED!","The charge connects"],"flick":["HORN HIT!","A hook sends him flying"],"kick":["HIND KICK!","Never chase from behind"]}
+func make_broadcast_ui():
+ flash=ColorRect.new()
+ flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ flash.size=Vector2(1280,720)
+ flash.color=Color(1,.7,.25,0)
+ overlay.add_child(flash)
+ banner_bar=ColorRect.new()
+ banner_bar.color=Color(VVTheme.DEEP,.86)
+ banner_bar.size=Vector2(470,84)
+ banner_bar.position=Vector2(0,566)
+ banner_bar.modulate.a=0.0
+ banner_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ overlay.add_child(banner_bar)
+ var strip=ColorRect.new()
+ strip.color=Color(GOLD)
+ strip.size=Vector2(9,84)
+ banner_bar.add_child(strip)
+ banner_lbl=Label.new()
+ banner_lbl.position=Vector2(24,4)
+ banner_lbl.size=Vector2(440,76)
+ banner_lbl.add_theme_font_size_override("font_size",25)
+ banner_lbl.add_theme_color_override("font_color",Color(GOLD))
+ banner_bar.add_child(banner_lbl)
+func moment(kind:String):
+ var hv=Vector3(cos(brain.h),0,sin(brain.h))
+ rig.cut(world(b),world(p),hv,1.5 if kind!="kick" else 1.2)
+ banner_lbl.text=MOMENTS[kind][0]+"\n"+MOMENTS[kind][1]
+ banner_t=2.2
+ if kind!="kick":
+  Engine.time_scale=.35
+  slow_ticks=48
+func broadcast_tick(dt:float):
+ if slow_ticks>0:
+  slow_ticks-=1
+  if slow_ticks==0:Engine.time_scale=1.0
+ banner_t=maxf(0.0,banner_t-dt)
+ banner_bar.modulate.a=clampf(banner_t/.35,0,1)
+ banner_bar.position.x=lerpf(-470.0,0.0,clampf((2.2-banner_t)/.25,0,1)) if banner_t>.35 else banner_bar.position.x
+ flash.color=Color(1,.7,.25,power.screen_flash*.6)
+func _exit_tree():
+ Engine.time_scale=1.0

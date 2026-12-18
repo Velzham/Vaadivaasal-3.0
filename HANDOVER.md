@@ -1,3 +1,16 @@
+## Broadcast camera, gate and bull power · branch feature/broadcast-cam-vfx (from feature/bull-moves d8e7c83)
+Camera: fixed tower camera at the top-left corner (BroadcastCam.TOWER) with a perspective lens. It pans and zooms like a TV telecast: wide while stalking, medium on windup, tight on holds, a tracking lens on charges, a gate establishing shot on release. Impacts (toss, hook hit, kick) cut to a low iso camera for 1.2-1.5 s with 0.35x slow motion on gore, plus a lower-third banner. Tunables at the top of broadcast_cam.gd.
+Controls are now screen relative: up is away from the tower. BroadcastCam.screen_to_world maps keys and stick. lean_word() converts back for prompts. Brain and arena logic stay in world space.
+Set dressing: camera-side rail is a low plinth (no more wall over the bottom of the screen). New gopuram-style Vaadivaasal gate, 3.8 m door, name board in Tamil and Latin on both faces, a chute behind the door, crowd stands on the far side, procedural sky.
+Bull power (bull_power.gd, power_aura.gdshader, power_ring.gdshader). Visual only: charge (aura and contracting rings through display and windup), release (shockwave, dust, lens punch at charge start), after-image (5 frozen skeleton clones sharing the mesh, trailing a fast charge), power up (gore: band of light rising through the body, embers, flash, lens punch; level 1-3 leaves an idle glow).
+Tests: tests/moves.gd MODE=power (new), tests/cam.gd, tests/round_catch.gd (Astra's catch harness, lean input converted to screen space). Stills are local only.
+Integration dependencies for Astra:
+- arena.gd: field() camera and set dressing, make_gate(), make_doors(), draw_game camera block (replaced), input remap line after touch.move, lean_word(), events loop (dust_burst now calls power.release), gore and kick branches call power.power_up() and moment(), telecast section at the end (banner, slow motion, flash, _exit_tree resets Engine.time_scale).
+- Any harness that feeds touch.move or keys now gets screen-relative input. Convert world vectors with BroadcastCam.world_to_screen.
+- Run godot --headless --import once for the new class names.
+- Mesh baking for after-images cost 54 ms and was dropped. Ghosts clone the skeleton instead (about 0.4 ms).
+Limits: NOT RUN on a device. Cost to watch on Android: 5 ghost draws plus the overlay pass on a 37k-vertex bull. Lower BullPower.GHOSTS first. Slow motion and cuts are first-pass timing. Visual approval pending.
+
 ## Bull moves · branch feature/bull-moves (from 6375f7b)
 Four behaviours in new bull_moves.gd (BullMoves). Hooks: bull_brain.gd (about 20 lines), arena.gd (about 60 lines, launch section at the end). Existing clips only, no new assets.
 - Toss: a charge that connects brakes, tosses the head (head_toss) and launches Veeran 2.0 m high and 170 px along the line. Hook gore flicks him lower (0.9 m). He lands, lies, then uses the existing GetUp.

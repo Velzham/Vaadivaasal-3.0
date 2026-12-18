@@ -1,0 +1,35 @@
+extends SceneTree
+# Camera checks: screen-relative controls, iso cut side, tower stays fixed, lens zoom range.
+var fails=[]
+func check(name:String,ok:bool,info:String=""):
+	print(("PASS " if ok else "FAIL ")+name+" "+info)
+	if not ok:fails.append(name)
+func _initialize():
+	var f=BroadcastCam.forward2()
+	var up=BroadcastCam.screen_to_world(Vector2(0,-1))
+	var right=BroadcastCam.screen_to_world(Vector2(1,0))
+	check("screen up is away from the tower",up.dot(f)>.99,str(up))
+	check("screen right is perpendicular and clockwise",absf(right.dot(f))<.01 and right.cross(up)<0 or right.dot(Vector2(-f.y,f.x))>.99,str(right))
+	for v in [Vector2(1,0),Vector2(0,1),Vector2(-.6,.8)]:
+		var back=BroadcastCam.world_to_screen(BroadcastCam.screen_to_world(v))
+		check("round trip "+str(v),back.distance_to(v)<.001)
+	check("input length kept",BroadcastCam.screen_to_world(Vector2(.6,.8)).length()>.999)
+	var cam=Camera3D.new()
+	root.add_child(cam)
+	var rig=BroadcastCam.new(cam)
+	for hv in [Vector3(1,0,0),Vector3(-1,0,0),Vector3(0,0,1),Vector3(.7,0,-.7)]:
+		rig.cut(Vector3(0,0,0),Vector3(1,0,0),hv,1.0)
+		check("iso cut stays on the tower side for heading "+str(hv),rig.cut_pos.z<=0.6 or absf(hv.z)>.9,str(rig.cut_pos))
+	var s={"b":Vector3(-5,0,0),"p":Vector3(-1,0,0),"hv":Vector3.RIGHT,"st":"windup","caught":false,"air":0.0,"spd":0.0,"started":true}
+	for i in 240:rig.update(1.0/120.0,s)
+	var tight=rig.fov
+	s.st="stalk"
+	s.b=Vector3(-8,0,-3)
+	for i in 600:rig.update(1.0/120.0,s)
+	check("lens zooms in on windup and out on stalk",tight<rig.fov-3.0,"%.1f vs %.1f"%[tight,rig.fov])
+	check("tower position fixed",cam.position.is_equal_approx(BroadcastCam.TOWER))
+	s.caught=true
+	for i in 600:rig.update(1.0/120.0,s)
+	check("hold is the tightest shot",rig.fov<tight,"%.1f"%rig.fov)
+	print("RESULT cam ","FAIL" if fails.size() else "PASS")
+	quit(1 if fails.size() else 0)

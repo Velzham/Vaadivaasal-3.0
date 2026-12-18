@@ -1,3 +1,6 @@
+## Broadcast camera and bull power · feature/broadcast-cam-vfx
+TV-style tower camera from the top-left corner with lens zooms and iso impact cuts, screen-relative controls, bigger Vaadivaasal gate with name board, low camera-side rail, and bull power charge, release, after-image and power-up effects. See HANDOVER.md. PASS: tests/cam.gd, tests/moves.gd all modes, Round 3 catch harness (normal, touch, late), 3 idle seeds. NOT RUN: device, performance, human feel. Visual approval pending.
+
 ## Bull moves · feature/bull-moves
 Toss, hind-leg kick, circle and intimidate added in bull_moves.gd. See HANDOVER.md. PASS: tests/moves.gd all modes, 6 idle-rider seeds, Round 3 grip win (normal, touch, late). Stills in local build only. NOT RUN: device, human feel, perf. Visual approval pending.
 

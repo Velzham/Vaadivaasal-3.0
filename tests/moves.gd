@@ -46,6 +46,7 @@ func _physics_process(dt):
 		"circle":run_circle(br)
 		"intimidate":run_intim(br)
 		"natural":run_natural(br)
+		"power":run_power(br)
 	if n>9000:
 		check("finished in time",false)
 		finish()
@@ -161,3 +162,33 @@ func run_natural(br):
 		print("LOG ",br.log)
 		print("RESULT natural PASS frames ",n," outcome ",a.outcome)
 		quit()
+
+var pw={}
+func run_power(br):
+	# Power charge builds in the windup, release fires at the charge start, ghosts trail the charge, a gore powers up.
+	var pwr=a.power
+	if br.st=="windup":pw.charge_peak=maxf(pw.get("charge_peak",0.0),pwr.charge)
+	if br.st=="charge" and not pw.has("rel"):
+		pw.rel=true
+		check("power charge built in the windup",pw.get("charge_peak",0.0)>.5,"%.2f"%pw.get("charge_peak",0.0))
+		check("release shockwave started",pwr.wave>=0.0,"%.2f"%pwr.wave)
+		a.p=br.b+Vector2(cos(br.h),sin(br.h))*130.0
+		a.vel=Vector2.ZERO
+	if br.st=="charge":
+		var live=0
+		for g in pwr.ghosts:
+			if g.visible:live+=1
+		pw.ghosts=maxi(pw.get("ghosts",0),live)
+	if a.launch_t>0 and not pw.has("gore"):
+		pw.gore=true
+		check("gore powers the bull up",pwr.level==1 and pwr.flare>.5,"level %d flare %.2f"%[pwr.level,pwr.flare])
+		check("sweep band running",pwr.sweep>=0.0)
+		check("iso cut and banner on gore",a.rig.cut_t>0.0 and a.banner_t>0.0)
+		check("slow motion on gore",Engine.time_scale<1.0)
+		print("bake avg us ",pwr.bake_us/maxi(pwr.bake_n,1)," n ",pwr.bake_n)
+		check("after-image ghosts were shown",pw.get("ghosts",0)>=3,"%d ghosts"%pw.get("ghosts",0))
+		pw.t0=t
+	if pw.has("gore") and t-pw.t0>4.0:
+		check("slow motion ended",Engine.time_scale==1.0)
+		check("idle glow stays at level 1",absf(pwr.aura.get_shader_parameter("intensity")-.16)<.2)
+		finish()
