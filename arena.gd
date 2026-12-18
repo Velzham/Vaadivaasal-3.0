@@ -319,7 +319,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
    var combo=AnimationNodeBlendTree.new()
    var space=AnimationNodeBlendSpace1D.new()
    space.min_space=0.0
-   space.max_space=4.5
+   space.max_space=6.6
    space.sync=true
    for pair in [["Idle",0.0],["Walk",1.1],["Jog_Fwd",5.25],["Sprint",6.6]]:
     var an=AnimationNodeAnimation.new()
@@ -352,7 +352,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
    # Keep running below the waist while reaching over the hump.
    var combo=AnimationNodeBlendTree.new()
    var legs=AnimationNodeAnimation.new()
-   legs.animation="Jog_Fwd"
+   legs.animation="Walk"
    var reach=AnimationNodeBlend2.new()
    reach.filter_enabled=true
    for idx in clip.get_track_count():
@@ -398,6 +398,14 @@ func motion_tree(actor:Node3D,states:Dictionary):
  playback.start(states.keys()[0])
  return playback
 
+var pace_paths={}
+var bank=0.0
+var pitch=0.0
+var last_speed=0.0
+var last_heading=0.0
+var release_offset=Vector3.ZERO
+var rider_roll=0.0
+
 func build_bull_tree(master:String):
  # One crossfading Transition node over every bull clip. Library clips are baked on the identical Stride 03 rig.
  var player:AnimationPlayer=bull.get_node("AnimationPlayer")
@@ -430,12 +438,18 @@ func build_bull_tree(master:String):
   elif k in ["load","dash","carry"]:
    clip.length={"load":36,"dash":15,"carry":18}[k]/30.0
   root.add_node("a"+str(i),an)
-  root.connect_node("beh",i,"a"+str(i))
+  # Keep fades in real time. Only advance the selected clip at its gait rate.
+  var pace_id="pace"+str(i)
+  root.add_node(pace_id,AnimationNodeTimeScale.new())
+  root.connect_node(pace_id,0,"a"+str(i))
+  root.connect_node("beh",i,pace_id)
+  pace_paths[k]="parameters/"+pace_id+"/scale"
   tr.set_input_name(i,k)
   i+=1
- root.add_node("pace",AnimationNodeTimeScale.new())
- root.connect_node("pace",0,"beh")
- root.connect_node("output",0,"pace")
+ root.connect_node("output",0,"beh")
+ tr.xfade_curve=Curve.new()
+ tr.xfade_curve.add_point(Vector2.ZERO)
+ tr.xfade_curve.add_point(Vector2.ONE)
  bull_trans=tr
  tr.xfade_time=.3
  bull_tree=AnimationTree.new()
@@ -447,7 +461,7 @@ func build_bull_tree(master:String):
  bull_key="breathe"
  emph=BullEmphasis.new()
  bull.find_child("Skeleton3D",true,false).add_child(emph)
- emph.influence=0.0
+ emph.influence=1.0
 
 func bull_play(key:String,fade:float=.3,scale:float=1.0):
  if key==bull_key and absf(bull_scale-scale)<.01:return
@@ -457,11 +471,12 @@ func bull_play(key:String,fade:float=.3,scale:float=1.0):
   bull_tree.set("parameters/beh/transition_request",key)
   bull_key=key
   emph_w=0.0
+  emph.clip_time=0.0
   cue_clock=0.0
   cue_fired=0
   emph.set_clip(bull.get_node("AnimationPlayer").get_animation(key if bull.get_node("AnimationPlayer").has_animation(key) else "charge"),EMPH.get(key,{}))
   emph_on=EMPH.has(key)
- bull_tree.set("parameters/pace/scale",scale)
+ bull_tree.set(pace_paths[key],scale)
 
 const CUES={"paw_ground":[["hoof",.30],["hoof",.62],["hoof",.94]],"scrape_ground":[["hoof",.35],["hoof",.7]],"snort":[["vapor",.35],["vapor",.8]],"head_lower_raise":[["head",.5]],"head_toss":[["vapor",.3]],"horn_sweep":[["hoof",.35]]}
 func root_fx(dt:float):
@@ -513,7 +528,8 @@ func start_mv(key:String,scale:float=1.0):
 
 func emph_tick(dt:float):
  emph_w=move_toward(emph_w,1.0 if emph_on else 0.0,dt/.25)
- emph.influence=emph_w
+ emph.weight=smoothstep(0,1,emph_w)
+ emph.clip_time+=dt*bull_scale
 
 func bull_clip_len(key:String)->float:
  var n=bull.get_node("AnimationPlayer")
@@ -634,7 +650,7 @@ func grip_ik(side:float,dt:float):
  var nw=Vector3(-hvw.z,0,hvw.x)
  var near=h-hvw*.10+Vector3(0,.06,0)+nw*side*.26
  var crest=h+hvw*.12+Vector3(0,.17,0)-nw*side*.02
- var strain=sin(Time.get_ticks_msec()*.021)*.012*hold/.65
+ var strain=sin(hold*21.0)*.012*smoothstep(0,.65,hold)
  hand_mark[hand_pick].global_position=near+Vector3(0,strain,0)
  hand_mark[1-hand_pick].global_position=crest-Vector3(0,strain,0)
 
@@ -951,10 +967,22 @@ func draw_game(move):
  var st=brain.st if hunting else "idle"
  var yaw_t=0.0
  if st=="hook":yaw_t=brain.yaw_bump
- elif st=="display" and bull_key=="horn_sweep":yaw_t=.45*sin(cue_clock*TAU/1.0*bull_scale)
- elif st=="display" and bull_key=="head_toss":yaw_t=.32*sin(cue_clock*TAU*1.2*bull_scale)
+ elif st=="carry":yaw_t=brain.yaw_bump*.35 if brain.ev_kind=="hook" else 0.0
  yaw_off=lerpf(yaw_off,yaw_t,.25)
- bull.rotation.y=PI/2-h+yaw_off
+ # Lean into a turn and transfer weight onto the forequarters under braking.
+ var speed=brain.spd*.02 if hunting else 0.0
+ var omega=wrapf(h-last_heading,-PI,PI)*120.0
+ var accel=(speed-last_speed)*120.0
+ last_speed=speed
+ last_heading=h
+ bank=lerpf(bank,clampf(omega*minf(speed,3.0)*.016,-.105,.105),.085)
+ pitch=lerpf(pitch,clampf(-accel*.004,-.055,.075),.075)
+ bull.rotation=Vector3(pitch,PI/2-h+yaw_off,bank)
+ emph.sway=bank
+ emph.load_shift=pitch
+ if caught:
+  hvw=Vector3(cos(h-yaw_off),0,sin(h-yaw_off))
+  nw=Vector3(-hvw.z,0,hvw.x)
  var t=Time.get_ticks_msec()/1000.0
  shake=move_toward(shake,0.0,.0035)
  camera.h_offset=sin(t*91.0)*shake
@@ -966,8 +994,19 @@ func draw_game(move):
   bk=brain.clip
   bs=brain.cscale
   bf=brain.cfade
+  # Median stance velocities measured on Stride03 at the arena scale.
+  if bk=="carry":bk="walk" if speed<2.05 else "trot"
+  if bk=="walk":bs=clampf(speed/1.39,.35,1.6)
+  elif bk=="trot":bs=clampf(speed/2.74,.55,1.55)
+  elif bk=="dash":bs=maxf(.42,speed/7.42)
+  elif bk=="buck" and brain.ev_kind=="spin":
+   bk="pivot_left" if brain.turn_dir<0 else "pivot_right"
+   bs=1.48
+  elif bk=="buck":bs=1.23
  bull_play(bk,bf,bs)
- veeran.position=world(p)
+ if was_caught and not caught:release_offset=veeran.position-world(p)
+ release_offset=release_offset.lerp(Vector3.ZERO,.12)
+ veeran.position=world(p)+release_offset
  if not caught:man_prev=veeran.position
  var action="brace" if hunting and st in ["charge","hook","windup"] and d_bp<155 and not caught else "loco"
  var aim=Vector2(b.x-p.x,b.y-p.y).normalized() if hunting else Vector2(1,0)
@@ -975,7 +1014,14 @@ func draw_game(move):
  if caught:
   var side=signf((p-b).x*-sin(h)+(p-b).y*cos(h))
   if absf((p-b).x*-sin(h)+(p-b).y*cos(h))<.5:side=side_lock
-  veeran.position=bull.position+hvw*.14+nw*side*.59+Vector3(0,-.025,0)
+  var effort=0.0
+  if brain.ev_kind!="":
+   effort=sin(PI*clampf((brain.ev_t-.25)/.8,0,1))
+  var rise=.105*effort if brain.ev_kind=="buck" else 0.0
+  var slip=.12*effort if brain.ev_kind=="stop" else 0.0
+  veeran.position=bull.position+hvw*(.14+slip)+nw*side*.59+Vector3(0,-.025+rise,0)
+  rider_roll=lerpf(rider_roll,side*(effort*.16+move.dot(brain.threat_vec)*.09),.1)
+  man_tree.set("parameters/hold/pace/scale",clampf(speed/1.1,.05,1.65))
   aim=Vector2(hvw.x,hvw.z)*.54-Vector2(nw.x,nw.z)*side
   action="hold"
   if jump_t>0:
@@ -987,7 +1033,7 @@ func draw_game(move):
   aim=dodge_dir
   action="dodge"
  elif move.length()>0 or vel.length()>25.0:
-  aim=move if move.length()>0 else vel.normalized()
+  aim=vel.normalized() if vel.length()>25 else move
   action="loco"
  if fall_t>0:
   fall_t-=1.0/120.0
@@ -1015,7 +1061,8 @@ func draw_game(move):
  var yaw_prev=veeran.rotation.y
  veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.55 if action=="dodge" else .28)
  turn_rate=lerpf(turn_rate,wrapf(veeran.rotation.y-yaw_prev,-PI,PI)*120.0,.2)
- veeran.rotation.z=lerpf(veeran.rotation.z,clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
+ if not caught:rider_roll=lerpf(rider_roll,0.0,.1)
+ veeran.rotation.z=lerpf(veeran.rotation.z,rider_roll+clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
  var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
  # Contact feedback: dust, impact shake and grip strain.
