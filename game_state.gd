@@ -1,142 +1,1150 @@
 extends Node
-# Persistent game state: bulls, coins, experience, reputation, day. Saved as JSON after every change.
-const SAVE_PATH="user://save.json"
-const TIERS=[
-	{"level":1,"name":"Village ring"},
-	{"level":3,"name":"District festival"},
-	{"level":5,"name":"State championship"}]
+## Single persistent source of player data, progression, economy, events,
+## achievements, settings, navigation history, and versioned atomic saves.
+
+const DEFAULT_SAVE_PATH := "user://save.json"
+const SCHEMA_VERSION := 2
+const CONFIG_PATH := "res://data/game_config.tres"
+const EVENTS_DIR := "res://data/events"
+const ACHIEVEMENTS_DIR := "res://data/achievements"
+const TRANSLATIONS_CSV := "res://localization/translations.csv"
+
+const NAMES := [
+	"Kaalai", "Sengodan", "Veeran", "Kombu", "Mayil", "Rudran",
+	"Karuppan", "Thangam", "Pottu", "Sivappu", "Vellai", "Ayyanar",
+	"Marudhu", "Kombai", "Chellappan", "Muthu"
+]
+
+const STARTER_PRESETS := [
+	{
+		"id": "karuppan",
+		"name": "Karuppan",
+		"breed": "Kangayam",
+		"tagline": "Balanced village champion — steady in every bout.",
+		"uyir": {"udal": 45, "iyal": 50, "arivu": 40, "uravu": 40}
+	},
+	{
+		"id": "sengodan",
+		"name": "Sengodan",
+		"breed": "Pulikulam",
+		"tagline": "Fierce & explosive — high nature and charging power.",
+		"uyir": {"udal": 55, "iyal": 60, "arivu": 35, "uravu": 25}
+	},
+	{
+		"id": "mayil",
+		"name": "Mayil",
+		"breed": "Kangayam",
+		"tagline": "Calm & clever — high mind and strong handler bond.",
+		"uyir": {"udal": 40, "iyal": 30, "arivu": 50, "uravu": 55}
+	}
+]
+
+const VILLAGE_PRESETS := [
+	"Alanganallur",
+	"Palamedu",
+	"Avaniyapuram",
+	"Pudukkottai",
+	"Melur",
+	"Sivaganga"
+]
+
+const DEFAULT_SETTINGS := {
+	"music_volume": 0.65,
+	"sfx_volume": 0.85,
+	"graphics_quality": 1, # 0=Standard, 1=Balanced, 2=High
+	"fps_limit": 60,       # 60 | 120 | 0 (Unlimited)
+	"vsync": true,
+	"camera_shake": 1.0,   # 0.0 .. 1.5
+	"language": "en",      # "en" | "ta"
+	"large_text": false,
+	"high_contrast": false,
+	"reduced_flash": false
+}
+
+# Backward-compatible TIERS constant for any legacy inspection
+const TIERS := [
+	{"level": 1, "name": "Village ring"},
+	{"level": 3, "name": "District festival"},
+	{"level": 5, "name": "State championship"}
+]
+
 signal changed
-var coins=600
-var xp=0
-var reputation=0
-var day=1
-var care_points=3
-var train_points=3
-var rounds=0
-var wins=0
-var selected=0
-var bulls=[]
-var market=[]
-var next_id=1
-var last_reward={}
+signal toast_requested(message: String, kind: String)
+signal achievement_unlocked(ach: AchievementDef)
+
+var config: GameConfig
+var events: Array[EventDef] = []
+var achievement_defs: Array[AchievementDef] = []
+
+# Core persistent state
+var schema_version: int = SCHEMA_VERSION
+var coins: int = 600
+var xp: int = 0
+var reputation: int = 0
+var day: int = 1
+var care_points: int = 3
+var train_points: int = 3
+var rounds: int = 0
+var wins: int = 0
+var selected: int = 0
+var bulls: Array = []
+var market: Array = []
+var next_id: int = 1
+
+# Extended persistent state (v2)
+var profile: Dictionary = {}
+var stats: Dictionary = {}
+var achievements_unlocked: Dictionary = {}
+var career_history: Array = []
+var event_records: Dictionary = {}
+var settings: Dictionary = {}
+var notifications: Array = []
+
+# Runtime / session state
+var has_save: bool = false
+var save_notice: String = ""
+var last_reward: Dictionary = {}
+var active_event_id: String = "village_open"
+var match_reward_claimed: bool = false
+var nav_stack: Array[String] = []
+var current_scene_path: String = ""
+var last_care_feedback: Dictionary = {}
+var last_train_feedback: Dictionary = {}
 
 func _ready():
-	get_tree().root.theme=VVTheme.shared()
-	if not load_game():new_game()
-	if OS.has_environment("VV_TEST_BULLS") and bulls.size()<4:add_test_bulls()
+	_load_translations_csv()
+	_load_config()
+	_load_events()
+	_load_achievements()
+	settings = DEFAULT_SETTINGS.duplicate(true)
+	if not load_game():
+		_init_default_state(false)
+		has_save = false
+	if OS.has_environment("VV_TEST_BULLS") and bulls.size() < 4:
+		add_test_bulls()
+	apply_settings()
+	get_tree().root.theme = VVTheme.shared()
+
+func _load_config():
+	if ResourceLoader.exists(CONFIG_PATH):
+		var res := load(CONFIG_PATH)
+		if res is GameConfig:
+			config = res
+			return
+	config = GameConfig.new()
+
+func _load_events():
+	events.clear()
+	var dir := DirAccess.open(EVENTS_DIR)
+	if dir == null:
+		return
+	var files: Array[String] = []
+	dir.list_dir_begin()
+	var fn := dir.get_next()
+	while fn != "":
+		if not dir.current_is_dir() and fn.ends_with(".tres"):
+			files.append(fn)
+		fn = dir.get_next()
+	dir.list_dir_end()
+	files.sort()
+	for f in files:
+		var ev := load(EVENTS_DIR + "/" + f)
+		if ev is EventDef:
+			events.append(ev)
+	events.sort_custom(func(a: EventDef, b: EventDef): return a.sort_order < b.sort_order)
+
+func _load_achievements():
+	achievement_defs.clear()
+	var dir := DirAccess.open(ACHIEVEMENTS_DIR)
+	if dir == null:
+		return
+	var files: Array[String] = []
+	dir.list_dir_begin()
+	var fn := dir.get_next()
+	while fn != "":
+		if not dir.current_is_dir() and fn.ends_with(".tres"):
+			files.append(fn)
+		fn = dir.get_next()
+	dir.list_dir_end()
+	files.sort()
+	for f in files:
+		var a := load(ACHIEVEMENTS_DIR + "/" + f)
+		if a is AchievementDef:
+			achievement_defs.append(a)
+	achievement_defs.sort_custom(func(a: AchievementDef, b: AchievementDef): return a.sort_order < b.sort_order)
+
+func _load_translations_csv():
+	if not FileAccess.file_exists(TRANSLATIONS_CSV):
+		return
+	var f := FileAccess.open(TRANSLATIONS_CSV, FileAccess.READ)
+	if f == null:
+		return
+	var header := f.get_csv_line()
+	if header.size() < 2:
+		return
+	var locales: Array[String] = []
+	var trs: Array[Translation] = []
+	for col in range(1, header.size()):
+		var loc := header[col].strip_edges()
+		locales.append(loc)
+		var t := Translation.new()
+		t.locale = loc
+		trs.append(t)
+	while not f.eof_reached():
+		var row := f.get_csv_line()
+		if row.size() < 2:
+			continue
+		var key := row[0].strip_edges()
+		if key == "":
+			continue
+		for col in range(1, mini(row.size(), header.size())):
+			var val := row[col]
+			if val.strip_edges() != "":
+				trs[col - 1].add_message(key, val)
+	for t in trs:
+		TranslationServer.add_translation(t)
 
 # Test aid, enabled by env VV_TEST_BULLS. Not saved to disk until the next normal save.
 func add_test_bulls():
-	for tb in [make_bull("Test Calm",{"udal":35,"iyal":15,"arivu":30,"uravu":90}),make_bull("Test Fierce",{"udal":90,"iyal":95,"arivu":40,"uravu":10}),make_bull("Test Cunning",{"udal":60,"iyal":50,"arivu":95,"uravu":45})]:
-		tb["test"]=true
+	for tb in [
+		make_bull("Test Calm", {"udal": 35, "iyal": 15, "arivu": 30, "uravu": 90}),
+		make_bull("Test Fierce", {"udal": 90, "iyal": 95, "arivu": 40, "uravu": 10}),
+		make_bull("Test Cunning", {"udal": 60, "iyal": 50, "arivu": 95, "uravu": 45})
+	]:
+		tb["test"] = true
 		bulls.append(tb)
 
+func _default_profile(onboarding_done: bool = false) -> Dictionary:
+	return {
+		"player_name": "Veeran",
+		"village": "Alanganallur",
+		"onboarding_done": onboarding_done,
+		"tutorial_done": onboarding_done
+	}
+
+func _default_stats() -> Dictionary:
+	return {
+		"total_grabs": 0,
+		"total_cares": 0,
+		"total_trainings": 0,
+		"bulls_bought": 0,
+		"bulls_sold": 0,
+		"perfect_holds": 0,
+		"total_horn_counters": 0,
+		"total_dodges": 0,
+		"total_knockdowns": 0,
+		"best_hold_secs": 0.0,
+		"best_hold_pct": 0,
+		"best_moves_survived": 0,
+		"total_moves_survived": 0
+	}
+
+func _init_default_state(save_immediately: bool = true):
+	schema_version = SCHEMA_VERSION
+	coins = config.starter_coins
+	xp = 0
+	reputation = 0
+	day = 1
+	care_points = config.daily_care_points
+	train_points = config.daily_train_points
+	rounds = 0
+	wins = 0
+	selected = 0
+	next_id = 1
+	profile = _default_profile(false)
+	stats = _default_stats()
+	achievements_unlocked = {}
+	career_history = []
+	event_records = {}
+	notifications = []
+	active_event_id = "village_open"
+	last_reward = {}
+	var starter := make_bull(config.starter_bull_name, config.starter_bull_uyir)
+	bulls = [starter]
+	selected = starter.id
+	roll_market()
+	if save_immediately:
+		save()
+
 func new_game():
-	coins=600;xp=0;reputation=0;day=1;care_points=3;train_points=3;rounds=0;wins=0;selected=0;next_id=1
-	bulls=[make_bull("Karuppan",{"udal":45,"iyal":50,"arivu":40,"uravu":40})]
-	selected=bulls[0].id
+	_init_default_state(true)
+	has_save = true
+
+func start_new_career_from_onboarding(p_name: String, village_name: String, preset_id: String, bull_name: String, tutorial_done: bool = true):
+	_init_default_state(false)
+	profile["player_name"] = p_name.strip_edges() if p_name.strip_edges() != "" else "Veeran"
+	profile["village"] = village_name.strip_edges() if village_name.strip_edges() != "" else "Alanganallur"
+	profile["onboarding_done"] = true
+	profile["tutorial_done"] = tutorial_done
+	var preset := STARTER_PRESETS[0]
+	for p in STARTER_PRESETS:
+		if p.id == preset_id:
+			preset = p
+			break
+	next_id = 1
+	var final_bull_name := bull_name.strip_edges() if bull_name.strip_edges() != "" else str(preset.name)
+	var starter := make_bull(final_bull_name, preset.uyir, {"breed": preset.breed})
+	bulls = [starter]
+	selected = starter.id
 	roll_market()
+	push_notification("Welcome %s from %s! %s awaits in the shed." % [profile.player_name, profile.village, starter.name])
+	has_save = true
 	save()
 
-func make_bull(bull_name:String,u:Dictionary)->Dictionary:
-	var b={"id":next_id,"name":bull_name,"health":100,"hunger":70,"mood":60}
-	next_id+=1
-	for k in u:b[k]=u[k]
-	return b
-
-const NAMES=["Kaalai","Sengodan","Veeran","Kombu","Mayil","Rudran","Karuppan","Thangam","Pottu","Sivappu","Vellai","Ayyanar"]
-func roll_market():
-	market=[]
-	var rng=RandomNumberGenerator.new()
-	rng.seed=day*7919+level()*104729
-	var pool=NAMES.duplicate()
-	for i in 4:
-		var base=30+level()*6
-		var pick=rng.randi()%pool.size()
-		market.append({"name":pool.pop_at(pick),
-			"udal":clampi(base+rng.randi_range(-10,25),10,100),
-			"iyal":clampi(base+rng.randi_range(-15,30),10,100),
-			"arivu":clampi(base+rng.randi_range(-15,25),10,100),
-			"uravu":clampi(15+rng.randi_range(0,25),5,100)})
-
-func level()->int:
-	return 1+int(xp/100)
-
-func tier_name()->String:
-	var n=TIERS[0].name
-	for t in TIERS:
-		if level()>=t.level:n=t.name
-	return n
-
-func bull(id:int=-1)->Dictionary:
-	if id==-1:id=selected
-	for b in bulls:
-		if b.id==id:return b
-	return bulls[0] if bulls.size()>0 else {}
-
-func uyir(id:int=-1)->Dictionary:
-	var b=bull(id)
-	if b.is_empty():return {"udal":50,"iyal":50,"arivu":50,"uravu":50}
-	return {"udal":b.udal,"iyal":b.iyal,"arivu":b.arivu,"uravu":b.uravu}
-
-func price(b:Dictionary)->int:
-	return int((b.udal+b.iyal+b.arivu+b.uravu)*2.2)+60
-
-# Difficulty derived from Uyir and the rank of the ring. Gameplay timings stay fixed.
-func charge_speed_mult(u:Dictionary)->float:
-	return (.86+.30*u.udal/100.0)*(1.0+.03*(level()-1))
-func lane_track_mult(u:Dictionary)->float:
-	return .8+.5*u.arivu/100.0
-
-func record_round(won:bool,holds:int,passes:int):
-	rounds+=1
-	var xp_gain=10+holds*12+(20 if won else 0)
-	var coin_gain=15+holds*25+(60 if won else 0)
-	var rep_gain=(5 if won else 0)+holds
-	var before=level()
-	xp+=xp_gain;coins+=coin_gain;reputation+=rep_gain
-	if won:wins+=1
-	var b=bull()
-	if not b.is_empty():
-		b.hunger=maxi(0,b.hunger-15);b.mood=clampi(b.mood+(-6 if won else 8),0,100)
-	last_reward={"xp":xp_gain,"coins":coin_gain,"rep":rep_gain,"level_up":level()>before,"level":level()}
-	save()
-
-func next_day():
-	day+=1;care_points=3;train_points=3
-	for b in bulls:
-		b.hunger=maxi(0,b.hunger-25)
-		b.health=clampi(b.health+(8 if b.hunger>30 else -10),0,100)
-		b.mood=clampi(b.mood+(2 if b.hunger>30 else -8),0,100)
-	roll_market()
-	save()
-
-func to_dict()->Dictionary:
-	return {"coins":coins,"xp":xp,"reputation":reputation,"day":day,"care_points":care_points,"train_points":train_points,"rounds":rounds,"wins":wins,"selected":selected,"bulls":bulls.filter(func(x):return not x.get("test",false)),"market":market,"next_id":next_id}
-
-func save():
-	if OS.has_environment("VV_NO_SAVE"):
-		changed.emit()
-		return
-	var f=FileAccess.open(SAVE_PATH,FileAccess.WRITE)
-	if f:f.store_string(JSON.stringify(to_dict()))
+func reset_progress_to_fresh():
+	var preserved_settings := settings.duplicate(true)
+	_init_default_state(false)
+	settings = preserved_settings
+	has_save = false
+	delete_save_files()
+	apply_settings()
 	changed.emit()
 
-func load_game()->bool:
-	if not FileAccess.file_exists(SAVE_PATH):return false
-	var d=JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if typeof(d)!=TYPE_DICTIONARY or not d.has("bulls") or d.bulls.is_empty():return false
-	for k in ["coins","xp","reputation","day","care_points","train_points","rounds","wins","selected","next_id"]:
-		if d.has(k):set(k,int(d[k]))
-	bulls=[]
-	for b in d.bulls:
-		var nb={}
-		for k in b:nb[k]=(int(b[k]) if typeof(b[k])==TYPE_FLOAT else b[k])
-		bulls.append(nb)
-	market=[]
-	for b in d.get("market",[]):
-		var nb={}
-		for k in b:nb[k]=(int(b[k]) if typeof(b[k])==TYPE_FLOAT else b[k])
-		market.append(nb)
-	if market.is_empty():roll_market()
+func make_bull(bull_name: String, u: Dictionary, extra: Dictionary = {}) -> Dictionary:
+	var raw := {"id": next_id, "name": bull_name, "health": 100, "hunger": 70, "mood": 60}
+	next_id += 1
+	for k in u:
+		raw[k] = u[k]
+	for k in extra:
+		raw[k] = extra[k]
+	return BullData.normalize_bull(raw, raw.id)
+
+func roll_market():
+	market = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = day * 7919 + level() * 104729
+	var owned_names := {}
+	for b in bulls:
+		owned_names[str(b.get("name", "")).to_lower()] = true
+	var pool: Array = []
+	for nm in NAMES:
+		if not owned_names.has(nm.to_lower()):
+			pool.append(nm)
+	if pool.size() < config.market_slots:
+		for nm in NAMES:
+			if not (nm in pool):
+				pool.append(nm)
+	for i in config.market_slots:
+		if pool.is_empty():
+			break
+		var base := config.market_base_offset + level() * config.market_level_step
+		var pick := rng.randi() % pool.size()
+		var nm: String = str(pool.pop_at(pick))
+		var raw := {
+			"id": 9000 + day * 10 + i,
+			"name": nm,
+			"udal": clampi(base + rng.randi_range(-10, 25), 10, 100),
+			"iyal": clampi(base + rng.randi_range(-15, 30), 10, 100),
+			"arivu": clampi(base + rng.randi_range(-15, 25), 10, 100),
+			"uravu": clampi(15 + rng.randi_range(0, 25), 5, 100),
+			"health": clampi(82 + rng.randi_range(0, 18), 70, 100),
+			"hunger": clampi(65 + rng.randi_range(0, 25), 50, 100),
+			"mood": clampi(60 + rng.randi_range(0, 25), 40, 100)
+		}
+		market.append(BullData.normalize_bull(raw, raw.id, rng))
+
+func level() -> int:
+	return 1 + int(xp / maxi(1, config.xp_per_level))
+
+func xp_in_level() -> int:
+	return xp % maxi(1, config.xp_per_level)
+
+func current_tier_index() -> int:
+	var best := 0
+	for i in config.tier_defs.size():
+		if tier_unlocked(i):
+			best = i
+	return best
+
+func tier_unlocked(idx: int) -> bool:
+	if idx < 0 or idx >= config.tier_defs.size():
+		return false
+	var t: Dictionary = config.tier_defs[idx]
+	return level() >= int(t.get("min_level", 1)) and reputation >= int(t.get("min_rep", 0)) and wins >= int(t.get("min_wins", 0))
+
+func tier_name(idx: int = -1) -> String:
+	var i := current_tier_index() if idx == -1 else clampi(idx, 0, config.tier_defs.size() - 1)
+	if config.tier_defs.is_empty():
+		return "Village Ring"
+	var t: Dictionary = config.tier_defs[i]
+	var key := str(t.get("name_key", ""))
+	if key != "" and tr(key) != key:
+		return tr(key)
+	return str(t.get("name", "Village Ring"))
+
+func bull(id: int = -1) -> Dictionary:
+	if id == -1:
+		id = selected
+	for b in bulls:
+		if int(b.get("id", -1)) == id:
+			return b
+	return bulls[0] if bulls.size() > 0 else {}
+
+func uyir(id: int = -1) -> Dictionary:
+	var b := bull(id)
+	if b.is_empty():
+		return {"udal": 50, "iyal": 50, "arivu": 50, "uravu": 50}
+	return {"udal": int(b.udal), "iyal": int(b.iyal), "arivu": int(b.arivu), "uravu": int(b.uravu)}
+
+func price(b: Dictionary) -> int:
+	return int((int(b.get("udal", 40)) + int(b.get("iyal", 40)) + int(b.get("arivu", 40)) + int(b.get("uravu", 40))) * config.price_uyir_mult) + config.price_base
+
+func sell_price(b: Dictionary) -> int:
+	return int(price(b) * config.sell_refund_ratio)
+
+func is_bull_full_roster() -> bool:
+	return bulls.size() >= config.max_bulls
+
+# Difficulty derived from Uyir and the rank of the ring (plus active event multiplier if any).
+func charge_speed_mult(u: Dictionary) -> float:
+	var base := (0.86 + 0.30 * float(u.udal) / 100.0) * (1.0 + 0.03 * float(level() - 1))
+	var ev := get_event_by_id(active_event_id)
+	if ev != null and active_event_id != "":
+		base *= ev.difficulty_mult
+	return base
+
+func lane_track_mult(u: Dictionary) -> float:
+	return 0.8 + 0.5 * float(u.arivu) / 100.0
+
+func get_event_by_id(ev_id: String) -> EventDef:
+	for ev in events:
+		if ev.id == ev_id:
+			return ev
+	return events[0] if events.size() > 0 else null
+
+func get_active_event() -> EventDef:
+	return get_event_by_id(active_event_id)
+
+func get_eligible_events_today() -> Array[EventDef]:
+	var out: Array[EventDef] = []
+	var b := bull()
+	for ev in events:
+		if check_event_eligibility(ev, b).ok:
+			out.append(ev)
+	return out
+
+func check_event_eligibility(ev: EventDef, b: Dictionary = {}) -> Dictionary:
+	if b.is_empty():
+		b = bull()
+	var reasons: Array[String] = []
+	if ev == null:
+		return {"ok": false, "reasons": ["Event missing"]}
+	if not ev.is_active_on_day(day):
+		reasons.append("Opens on Day %d" % ev.next_active_day(day))
+	if level() < ev.min_level:
+		reasons.append("Requires Level %d" % ev.min_level)
+	if reputation < ev.min_reputation:
+		reasons.append("Requires %d Reputation" % ev.min_reputation)
+	if wins < ev.min_wins:
+		reasons.append("Requires %d Career Wins" % ev.min_wins)
+	if coins < ev.entry_fee:
+		reasons.append("Requires %d coins entry fee" % ev.entry_fee)
+	if b.is_empty() or int(b.get("health", 0)) < ev.min_bull_health:
+		reasons.append("Bull needs %d+ Health" % ev.min_bull_health)
+	if not b.is_empty() and BullData.uyir_average(b) < ev.min_bull_uyir_avg:
+		reasons.append("Bull avg Uyir %d+ required" % ev.min_bull_uyir_avg)
+	return {"ok": reasons.is_empty(), "reasons": reasons}
+
+func begin_match(ev_id: String) -> Dictionary:
+	var ev := get_event_by_id(ev_id)
+	var elig := check_event_eligibility(ev, bull())
+	if not elig.ok:
+		return {"ok": false, "reason": ", ".join(elig.reasons)}
+	active_event_id = ev.id
+	if ev.entry_fee > 0:
+		coins -= ev.entry_fee
+		save()
+	match_reward_claimed = false
+	return {"ok": true, "event": ev}
+
+func start_arena_round():
+	match_reward_claimed = false
+
+# Care actions in Tholuvam
+func perform_care(action_id: String, bull_id: int = -1) -> Dictionary:
+	var b := bull(bull_id)
+	if b.is_empty():
+		return {"ok": false, "message": "No bull selected"}
+	var act := {}
+	for item in config.care_actions:
+		if item.id == action_id:
+			act = item
+			break
+	if act.is_empty():
+		return {"ok": false, "message": "Unknown care action"}
+	var cost_coins := int(act.get("coins", 0))
+	var cost_pts := int(act.get("care_points", 0))
+	if cost_pts > 0 and care_points < cost_pts:
+		return {"ok": false, "message": "No care points left today. Advance to Next Day."}
+	if cost_coins > 0 and coins < cost_coins:
+		return {"ok": false, "message": "Not enough coins (%d needed)." % cost_coins}
+	# Prevent wasted action if everything affected is already capped at 100
+	var h_gain := int(act.get("health", 0))
+	var f_gain := int(act.get("hunger", 0))
+	var m_gain := int(act.get("mood", 0))
+	var u_gain := int(act.get("uravu", 0))
+	var any_room := (h_gain > 0 and int(b.health) < 100) or (f_gain > 0 and int(b.hunger) < 100) or (m_gain > 0 and int(b.mood) < 100) or (u_gain > 0 and int(b.uravu) < 100)
+	if not any_room:
+		return {"ok": false, "message": "%s is already at peak condition for %s." % [b.name, act.title]}
+
+	coins -= cost_coins
+	care_points -= cost_pts
+	var before := {"health": int(b.health), "hunger": int(b.hunger), "mood": int(b.mood), "uravu": int(b.uravu)}
+	b.health = mini(100, int(b.health) + h_gain)
+	b.hunger = mini(100, int(b.hunger) + f_gain)
+	b.mood = mini(100, int(b.mood) + m_gain)
+	var actual_uravu := 0
+	if u_gain > 0 and int(b.uravu) < 100:
+		var ch := float(act.get("uravu_chance", 1.0))
+		if ch >= 1.0 or randf() < ch:
+			var next_u := mini(100, int(b.uravu) + u_gain)
+			actual_uravu = next_u - int(b.uravu)
+			b.uravu = next_u
+	stats["total_cares"] = int(stats.get("total_cares", 0)) + 1
+	var deltas := {
+		"health": int(b.health) - before.health,
+		"hunger": int(b.hunger) - before.hunger,
+		"mood": int(b.mood) - before.mood,
+		"uravu": actual_uravu
+	}
+	var parts: Array[String] = []
+	if deltas.health > 0: parts.append("+%d Health" % deltas.health)
+	if deltas.hunger > 0: parts.append("+%d Fed" % deltas.hunger)
+	if deltas.mood > 0: parts.append("+%d Mood" % deltas.mood)
+	if deltas.uravu > 0: parts.append("+%d Bond" % deltas.uravu)
+	var summary := "%s: %s" % [act.title, ", ".join(parts) if parts.size() > 0 else "Comforted"]
+	BullData.append_history(b, "Day %d · %s" % [day, summary])
+	last_care_feedback = {"action": action_id, "deltas": deltas, "anim": str(act.get("anim", "weight_shift")), "summary": summary}
+	evaluate_achievements(false)
+	save()
+	return {"ok": true, "message": summary, "deltas": deltas, "anim": str(act.get("anim", "weight_shift"))}
+
+# Training drills
+func expected_training_gain(b: Dictionary) -> int:
+	if b.is_empty():
+		return 1
+	var fit := BullData.condition_factor(b)
+	return maxi(1, int(round(4.0 * fit)))
+
+func perform_training(drill_key: String, bull_id: int = -1, timing_bonus: int = 0) -> Dictionary:
+	var b := bull(bull_id)
+	if b.is_empty():
+		return {"ok": false, "message": "No bull selected"}
+	var drill := {}
+	for d in config.training_drills:
+		if d.key == drill_key:
+			drill = d
+			break
+	if drill.is_empty():
+		return {"ok": false, "message": "Unknown training drill"}
+	var cost := int(drill.get("cost", 40))
+	var pts := int(drill.get("train_points", 1))
+	if train_points < pts:
+		return {"ok": false, "message": "No training points left today. Advance to Next Day."}
+	if coins < cost:
+		return {"ok": false, "message": "Not enough coins (%d needed)." % cost}
+	if int(b.get(drill_key, 0)) >= 100:
+		return {"ok": false, "message": "%s is already at 100!" % drill.name}
+
+	var before_val := int(b.get(drill_key, 0))
+	var before_hunger := int(b.get("hunger", 0))
+	var before_xp := xp
+	var before_lvl := level()
+	var fit := BullData.condition_factor(b)
+	var gain := maxi(1, int(round(float(drill.get("base_gain", 4.0)) * fit))) + maxi(0, timing_bonus)
+	train_points -= pts
+	coins -= cost
+	b[drill_key] = mini(100, before_val + gain)
+	b["hunger"] = maxi(0, before_hunger - int(drill.get("hunger_cost", 10)))
+	var xp_gain := int(drill.get("xp_reward", 6))
+	xp += xp_gain
+	b["personality"] = BullData.derive_personality(b)
+	stats["total_trainings"] = int(stats.get("total_trainings", 0)) + 1
+	var actual_gain := int(b[drill_key]) - before_val
+	var msg := "%s: +%d %s, +%d XP" % [drill.name, actual_gain, drill_key.capitalize(), xp_gain]
+	BullData.append_history(b, "Day %d · %s (+%d %s)" % [day, drill.name, actual_gain, drill_key.capitalize()])
+	last_train_feedback = {
+		"drill": drill,
+		"before_val": before_val,
+		"after_val": int(b[drill_key]),
+		"gain": actual_gain,
+		"before_hunger": before_hunger,
+		"after_hunger": int(b.hunger),
+		"xp_gain": xp_gain,
+		"before_xp": before_xp,
+		"level_up": level() > before_lvl,
+		"level": level(),
+		"fit_pct": int(round(fit * 100))
+	}
+	evaluate_achievements(false)
+	save()
+	return {"ok": true, "message": msg, "result": last_train_feedback}
+
+# Sandhai market buy / sell
+func buy_market_bull(index: int) -> Dictionary:
+	if index < 0 or index >= market.size():
+		return {"ok": false, "message": "Bull is no longer available."}
+	if is_bull_full_roster():
+		return {"ok": false, "message": "Stable full (%d/%d bulls). Sell a bull first." % [bulls.size(), config.max_bulls]}
+	var m: Dictionary = market[index]
+	var cost := price(m)
+	if coins < cost:
+		return {"ok": false, "message": "Not enough coins (%d required)." % cost}
+	coins -= cost
+	var nb := make_bull(m.name, {"udal": m.udal, "iyal": m.iyal, "arivu": m.arivu, "uravu": m.uravu}, {
+		"breed": m.get("breed", "Kangayam"),
+		"age_years": m.get("age_years", 4),
+		"appearance": m.get("appearance", {}).duplicate(),
+		"health": int(m.get("health", 100)),
+		"hunger": int(m.get("hunger", 70)),
+		"mood": int(m.get("mood", 60))
+	})
+	BullData.append_history(nb, "Day %d · Bought at Sandhai for %d coins" % [day, cost])
+	bulls.append(nb)
+	market.remove_at(index)
+	stats["bulls_bought"] = int(stats.get("bulls_bought", 0)) + 1
+	push_notification("%s joined your shed from Sandhai!" % nb.name)
+	evaluate_achievements(false)
+	save()
+	return {"ok": true, "bull": nb, "message": "%s joins your shed!" % nb.name}
+
+func sell_bull(bull_id: int) -> Dictionary:
+	if bulls.size() <= 1:
+		return {"ok": false, "message": "You cannot sell your last bull."}
+	var target := {}
+	for b in bulls:
+		if int(b.get("id", -1)) == bull_id:
+			target = b
+			break
+	if target.is_empty():
+		return {"ok": false, "message": "Bull not found."}
+	var worth := sell_price(target)
+	coins += worth
+	bulls.erase(target)
+	if selected == bull_id:
+		selected = int(bulls[0].id)
+	stats["bulls_sold"] = int(stats.get("bulls_sold", 0)) + 1
+	push_notification("Sold %s for %d coins." % [target.name, worth])
+	save()
+	return {"ok": true, "coins_gained": worth, "message": "Sold %s for +%d coins" % [target.name, worth]}
+
+func rename_bull(bull_id: int, new_name: String) -> Dictionary:
+	var clean := new_name.strip_edges()
+	if clean.length() < 2:
+		return {"ok": false, "message": "Name must be at least 2 characters."}
+	if clean.length() > 20:
+		clean = clean.substr(0, 20)
+	var b := bull(bull_id)
+	if b.is_empty():
+		return {"ok": false, "message": "Bull not found."}
+	var old := str(b.name)
+	b.name = clean
+	BullData.append_history(b, "Day %d · Renamed from %s to %s" % [day, old, clean])
+	save()
+	return {"ok": true, "message": "Renamed to %s" % clean}
+
+func select_bull(bull_id: int) -> bool:
+	for b in bulls:
+		if int(b.id) == bull_id:
+			selected = bull_id
+			save()
+			return true
+	return false
+
+# Backward-compatible record_round wrapper
+func record_round(won: bool, holds: int, passes: int):
+	record_match_result({
+		"won": won,
+		"reason": "Victory — held bull through 6 moves" if won else "Bull escaped",
+		"grips": holds,
+		"best_hold_secs": 0.0,
+		"best_events": 6 if won else 0,
+		"hold_events_target": 6,
+		"moves_survived_total": 6 if won else 0,
+		"horn_counters_hit": 0,
+		"horn_counters_missed": 0,
+		"knockdowns": 0,
+		"thrown_count": 0,
+		"dodges_performed": 0,
+		"passes": passes,
+		"duration": 0.0,
+		"event_id": active_event_id
+	})
+
+func record_match_result(m: Dictionary) -> Dictionary:
+	if match_reward_claimed and not m.get("force_test", false):
+		return last_reward
+	match_reward_claimed = true
+
+	var won := bool(m.get("won", false))
+	var grips := int(m.get("grips", 0))
+	var passes := int(m.get("passes", 1))
+	var best_events := int(m.get("best_events", 0))
+	var target_events := maxi(1, int(m.get("hold_events_target", 6)))
+	var hold_pct := int(clampf(float(best_events) / float(target_events) * 100.0, 0.0, 100.0))
+	var best_hold_secs := float(m.get("best_hold_secs", 0.0))
+	var moves_total := int(m.get("moves_survived_total", best_events))
+	var counters_hit := int(m.get("horn_counters_hit", 0))
+	var knockdowns := int(m.get("knockdowns", 0))
+	var thrown_count := int(m.get("thrown_count", 0))
+	var dodges := int(m.get("dodges_performed", 0))
+	var duration := float(m.get("duration", 0.0))
+	var ev_id := str(m.get("event_id", active_event_id))
+	var ev := get_event_by_id(ev_id)
+
+	var holds_for_formula := 3 if won else (1 if grips > 0 else 0)
+	rounds += 1
+	var xp_gain := config.round_base_xp + holds_for_formula * config.round_hold_xp + (config.round_win_xp if won else 0)
+	var coin_gain := config.round_base_coins + holds_for_formula * config.round_hold_coins + (config.round_win_coins if won else 0)
+	var rep_gain := (config.round_win_rep if won else 0) + holds_for_formula * config.round_hold_rep
+
+	var bonus_xp := 0
+	var bonus_coins := 0
+	var bonus_rep := 0
+	if won and ev != null:
+		bonus_xp = ev.bonus_xp
+		bonus_coins = ev.bonus_coins
+		bonus_rep = ev.bonus_rep
+		xp_gain += bonus_xp
+		coin_gain += bonus_coins
+		rep_gain += bonus_rep
+
+	var before_lvl := level()
+	var before_tier := current_tier_index()
+	xp += xp_gain
+	coins += coin_gain
+	reputation += rep_gain
+	if won:
+		wins += 1
+
+	# Update persistent lifetime stats (strictly real gameplay metrics)
+	stats["total_grabs"] = int(stats.get("total_grabs", 0)) + grips
+	stats["total_horn_counters"] = int(stats.get("total_horn_counters", 0)) + counters_hit
+	stats["total_dodges"] = int(stats.get("total_dodges", 0)) + dodges
+	stats["total_knockdowns"] = int(stats.get("total_knockdowns", 0)) + knockdowns
+	stats["total_moves_survived"] = int(stats.get("total_moves_survived", 0)) + moves_total
+	stats["best_hold_secs"] = maxf(float(stats.get("best_hold_secs", 0.0)), best_hold_secs)
+	stats["best_hold_pct"] = maxi(int(stats.get("best_hold_pct", 0)), hold_pct)
+	stats["best_moves_survived"] = maxi(int(stats.get("best_moves_survived", 0)), best_events)
+	if won and knockdowns == 0 and int(m.get("horn_counters_missed", 0)) == 0 and best_events >= target_events and thrown_count == 0:
+		stats["perfect_holds"] = int(stats.get("perfect_holds", 0)) + 1
+	elif won and best_events >= target_events and thrown_count == 0:
+		# Also count clean single-grab undefeated hold as unbroken clench
+		if grips == 1:
+			stats["perfect_holds"] = int(stats.get("perfect_holds", 0)) + 1
+
+	var b := bull()
+	var bull_name := "Kaalai"
+	var bull_id := selected
+	if not b.is_empty():
+		bull_name = str(b.name)
+		bull_id = int(b.id)
+		b.hunger = maxi(0, int(b.hunger) - config.round_hunger_cost)
+		b.health = maxi(10, int(b.health) - config.round_health_cost)
+		b.mood = clampi(int(b.mood) + (config.round_win_mood_delta if won else config.round_loss_mood_delta), 0, 100)
+		b["matches"] = int(b.get("matches", 0)) + 1
+		if won:
+			b["wins"] = int(b.get("wins", 0)) + 1
+		b["best_hold_pct"] = maxi(int(b.get("best_hold_pct", 0)), hold_pct)
+		var ev_title := ev.title if ev != null else "Arena"
+		BullData.append_history(b, "Day %d · %s — %s (%d%% hold)" % [day, ev_title, "Won" if won else "Escaped", hold_pct])
+
+	# Track per-event records
+	if ev != null:
+		var rec: Dictionary = event_records.get(ev.id, {"entries": 0, "wins": 0, "best_hold_pct": 0, "last_day": day})
+		rec["entries"] = int(rec.get("entries", 0)) + 1
+		if won:
+			rec["wins"] = int(rec.get("wins", 0)) + 1
+		rec["best_hold_pct"] = maxi(int(rec.get("best_hold_pct", 0)), hold_pct)
+		rec["last_day"] = day
+		event_records[ev.id] = rec
+
+	# Performance label
+	var perf := "Outmatched"
+	if won:
+		if counters_hit > 0 and thrown_count == 0:
+			perf = "Gold Vaagai"
+		elif grips == 1:
+			perf = "Clean Clench"
+		else:
+			perf = "Vaagai Victory"
+	elif hold_pct >= 50:
+		perf = "Strong Hold"
+	elif grips > 0:
+		perf = "Brave Attempt"
+
+	# Career history entry
+	var hist_entry := {
+		"day": day,
+		"event_id": ev.id if ev != null else "arena",
+		"event_name": ev.title if ev != null else "Arena",
+		"bull_id": bull_id,
+		"bull_name": bull_name,
+		"won": won,
+		"reason": str(m.get("reason", "")),
+		"grips": grips,
+		"best_hold_pct": hold_pct,
+		"best_hold_secs": snapped(best_hold_secs, 0.1),
+		"moves_survived": best_events,
+		"counters": counters_hit,
+		"xp": xp_gain,
+		"coins": coin_gain,
+		"rep": rep_gain,
+		"performance": perf
+	}
+	career_history.push_front(hist_entry)
+	if career_history.size() > 50:
+		career_history.resize(50)
+
+	var unlocked_now := evaluate_achievements(false)
+	var after_tier := current_tier_index()
+	var tier_up := after_tier > before_tier
+	if tier_up:
+		push_notification("Career Tier Unlocked: %s!" % tier_name(after_tier))
+
+	last_reward = {
+		"won": won,
+		"reason": str(m.get("reason", "")),
+		"performance": perf,
+		"grips": grips,
+		"best_hold_secs": best_hold_secs,
+		"best_hold_pct": hold_pct,
+		"best_events": best_events,
+		"hold_events_target": target_events,
+		"moves_survived_total": moves_total,
+		"horn_counters_hit": counters_hit,
+		"dodges_performed": dodges,
+		"knockdowns": knockdowns,
+		"duration": duration,
+		"passes": passes,
+		"xp": xp_gain,
+		"coins": coin_gain,
+		"rep": rep_gain,
+		"bonus_xp": bonus_xp,
+		"bonus_coins": bonus_coins,
+		"bonus_rep": bonus_rep,
+		"level_up": level() > before_lvl,
+		"level": level(),
+		"tier_up": tier_up,
+		"tier_name": tier_name(after_tier),
+		"achievements_unlocked": unlocked_now,
+		"event_name": ev.title if ev != null else "Arena",
+		"bull_name": bull_name
+	}
+	save()
+	return last_reward
+
+func next_day():
+	day += 1
+	care_points = config.daily_care_points
+	train_points = config.daily_train_points
+	var hungry_warnings: Array[String] = []
+	for b in bulls:
+		b.hunger = maxi(0, int(b.hunger) - config.daily_hunger_drain)
+		var well_fed := int(b.hunger) > config.daily_well_fed_threshold
+		b.health = clampi(int(b.health) + (config.daily_health_well_fed_delta if well_fed else config.daily_health_hungry_delta), 0, 100)
+		b.mood = clampi(int(b.mood) + (config.daily_mood_well_fed_delta if well_fed else config.daily_mood_hungry_delta), 0, 100)
+		if int(b.hunger) <= 25:
+			hungry_warnings.append(str(b.name))
+	roll_market()
+	push_notification("Day %d dawned. Sandhai market stock refreshed." % day)
+	for ev in events:
+		if ev.repeat_every_days > 1 and ev.is_active_on_day(day) and ev.min_level <= level():
+			push_notification("Festival active today: %s!" % ev.title)
+			break
+	if not hungry_warnings.is_empty():
+		push_notification("%s needs feeding in Tholuvam!" % ", ".join(hungry_warnings))
+	save()
+
+func get_stat_value(stat_key: String) -> int:
+	match stat_key:
+		"wins":
+			return wins
+		"rounds":
+			return rounds
+		"tier":
+			return current_tier_index() + 1
+		"max_uravu":
+			var m := 0
+			for b in bulls:
+				m = maxi(m, int(b.get("uravu", 0)))
+			return m
+		_:
+			return int(stats.get(stat_key, 0))
+
+func evaluate_achievements(should_save: bool = true) -> Array[Dictionary]:
+	var newly_unlocked: Array[Dictionary] = []
+	for a in achievement_defs:
+		if achievements_unlocked.has(a.id):
+			continue
+		if get_stat_value(a.stat_key) >= a.target_value:
+			achievements_unlocked[a.id] = {"day": day}
+			coins += a.reward_coins
+			xp += a.reward_xp
+			reputation += a.reward_rep
+			newly_unlocked.append({
+				"id": a.id,
+				"title": a.title,
+				"coins": a.reward_coins,
+				"xp": a.reward_xp,
+				"rep": a.reward_rep
+			})
+			push_notification("Achievement Unlocked: %s (+%d coins)" % [a.title, a.reward_coins])
+			achievement_unlocked.emit(a)
+			toast_requested.emit("Achievement: %s!" % a.title, "achievement")
+	if should_save and not newly_unlocked.is_empty():
+		save()
+	return newly_unlocked
+
+func push_notification(msg: String):
+	if msg.strip_edges() == "":
+		return
+	notifications.push_front({"day": day, "text": msg})
+	if notifications.size() > 12:
+		notifications.resize(12)
+
+# Settings & Accessibility helpers
+func camera_shake_scale() -> float:
+	return clampf(float(settings.get("camera_shake", 1.0)), 0.0, 1.5)
+
+func flash_scale() -> float:
+	return 0.25 if bool(settings.get("reduced_flash", false)) else 1.0
+
+func apply_settings():
+	for k in DEFAULT_SETTINGS:
+		if not settings.has(k):
+			settings[k] = DEFAULT_SETTINGS[k]
+	var loc := str(settings.get("language", "en"))
+	TranslationServer.set_locale(loc)
+	VVTheme.apply_settings(get_tree(), bool(settings.get("large_text", false)), bool(settings.get("high_contrast", false)))
+	var audio := get_node_or_null("/root/Audio")
+	if audio and audio.has_method("set_volumes"):
+		audio.set_volumes(float(settings.get("music_volume", 0.65)), float(settings.get("sfx_volume", 0.85)))
+	# Frame rate & VSync
+	var use_vsync := bool(settings.get("vsync", true))
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if use_vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = int(settings.get("fps_limit", 60))
+	# Graphics quality (MSAA & directional shadow resolution)
+	var qual := clampi(int(settings.get("graphics_quality", 1)), 0, 2)
+	var vp := get_tree().root
+	if vp:
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][qual]
+	var shadow_sizes := [2048, 4096, 4096]
+	RenderingServer.directional_shadow_atlas_set_size(shadow_sizes[qual], qual >= 2)
+
+func update_setting(key: String, value):
+	settings[key] = value
+	apply_settings()
+	save()
+
+# Navigation helpers
+func go_to(scene_path: String, push_history: bool = true):
+	if push_history and current_scene_path != "" and current_scene_path != scene_path:
+		if nav_stack.is_empty() or nav_stack.back() != current_scene_path:
+			nav_stack.append(current_scene_path)
+			if nav_stack.size() > 16:
+				nav_stack.pop_front()
+	current_scene_path = scene_path
+	get_tree().change_scene_to_file(scene_path)
+
+func go_back(fallback: String = "res://home.tscn"):
+	var target := fallback
+	while not nav_stack.is_empty():
+		var candidate: String = nav_stack.pop_back()
+		if candidate != current_scene_path and ResourceLoader.exists(candidate):
+			target = candidate
+			break
+	current_scene_path = target
+	get_tree().change_scene_to_file(target)
+
+func reset_nav_to(scene_path: String):
+	nav_stack.clear()
+	current_scene_path = scene_path
+	get_tree().change_scene_to_file(scene_path)
+
+# Persistence (versioned, atomic write + backup + migration + corrupt recovery)
+func get_save_path() -> String:
+	var env_path := OS.get_environment("VV_SAVE_PATH").strip_edges()
+	return env_path if env_path != "" else DEFAULT_SAVE_PATH
+
+func _no_save_active() -> bool:
+	var v := OS.get_environment("VV_NO_SAVE").strip_edges()
+	return v != "" and v != "0"
+
+func to_dict() -> Dictionary:
+	return {
+		"schema_version": SCHEMA_VERSION,
+		"coins": coins,
+		"xp": xp,
+		"reputation": reputation,
+		"day": day,
+		"care_points": care_points,
+		"train_points": train_points,
+		"rounds": rounds,
+		"wins": wins,
+		"selected": selected,
+		"next_id": next_id,
+		"bulls": bulls.filter(func(x): return not x.get("test", false)),
+		"market": market,
+		"profile": profile,
+		"stats": stats,
+		"achievements_unlocked": achievements_unlocked,
+		"career_history": career_history,
+		"event_records": event_records,
+		"settings": settings,
+		"notifications": notifications,
+		"active_event_id": active_event_id
+	}
+
+func save():
+	if _no_save_active():
+		changed.emit()
+		return
+	var save_path := get_save_path()
+	var abs_path := ProjectSettings.globalize_path(save_path)
+	var tmp_abs := abs_path + ".tmp"
+	var bak_abs := abs_path + ".bak"
+	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
+
+	var payload := JSON.stringify(to_dict(), "\t")
+	var tf := FileAccess.open(tmp_abs, FileAccess.WRITE)
+	if tf == null:
+		push_warning("GameState: failed to open temp save file: " + tmp_abs)
+		changed.emit()
+		return
+	tf.store_string(payload)
+	tf.flush()
+	tf.close()
+
+	# Verify tmp file parses cleanly before overwriting production save
+	var check_parse := JSON.new()
+	if check_parse.parse(FileAccess.get_file_as_string(tmp_abs)) != OK or typeof(check_parse.data) != TYPE_DICTIONARY:
+		push_warning("GameState: temp save validation failed")
+		changed.emit()
+		return
+
+	if FileAccess.file_exists(abs_path):
+		DirAccess.copy_absolute(abs_path, bak_abs)
+
+	var err := DirAccess.rename_absolute(tmp_abs, abs_path)
+	if err != OK:
+		# Fallback direct write if rename across filesystems fails
+		var df := FileAccess.open(abs_path, FileAccess.WRITE)
+		if df:
+			df.store_string(payload)
+			df.flush()
+			df.close()
+	has_save = true
+	changed.emit()
+
+func delete_save_files():
+	if _no_save_active():
+		return
+	var abs_path := ProjectSettings.globalize_path(get_save_path())
+	for p in [abs_path, abs_path + ".bak", abs_path + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+func _try_parse_save_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var raw_text := FileAccess.get_file_as_string(path)
+	if raw_text.strip_edges() == "":
+		return {}
+	var json := JSON.new()
+	if json.parse(raw_text) != OK:
+		return {}
+	var d = json.data
+	if typeof(d) != TYPE_DICTIONARY or not d.has("bulls") or typeof(d["bulls"]) != TYPE_ARRAY or d["bulls"].is_empty():
+		return {}
+	return d
+
+func load_game() -> bool:
+	var save_path := get_save_path()
+	var abs_path := ProjectSettings.globalize_path(save_path)
+	var bak_abs := abs_path + ".bak"
+	var d := _try_parse_save_file(abs_path)
+	var used_backup := false
+	if d.is_empty():
+		var primary_existed := FileAccess.file_exists(abs_path)
+		d = _try_parse_save_file(bak_abs)
+		if not d.is_empty():
+			used_backup = true
+			save_notice = "Save file was unreadable; restored from backup."
+			if primary_existed:
+				DirAccess.copy_absolute(abs_path, abs_path + ".corrupt")
+		else:
+			if primary_existed:
+				DirAccess.copy_absolute(abs_path, abs_path + ".corrupt")
+				save_notice = "Save file was corrupted; started fresh defaults."
+			return false
+
+	var file_ver := int(d.get("schema_version", 1))
+	for k in ["coins", "xp", "reputation", "day", "care_points", "train_points", "rounds", "wins", "selected", "next_id"]:
+		if d.has(k):
+			set(k, int(d[k]))
+
+	bulls = []
+	for raw_b in d.bulls:
+		if typeof(raw_b) == TYPE_DICTIONARY:
+			bulls.append(BullData.normalize_bull(raw_b, next_id))
+			next_id = maxi(next_id, int(bulls.back().id) + 1)
+	if bulls.is_empty():
+		return false
+
+	var sel_ok := false
+	for b in bulls:
+		if int(b.id) == selected:
+			sel_ok = true
+			break
+	if not sel_ok:
+		selected = int(bulls[0].id)
+
+	market = []
+	for raw_m in d.get("market", []):
+		if typeof(raw_m) == TYPE_DICTIONARY:
+			market.append(BullData.normalize_bull(raw_m, 9000))
+	if market.is_empty():
+		roll_market()
+
+	# Migrate v1 -> v2 or hydrate v2 fields safely
+	if file_ver < 2:
+		profile = _default_profile(true)
+		stats = _default_stats()
+		achievements_unlocked = {}
+		career_history = []
+		event_records = {}
+		settings = DEFAULT_SETTINGS.duplicate(true)
+		notifications = [{"day": day, "text": "Migrated existing save to v2."}]
+	else:
+		profile = _default_profile(true)
+		var p_in = d.get("profile", {})
+		if typeof(p_in) == TYPE_DICTIONARY:
+			for k in p_in:
+				profile[k] = p_in[k]
+		stats = _default_stats()
+		var s_in = d.get("stats", {})
+		if typeof(s_in) == TYPE_DICTIONARY:
+			for k in s_in:
+				stats[k] = float(s_in[k]) if k == "best_hold_secs" else int(s_in[k])
+		achievements_unlocked = d.get("achievements_unlocked", {}) if typeof(d.get("achievements_unlocked", {})) == TYPE_DICTIONARY else {}
+		career_history = d.get("career_history", []) if typeof(d.get("career_history", [])) == TYPE_ARRAY else []
+		event_records = d.get("event_records", {}) if typeof(d.get("event_records", {})) == TYPE_DICTIONARY else {}
+		settings = DEFAULT_SETTINGS.duplicate(true)
+		var cfg_in = d.get("settings", {})
+		if typeof(cfg_in) == TYPE_DICTIONARY:
+			for k in cfg_in:
+				settings[k] = cfg_in[k]
+		notifications = d.get("notifications", []) if typeof(d.get("notifications", [])) == TYPE_ARRAY else []
+
+	active_event_id = str(d.get("active_event_id", "village_open"))
+	if get_event_by_id(active_event_id) == null and not events.is_empty():
+		active_event_id = events[0].id
+	schema_version = SCHEMA_VERSION
+	has_save = true
+	evaluate_achievements(false)
+	apply_settings()
+	if used_backup or file_ver < 2:
+		save()
 	return true

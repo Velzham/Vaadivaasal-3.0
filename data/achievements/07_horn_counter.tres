@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "horn_counter"
+title = "Horn Mastery"
+description = "Execute a timed horn counter during HORN NOW to recover grip."
+stat_key = "total_horn_counters"
+target_value = 1
+reward_coins = 75
+reward_xp = 25
+reward_rep = 5
+badge_label = "HORN"
+sort_order = 7

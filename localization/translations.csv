@@ -1,0 +1,88 @@
+keys,en,ta
+APP_TITLE,VAADI VAASAL,வாடிவாசல்
+APP_SUBTITLE,Tamil Jallikattu Sports,தமிழ் ஜல்லிக்கட்டு விளையாட்டு
+STUDIO_NAME,VELZHAM GAME STUDIO,வேழம் கேம் ஸ்டுடியோ
+STUDIO_PRESENTS,PRESENTS,வழங்கும்
+BTN_CONTINUE,Continue,தொடர்க
+BTN_NEW_GAME,New Game,புதிய ஆட்டம்
+BTN_SETTINGS,Settings,அமைப்புகள்
+BTN_LANGUAGE,Language: English,மொழி: தமிழ்
+BTN_CREDITS,Credits,நன்றி & விவரம்
+BTN_QUIT,Quit,வெளியேறு
+BTN_BACK,Back,பின்செல்
+BTN_HOME,Home,முகப்பு
+BTN_CLOSE,Close,மூடு
+BTN_CANCEL,Cancel,ரத்து
+BTN_CONFIRM,Confirm,உறுதி செய்
+BTN_START,Start,தொடங்கு
+BTN_SKIP_TUTORIAL,Skip Tutorial,பயிற்சியைத் தவிர்
+BTN_NEXT,Next,அடுத்து
+BTN_FINISH,Enter Home,முகப்புக்குச் செல்
+BTN_ENTER_ARENA,ENTER ARENA,வாடிவாசல் செல்
+BTN_SELECT,Select,தேர்ந்தெடு
+BTN_SELECTED,Selected,தேர்ந்தெடுக்கப்பட்டது
+BTN_RENAME,Rename,பெயர் மாற்று
+BTN_SELL,Sell,விற்பனை செய்
+BTN_BUY,Buy,வாங்கு
+BTN_COMPARE,Compare,ஒப்பிடு
+BTN_NEXT_DAY,Next Day,அடுத்த நாள்
+BTN_RETRY,Retry,மீண்டும் முயற்சி
+BTN_RESUME,Resume,தொடரவும்
+BTN_CONTROLS,Controls,கட்டுப்பாடுகள்
+BTN_RESTART,Restart,மீண்டும் தொடங்கு
+BTN_RETURN_HOME,Return Home,முகப்புக்குத் திரும்பு
+BTN_START_MATCH,Start Match,போட்டியைத் தொடங்கு
+BTN_ENTER_EVENT,Enter Event,போட்டியில் பங்கேற்க
+BTN_PLAY_PRACTICE,Practice in Arena,பயிற்சிப் போட்டி
+UYIR_TITLE,Uyir,உயிர்
+UYIR_UDAL,உடல்  Body,உடல் (Udal)
+UYIR_IYAL,இயல்பு  Nature,இயல்பு (Iyalbu)
+UYIR_ARIVU,அறிவு  Mind,அறிவு (Arivu)
+UYIR_URAVU,உறவு  Bond,உறவு (Uravu)
+NAV_THOLUVAM,Tholuvam,தொழுவம்
+NAV_TRAINING,Training,பயிற்சி
+NAV_SANDHAI,Sandhai,சந்தை
+NAV_MY_BULLS,My Bulls,என் காளைகள்
+NAV_FESTIVALS,Festivals,திருவிழாக்கள்
+NAV_CHAMPIONSHIPS,Championships,சாம்பியன்ஷிப்
+NAV_PROFILE,Profile,சுயவிவரம்
+NAV_ACHIEVEMENTS,Achievements,சாதனைகள்
+NAV_HOW_TO_PLAY,How to Play,விளையாடும் முறை
+STAT_HEALTH,Health,உடல்நலம்
+STAT_FED,Feeding,தீவனம்
+STAT_MOOD,Mood,மனநிலை
+STAT_VALUE,Market Value,சந்தை மதிப்பு
+STAT_COINS,Coins,நாணயங்கள்
+STAT_XP,Experience,அனுபவம்
+STAT_REP,Reputation,புகழ்
+STAT_DAY,Day,நாள்
+STAT_LEVEL,Level,நிலை
+STAT_CARE_PTS,Care Points,பராமரிப்பு புள்ளிகள்
+STAT_TRAIN_PTS,Training Points,பயிற்சி புள்ளிகள்
+TIER_1_NAME,Village Ring,கிராமப் போட்டி
+TIER_2_NAME,District Festival,மாவட்டத் திருவிழா
+TIER_3_NAME,State Championship,மாநில சாம்பியன்ஷிப்
+CARE_FEED,Feed,தீவனம் இடு
+CARE_GROOM,Groom,துடைத்து பராமரி
+CARE_REST,Rest,ஓய்வு கொடு
+CARE_TREAT,Treat,மருத்துவம் செய்
+CARE_BOND,Bond,அன்பு காட்டு
+DRILL_UDAL,Strength Run,வலிமை ஓட்டம்
+DRILL_IYAL,Temper Trial,வீரப் பயிற்சி
+DRILL_ARIVU,Lane Tracking,களப் பயிற்சி
+DRILL_URAVU,Handler Bonding,பிணைப்புப் பயிற்சி
+RES_WIN,VAAGAI! VICTORY,வாகை! வெற்றி
+RES_LOSS,DEFEAT — BULL ESCAPED,தோல்வி — காளை தப்பியது
+PAUSE_TITLE,PAUSED,இடைநிறுத்தம்
+SETTINGS_TITLE,SETTINGS,அமைப்புகள்
+HOW_TITLE,HOW TO PLAY,விளையாடும் முறை
+PROFILE_TITLE,PLAYER PROFILE,வீரர் சுயவிவரம்
+ACH_TITLE,ACHIEVEMENTS,சாதனைகள்
+FEST_TITLE,FESTIVAL CALENDAR,திருவிழா நாட்காட்டி
+CHAMP_TITLE,CHAMPIONSHIPS,சாம்பியன்ஷிப் பயணம்
+PREMATCH_TITLE,PRE-MATCH BRIEFING,போட்டி முன்னோட்டம்
+BULLS_TITLE,MY BULLS,என் காளைகள்
+THOLUVAM_TITLE,THOLUVAM — CATTLE SHED,தொழுவம் — காளைப் பராமரிப்பு
+TRAINING_TITLE,TRAINING GROUNDS,பயிற்சிக் களம்
+SANDHAI_TITLE,SANDHAI — CATTLE MARKET,சந்தை — காளை வணிகம்
+ONBOARD_TITLE,NEW TAMER REGISTRATION,புதிய வீரர் பதிவு

@@ -4,7 +4,11 @@ config/name="Vaadi Vaasal • Jallikattu"
 config/icon="res://icon.svg"
 run/main_scene="res://home.tscn"
 [autoload]
+Audio="*res://scripts/audio_manager.gd"
 GameState="*res://game_state.gd"
+
+[internationalization]
+locale/fallback="en"
 
 [display]
 window/size/viewport_width=1280

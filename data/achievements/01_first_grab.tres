@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "first_grab"
+title = "First Clean Grab"
+description = "Catch a charging or circling bull's hump in the Vaadivaasal arena."
+stat_key = "total_grabs"
+target_value = 1
+reward_coins = 40
+reward_xp = 15
+reward_rep = 2
+badge_label = "GRAB"
+sort_order = 1

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "first_purchase"
+title = "Sandhai Trader"
+description = "Acquire a new bull from the Sandhai cattle market."
+stat_key = "bulls_bought"
+target_value = 1
+reward_coins = 60
+reward_xp = 20
+reward_rep = 3
+badge_label = "TRADE"
+sort_order = 5

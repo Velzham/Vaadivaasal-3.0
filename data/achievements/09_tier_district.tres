@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tier_district"
+title = "District Contender"
+description = "Unlock Tier 2: District Festival career standing."
+stat_key = "tier"
+target_value = 2
+reward_coins = 150
+reward_xp = 40
+reward_rep = 10
+badge_label = "TIER 2"
+sort_order = 9

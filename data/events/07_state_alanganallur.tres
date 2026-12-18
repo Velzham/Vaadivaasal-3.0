@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "state_alanganallur"
+title = "Alanganallur Grand Vaadivaasal"
+location = "Alanganallur, Tamil Nadu"
+tier = 3
+category = "festival"
+description = "The premier Tamil Nadu Jallikattu festival under packed gallery towers."
+rules_note = "State Championship pace. Elite speed and prestige rewards."
+start_day = 6
+repeat_every_days = 6
+duration_days = 2
+min_level = 5
+min_reputation = 40
+min_wins = 3
+entry_fee = 120
+min_bull_health = 65
+min_bull_uyir_avg = 55
+bonus_coins = 260
+bonus_xp = 65
+bonus_rep = 18
+difficulty_mult = 1.12
+sort_order = 7

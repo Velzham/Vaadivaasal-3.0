@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "first_training"
+title = "First Drill Complete"
+description = "Complete any Uyir training drill on the training grounds."
+stat_key = "total_trainings"
+target_value = 1
+reward_coins = 35
+reward_xp = 12
+reward_rep = 2
+badge_label = "DRILL"
+sort_order = 4

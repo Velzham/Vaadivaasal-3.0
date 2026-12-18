@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="GameConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/game_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+starter_coins = 600
+starter_bull_name = "Karuppan"
+starter_bull_uyir = {
+"arivu": 40,
+"iyal": 50,
+"udal": 45,
+"uravu": 40
+}
+daily_care_points = 3
+daily_train_points = 3
+max_bulls = 5
+market_slots = 4
+market_base_offset = 30
+market_level_step = 6
+price_uyir_mult = 2.2
+price_base = 60
+sell_refund_ratio = 0.6
+xp_per_level = 100

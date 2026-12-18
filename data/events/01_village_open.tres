@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "village_open"
+title = "Village Open Ring"
+location = "Village Sand Ground"
+tier = 1
+category = "village"
+description = "Open daily vaadivaasal bout for village tamers and rising bulls."
+rules_note = "Standard Jallikattu bout: catch beside or behind the shoulder and survive 6 resistance moves."
+start_day = 1
+repeat_every_days = 1
+duration_days = 1
+min_level = 1
+min_reputation = 0
+min_wins = 0
+entry_fee = 0
+min_bull_health = 15
+min_bull_uyir_avg = 0
+bonus_coins = 0
+bonus_xp = 0
+bonus_rep = 0
+difficulty_mult = 1.0
+sort_order = 1

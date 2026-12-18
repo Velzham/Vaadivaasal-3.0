@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "bond_milestone"
+title = "Heart of Uravu"
+description = "Raise any bull's Uravu (Bond) to 60 or higher through care and training."
+stat_key = "max_uravu"
+target_value = 60
+reward_coins = 100
+reward_xp = 30
+reward_rep = 6
+badge_label = "URAVU"
+sort_order = 8

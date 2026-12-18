@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "first_care"
+title = "Keeper of the Tholuvam"
+description = "Care for your bull in the Tholuvam cattle shed."
+stat_key = "total_cares"
+target_value = 1
+reward_coins = 30
+reward_xp = 10
+reward_rep = 1
+badge_label = "CARE"
+sort_order = 3

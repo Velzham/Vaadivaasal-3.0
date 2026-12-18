@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "village_harvest_bout"
+title = "Harvest Munjivirattu"
+location = "Kovilpatti Common"
+tier = 1
+category = "festival"
+description = "Early harvest village gathering celebrating fierce local Kangayam stock."
+rules_note = "Win bonuses apply on victory. Entry fee covers festival garland & gate registration."
+start_day = 2
+repeat_every_days = 3
+duration_days = 2
+min_level = 1
+min_reputation = 0
+min_wins = 0
+entry_fee = 25
+min_bull_health = 35
+min_bull_uyir_avg = 0
+bonus_coins = 45
+bonus_xp = 15
+bonus_rep = 3
+difficulty_mult = 1.02
+sort_order = 2

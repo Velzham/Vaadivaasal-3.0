@@ -1,16 +1,47 @@
-## Gallery grip · gameplay/gallery-grip
-Built on 811c82a. Veeran now clasps the trailing wrist over the crest. Torso and palms follow the final bull pose. The gallery, broadcast camera, controls and bull moves are unchanged.
-PASS on Mac for both flanks, all seven move modes, camera, normal, late and simulated touch wins, and Android debug export. Physical Android NOT RUN. Owner review pending.
+# Vaadi Vaasal — Project Status
 
-## Telecast polish · feature/gallery-framing
-PASS Godot import, 7 move modes, camera, Round 3 wins normal/touch/late and scripted M3 play. Gate sign, impact framing, rider clearance, crowd, effects and touch overlay tuned. Visual approval pending. Android NOT RUN.
+## Verified Baseline
+- Branch `feature/game-scaffolding` branched from `main` at `2196d66` (`gameplay/gallery-grip`).
+- Worktree: `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-scaffolding`.
+- Engine: Godot `4.8.stable` (`gl_compatibility`), target macOS Apple M3 8 GB, `1280×720` landscape.
+- Baseline checks PASS: `tests/cam.gd`, `tests/grip.gd` (SIDE=1), `--import`.
+- Existing arena (`arena.gd`, `broadcast_cam.gd`, `gallery.gd`, `bull_*`, `arm_ik.gd`, `touch_ui.gd`, `Stride03.glb`, `Veeran.glb`) preserved.
 
-## Broadcast camera and bull power · feature/broadcast-cam-vfx
-TV-style tower camera from the top-left corner with lens zooms and iso impact cuts, screen-relative controls, bigger Vaadivaasal gate with name board, low camera-side rail, and bull power charge, release, after-image and power-up effects. See HANDOVER.md. PASS: tests/cam.gd, tests/moves.gd all modes, Round 3 catch harness (normal, touch, late), 3 idle seeds. NOT RUN: device, performance, human feel. Visual approval pending.
+## Missing Design Docs (PROVISIONAL Values Active)
+- Master Game Design Document V1.2 and Decision Register were not found in the repository.
+- All economy, tier, event, and achievement numbers are kept in `res://data/game_config.tres` and `res://data/events/*.tres` as **PROVISIONAL** values based on existing `game_state.gd`, `training.gd`, `tholuvam.gd`, and `sandhai.gd`.
 
-## Bull moves · feature/bull-moves
-Toss, hind-leg kick, circle and intimidate added in bull_moves.gd. See HANDOVER.md. PASS: tests/moves.gd all modes, 6 idle-rider seeds, Round 3 grip win (normal, touch, late). Stills in local build only. NOT RUN: device, human feel, perf. Visual approval pending.
+## Screen Map (A–Q)
+| ID | Screen | Scene | Entry / Exit |
+|---|---|---|---|
+| A | Splash / Start | `res://screens/splash.tscn` | Launch -> Continue (Home) / New Game (Onboarding) / Settings / Credits |
+| B | First-Time Onboarding | `res://screens/onboarding.tscn` | Splash New Game / Settings Replay -> Home |
+| C | Home Hub | `res://home.tscn` | Splash / Onboarding / Back from all hubs -> Enter Arena (Pre-Match) or sub-hubs |
+| D | Tholuvam (Cattle Shed) | `res://tholuvam.tscn` | Home / My Bulls -> Home |
+| E | My Bulls (Roster & Detail) | `res://select.tscn` | Home / Pre-Match -> Tholuvam / Training / Home |
+| F | Training | `res://training.tscn` (+ `training_activity.tscn`) | Home / My Bulls -> Home |
+| G | Sandhai (Market) | `res://sandhai.tscn` | Home -> Home |
+| H | Festival Calendar | `res://screens/festivals.tscn` | Home -> Pre-Match / Home |
+| I | Championships / Career | `res://screens/championships.tscn` | Home -> Pre-Match / Home |
+| J | Pre-Match | `res://screens/pre_match.tscn` | Home / Festivals / Championships -> Arena / My Bulls / Tholuvam / Back |
+| K | Arena | `res://arena.tscn` | Pre-Match -> Pause / Results |
+| L | Pause Menu | `res://ui/pause_menu.gd` (in Arena) | Esc / P in Arena -> Resume / Controls / Settings / Restart / Home |
+| M | Match Results | `res://ui/match_result.gd` (in Arena) | Arena End -> Retry / Home |
+| N | Player Profile | `res://screens/profile.tscn` | Home -> My Bulls / Achievements / Home |
+| O | Achievements | `res://screens/achievements.tscn` | Home / Profile -> Home |
+| P | Settings | `res://screens/settings.tscn` | Splash / Home / Pause -> Back |
+| Q | How to Play | `res://screens/how_to_play.tscn` (+ Pause inline) | Home / Pause -> Back |
 
-## Round 3 · wrap and horn counter
-The normal grip now hugs the hump, with elbows around the sides, hands meeting over the crest and hips trailing. Keep the existing lean and taps. Optional power move once per resistance event: maintain a precise lean after two taps and press E or the contextual HORN button during HORN NOW (0.74–0.88 s into the event). A hit restores up to 22 grip points and briefly transfers the forward hand to the near horn. A mistimed attempt costs 12. E still rolls outside a hold.
-PASS for normal holds, timed counters on both flanks, simulated touch, early attempts and missed-tap throws. Local build/round3-wrap contains the review capture and logs. Physical Android not run. Visual approval pending.
+## Scaffolding Checklist
+- [x] Phase 1: Repo audit, worktree `feature/game-scaffolding`, baseline verification, screen map
+- [ ] Phase 2: Shared UI framework, `VVTheme` + fonts + localization, `GameConfig` Resource, versioned atomic `GameState` save/load, `AudioManager`, `BullPreview3D`
+- [ ] Phase 3: Core loop (Splash -> Onboarding -> Home -> Pre-Match -> Arena -> Results -> Home)
+- [ ] Phase 4: Home polish, My Bulls roster, detail, 3D rotate/zoom, compare, rename, sell
+- [ ] Phase 5: Tholuvam (5 care actions + animations), Training (4 drills + activity framework + before/after), Sandhai (market + compare + confirmations)
+- [ ] Phase 6: Festival Calendar (`EventDef` Resources), Championships/Career (3 tiers), Player Profile, Achievements (`AchievementDef` Resources + live toasts)
+- [ ] Phase 7: Pause Menu, Settings (all wired), How to Play, Onboarding polish
+- [ ] Phase 8: Full macOS playtest, screenshots in `/Volumes/ViKiSSD/Production/`, automated tests, `STATUS.md` & `HANDOVER.md`
+
+---
+## Historical Arena Milestones (from main 2196d66)
+- Gallery grip (`gameplay/gallery-grip`), Telecast polish (`feature/gallery-framing`), Broadcast camera & bull power (`feature/broadcast-cam-vfx`), Bull moves (`feature/bull-moves`), Round 3 wrap & horn counter: preserved on `main`.

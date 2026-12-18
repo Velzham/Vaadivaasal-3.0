@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "district_palamedu"
+title = "Palamedu District Festival"
+location = "Palamedu Vaadivaasal"
+tier = 2
+category = "festival"
+description = "Renowned hillside festival where sharp turning and grit earn district honours."
+rules_note = "District Ring bout. Keep your bull healthy and fed for peak performance."
+start_day = 5
+repeat_every_days = 5
+duration_days = 2
+min_level = 3
+min_reputation = 20
+min_wins = 2
+entry_fee = 75
+min_bull_health = 55
+min_bull_uyir_avg = 46
+bonus_coins = 150
+bonus_xp = 40
+bonus_rep = 10
+difficulty_mult = 1.08
+sort_order = 5

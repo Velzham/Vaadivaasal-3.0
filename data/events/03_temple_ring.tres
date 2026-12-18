@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "village_temple_ring"
+title = "Ayyanar Temple Vaadivaasal"
+location = "Melur Sacred Chute"
+tier = 1
+category = "festival"
+description = "A spirited temple festival bout rewarding bold horn counters and clean holds."
+rules_note = "Requires a well-rested bull (Health 45+)."
+start_day = 3
+repeat_every_days = 4
+duration_days = 2
+min_level = 2
+min_reputation = 5
+min_wins = 0
+entry_fee = 40
+min_bull_health = 45
+min_bull_uyir_avg = 35
+bonus_coins = 70
+bonus_xp = 20
+bonus_rep = 5
+difficulty_mult = 1.04
+sort_order = 3

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "first_victory"
+title = "Vaagai! First Victory"
+description = "Hold the bull through all six resistance moves and claim victory."
+stat_key = "wins"
+target_value = 1
+reward_coins = 80
+reward_xp = 25
+reward_rep = 5
+badge_label = "WIN"
+sort_order = 2

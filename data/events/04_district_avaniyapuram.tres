@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "district_avaniyapuram"
+title = "Avaniyapuram Ring Qualifier"
+location = "Avaniyapuram, Madurai"
+tier = 2
+category = "festival"
+description = "Opening day of the Madurai district festival calendar with high stakes."
+rules_note = "District Ring rules. Faster bull rushes; strong rewards for District tier tamers."
+start_day = 4
+repeat_every_days = 5
+duration_days = 2
+min_level = 3
+min_reputation = 15
+min_wins = 1
+entry_fee = 60
+min_bull_health = 50
+min_bull_uyir_avg = 42
+bonus_coins = 120
+bonus_xp = 35
+bonus_rep = 8
+difficulty_mult = 1.06
+sort_order = 4

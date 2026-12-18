@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "tier_state"
+title = "State Vaadivaasal Legend"
+description = "Unlock Tier 3: State Championship career standing."
+stat_key = "tier"
+target_value = 3
+reward_coins = 300
+reward_xp = 80
+reward_rep = 20
+badge_label = "TIER 3"
+sort_order = 10

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "state_championship"
+title = "Tamil Nadu Vaagai Championship"
+location = "State Grand Arena"
+tier = 3
+category = "championship"
+description = "Top-tier title bout open to State Championship qualifiers."
+rules_note = "Always open to State Championship tier tamers."
+start_day = 1
+repeat_every_days = 1
+duration_days = 1
+min_level = 5
+min_reputation = 40
+min_wins = 3
+entry_fee = 100
+min_bull_health = 60
+min_bull_uyir_avg = 50
+bonus_coins = 220
+bonus_xp = 55
+bonus_rep = 15
+difficulty_mult = 1.10
+sort_order = 8

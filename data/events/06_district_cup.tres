@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "district_cup"
+title = "District Gold Crown"
+location = "Madurai Main Gallery"
+tier = 2
+category = "championship"
+description = "District championship fixture testing veteran tamers and prized bulls."
+rules_note = "Always open to District tier qualifiers."
+start_day = 1
+repeat_every_days = 1
+duration_days = 1
+min_level = 3
+min_reputation = 15
+min_wins = 1
+entry_fee = 50
+min_bull_health = 45
+min_bull_uyir_avg = 40
+bonus_coins = 110
+bonus_xp = 30
+bonus_rep = 7
+difficulty_mult = 1.06
+sort_order = 6

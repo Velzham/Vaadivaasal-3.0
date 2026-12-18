@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "perfect_hold"
+title = "Unbroken Clench"
+description = "Win a hold without failing a single resistance cue (6/6 moves countered)."
+stat_key = "perfect_holds"
+target_value = 1
+reward_coins = 120
+reward_xp = 35
+reward_rep = 8
+badge_label = "PERFECT"
+sort_order = 6
