@@ -1,0 +1,304 @@
+class_name BullBrain
+extends RefCounted
+# Hunting bull. Position, heading and the clip to play. The arena feeds the rider position each tick
+# and reads the result. All Uyir weighting comes from BullAI.
+# Units: px (arena is 0..840 x 0..490, gate on the left at x<0, open side on the right), seconds, radians.
+const EXIT_X=850.0
+const RING_X=830.0   # the bull stays inside unless it is escaping
+const GATE_X=170.0
+const Y_MIN=48.0
+const Y_MAX=442.0
+
+var ai:BullAI
+var speed_mult=1.0
+var b=Vector2(-90,245)
+var h=0.0              # heading, 0 = +x
+var spd=0.0
+var st="emerge"
+var t=0.0
+var clip="dash"
+var cscale=1.0
+var cfade=.3
+var yaw_bump=0.0       # visual only, radians
+var events=[]          # consumed by the arena each tick: "skid", "gore", "dust_burst"
+var escaped=false
+var calm=false
+var hunt_t=0.0
+var hunt_limit=16.0
+var charges=0
+var max_charges=3
+var displays=0
+var approach_off=0.0
+var feints=0
+var travelled=0.0
+var spin=0.0           # carry: heading drift
+var buck_t=0.0
+var buck_roll=0.0
+var gore_open=false    # true while horns/charge can hurt
+var after_skid=true
+var turn_dir=1.0
+var log={}
+
+func _init(a:BullAI,mult:float):
+	ai=a
+	speed_mult=mult
+	var ag=ai.aggression()
+	var stb=ai.stubborn()
+	hunt_limit=lerpf(9.0,26.0,clampf(ag*.6+stb*.4,0,1))
+	max_charges=2+int(round(ag*4.0))
+
+func note(k:String):
+	log[k]=log.get(k,0)+1
+
+static func wrap_a(a:float)->float:
+	return fposmod(a+PI,TAU)-PI
+
+func face(target:float,rate:float,dt:float):
+	var d=wrap_a(target-h)
+	h+=clampf(d,-rate*dt,rate*dt)
+
+func set_clip(c:String,sc:float=1.0,fd:float=.3):
+	clip=c
+	cscale=sc
+	cfade=fd
+
+func go(s:String,dur:float=0.0):
+	st=s
+	t=dur
+	note(s)
+
+func ang_to(p:Vector2)->float:
+	return (p-b).angle()
+
+func front_diff(p:Vector2)->float:
+	return absf(wrap_a(ang_to(p)-h))
+
+func hv()->Vector2:
+	return Vector2(cos(h),sin(h))
+
+# Rider grabbed the hump.
+func grab():
+	go("carry")
+	spin=0.0
+	buck_t=0.0
+	buck_roll=0.0
+	gore_open=false
+
+# Rider let go, was thrown, or the hold failed.
+func release():
+	after_skid=false
+	go("recover",.9)
+	spd=minf(spd,140.0)
+	gore_open=false
+
+func start_calm():
+	calm=true
+	go("calm",3.0)
+
+func tick(dt:float,p:Vector2,knocked:bool):
+	t-=dt
+	gore_open=false
+	if st in ["stalk","display","windup","charge","hook","recover","pivot"]:hunt_t+=dt
+	var d=b.distance_to(p)
+	var a=ang_to(p)
+	var ag=ai.aggression()
+	var cun=ai.cunning()
+	match st:
+		"emerge":
+			# Burst out of the Vaadivaasal.
+			h=0.0
+			spd=420.0
+			b.x+=spd*dt
+			set_clip("dash",spd*.02/7.4,.12)
+			if b.x>=GATE_X:
+				go("brake",.8)
+				events.append("skid")
+		"brake":
+			spd=move_toward(spd,0.0,520.0*dt)
+			b.x+=spd*dt
+			set_clip("sudden_brake",1.0,.1)
+			if t<=0:
+				go("assess",1.0+ai.rng.randf()*.7)
+		"assess":
+			# Freeze, look for Veeran.
+			spd=0.0
+			face(a,2.4,dt)
+			set_clip("alert_scan",1.0,.3)
+			if t<=0:
+				go("stalk")
+		"stalk":
+			if hunt_t>hunt_limit or charges>=max_charges:
+				return begin_escape()
+			var spd_t=lerpf(62.0,150.0,ag)
+			var aim=a+approach_off
+			var diff=absf(wrap_a(aim-h))
+			if diff>1.25:
+				# Too far off: turn on the spot first.
+				turn_dir=1.0 if wrap_a(aim-h)>0 else -1.0
+				go("pivot",.9)
+				return
+			face(aim,1.5+1.2*ag,dt)
+			spd=move_toward(spd,spd_t*(1.0-diff*.35),180.0*dt)
+			b+=hv()*spd*dt
+			if spd>105.0:set_clip("trot",spd/150.0,.3)
+			else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
+			clamp_inside()
+			if d<85.0 and front_diff(p)<.9:
+				return begin_hook()
+			if d<215.0+60.0*ag and diff<.55:
+				approach_off=0.0
+				enter_display()
+		"display":
+			spd=move_toward(spd,0.0,300.0*dt)
+			b+=hv()*spd*dt
+			face(a,1.4,dt)
+			if d<85.0 and front_diff(p)<.9:
+				return begin_hook()
+			if t<=0:
+				displays+=1
+				# Cunning bulls wait through one more display before they commit.
+				if displays<2 and ai.rng.randf()<cun*.7:
+					enter_display()
+				else:
+					displays=0
+					go("windup",.55)
+		"windup":
+			spd=0.0
+			set_clip("load",1.0,.25)
+			if t>.18:face(a,4.0,dt)
+			if t<=0:
+				if feints<1 and ai.rng.randf()<cun*.55:
+					# Feint: do not commit. Come back at an angle.
+					feints+=1
+					approach_off=(1.0 if ai.rng.randf()<.5 else -1.0)*(.7+.5*cun)
+					go("stalk")
+				else:
+					feints=0
+					charges+=1
+					travelled=0.0
+					go("charge",1.9)
+					events.append("dust_burst")
+		"charge":
+			var cs=(300.0+22.0*charges)*speed_mult
+			spd=move_toward(spd,cs,900.0*dt)
+			face(a,.55+.5*cun,dt)
+			var step=spd*dt
+			b+=hv()*step
+			travelled+=step
+			gore_open=true
+			set_clip("dash",spd*.02/7.4,.12)
+			if b.y<Y_MIN or b.y>Y_MAX or b.x>=RING_X:
+				clamp_inside()
+				end_charge()
+			elif travelled>520.0 or t<=0:
+				end_charge()
+		"hook":
+			# Horn hook: short lunge and a sweep of the head.
+			var lunge=t>.4
+			spd=70.0 if lunge else 0.0
+			b+=hv()*spd*dt
+			face(a,3.5,dt)
+			gore_open=t<.6 and t>.18
+			yaw_bump=(.5*sin(PI*(1.0-t/.8)))*turn_dir
+			set_clip("horn_sweep",1.0,.1)
+			if t<=0:
+				yaw_bump=0.0
+				after_skid=false
+				go("recover",.8)
+		"recover":
+			# Skid, then pivot back toward the rider (the rider dodged).
+			spd=move_toward(spd,0.0,420.0*dt)
+			b+=hv()*spd*dt
+			clamp_inside()
+			if after_skid and t>1.0:
+				set_clip("sudden_brake",1.0,.1)
+			elif t>0:
+				var s=turn_dir
+				set_clip("pivot_left" if s<0 else "pivot_right",1.4,.15)
+				face(a,2.2,dt)
+				yaw_bump=0.0
+			if t<=0:
+				go("stalk")
+				after_skid=true
+		"pivot":
+			spd=move_toward(spd,0.0,300.0*dt)
+			set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.4,.15)
+			face(a+approach_off,2.4,dt)
+			if t<=0 or absf(wrap_a(a+approach_off-h))<.35:
+				go("stalk")
+		"escape":
+			var target=Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))
+			face((target-b).angle(),1.6,dt)
+			var cs=330.0*speed_mult
+			spd=move_toward(spd,cs,600.0*dt)
+			b+=hv()*spd*dt
+			gore_open=spd>200.0
+			if t>0:set_clip("escape_break",1.0,.15)
+			else:set_clip("dash",spd*.02/7.4,.15)
+			if b.y<Y_MIN or b.y>Y_MAX:b.y=clampf(b.y,Y_MIN,Y_MAX)
+			if b.x>=EXIT_X:
+				escaped=true
+		"carry":
+			# Rider on the hump. The bull keeps going, weaves, bucks.
+			var base=.4
+			spd=move_toward(spd,125.0*speed_mult,200.0*dt)
+			spin+=dt
+			var weave=sin(spin*1.7)*.55
+			if hunt_t>hunt_limit:
+				face((Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
+			else:
+				face(h+weave,1.0,dt)
+			b+=hv()*spd*dt
+			if b.y<Y_MIN or b.y>Y_MAX:
+				b.y=clampf(b.y,Y_MIN,Y_MAX)
+				h=wrap_a(-h)
+			if buck_t>0:
+				buck_t-=dt
+				set_clip("buck",1.0,.18)
+			else:
+				buck_roll+=dt
+				if buck_roll>.5:
+					buck_roll=0.0
+					if ai.rng.randf()<ai.buck_chance()*.45:
+						buck_t=.9
+						note("buck")
+				set_clip("carry",.6,.16)
+			if b.x>=EXIT_X:
+				escaped=true
+		"calm":
+			spd=move_toward(spd,0.0,300.0*dt)
+			b+=hv()*spd*dt
+			set_clip("weight_shift",1.0,.4)
+
+var clip_len=Callable()
+func enter_display():
+	var c=ai.pick_display()
+	var l=clip_len.call(c) if clip_len.is_valid() else 1.5
+	var sc=clampf(l/1.49,.85,1.6)
+	go("display",minf(l/sc,2.3))
+	set_clip(c,sc,.3)
+
+func pick_display_clip():
+	return ai.pick_display()
+
+# Horns or body connected with the rider.
+func on_gore():
+	if st=="charge":end_charge()
+
+func begin_hook():
+	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
+	go("hook",.8)
+
+func end_charge():
+	after_skid=true
+	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
+	events.append("skid")
+	go("recover",1.7)
+
+func begin_escape():
+	go("escape",.5)
+
+func clamp_inside():
+	b.y=clampf(b.y,Y_MIN,Y_MAX)
+	b.x=minf(b.x,RING_X)
+	b.x=maxf(b.x,GATE_X-40.0) if st!="emerge" else b.x
