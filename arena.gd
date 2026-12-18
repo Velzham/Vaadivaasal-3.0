@@ -32,6 +32,15 @@ var jump_t=0.0
 var jump_from=Vector3.ZERO
 var man_prev=Vector3.ZERO
 var stam=ColorRect.new()
+# Rider movement (px/s). 50 px = 1 m. Clip native speeds: walk 1.1, jog 5.25, sprint 6.6 m/s.
+const RUN_V=290.0
+const SPRINT_V=420.0
+const DASH_V=505.0
+const ACC=1500.0     # speeding up
+const DEC=2300.0     # braking and reversing
+var vel=Vector2.ZERO
+var turn_rate=0.0
+var face_prev=0.0
 var brain:BullBrain
 var outcome=""
 var hvw=Vector3(1,0,0)
@@ -294,7 +303,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
    space.min_space=0.0
    space.max_space=4.5
    space.sync=true
-   for pair in [["Idle",0.0],["Walk",1.6],["Jog_Fwd",4.2]]:
+   for pair in [["Idle",0.0],["Walk",1.1],["Jog_Fwd",5.25],["Sprint",6.6]]:
     var an=AnimationNodeAnimation.new()
     an.animation=pair[0]
     player.get_animation(pair[0]).loop_mode=Animation.LOOP_LINEAR
@@ -670,7 +679,8 @@ func _physics_process(dt):
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
  if touch.move.length()>0:move=touch.move
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
- var dash_pressed=Input.is_key_pressed(KEY_SHIFT) or touch.take_dash()
+ var dash_pressed=Input.is_key_pressed(KEY_E) or touch.take_dash()
+ var sprint=Input.is_key_pressed(KEY_SHIFT) or touch.sprint
 
  if ready_to_start:
   if grip or move.length()>0:
@@ -687,8 +697,21 @@ func _physics_process(dt):
   dash=.16
   cooldown=.85
  var down=fall_t>0 or getup_t>0
- if not caught and fall_t<=0:
-  p=(p+move*(505 if dash>0 else 210)*dt).clamp(Vector2(30,30),Vector2(830,460))
+ if caught:
+  vel=Vector2.ZERO
+ elif fall_t>0:
+  vel=vel.move_toward(Vector2.ZERO,900.0*dt)
+  p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
+ else:
+  if dash>0:
+   var dd=move if move.length()>.1 else (vel.normalized() if vel.length()>10 else Vector2(1,0))
+   vel=dd.normalized()*DASH_V
+  else:
+   var tv=move*(SPRINT_V if sprint else RUN_V)
+   var rate=ACC if tv.length()>.1 else DEC
+   if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
+   vel=vel.move_toward(tv,rate*dt)
+  p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
  # --- bull
  brain.tick(dt,p,down)
  b=brain.b
@@ -867,8 +890,8 @@ func draw_game(move):
    var w=1.0-clampf(jump_t/JUMP_TIME,0,1)
    veeran.position=jump_from.lerp(veeran.position,smoothstep(0,1,w))+Vector3(0,sin(w*PI)*.6,0)
    action="jump"
- elif move.length()>0:
-  aim=move
+ elif move.length()>0 or vel.length()>25.0:
+  aim=move if move.length()>0 else vel.normalized()
   action="dodge" if dash>0 else "loco"
  if fall_t>0:
   fall_t-=1.0/120.0
@@ -884,17 +907,20 @@ func draw_game(move):
   aim=Vector2(0,1)
  if action=="brace":veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
- var run_v=210*.02 if (move.length()>0 and action=="loco") else 0.0
- vis_v=move_toward(vis_v,run_v,(22.0 if run_v>vis_v else 34.0)/120.0)
- var native=lerpf(1.1,5.25,clampf((vis_v-1.6)/2.6,0,1))
- var pace=lerpf(1.0,vis_v/native,smoothstep(.1,.7,vis_v))
+ var run_v=vel.length()*.02 if action=="loco" else 0.0
+ vis_v=lerpf(vis_v,run_v,.3)
+ # Clip blend points sit at the clips' native speeds, so only the over-sprint range needs a time scale.
+ var pace=maxf(1.0,vis_v/6.6)
  man_tree.set("parameters/loco/space/blend_position",vis_v)
  man_tree.set("parameters/loco/speed/scale",pace)
  if action!=man_state:
   man_motion.travel(action)
   man_state=action
- veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.21)
- var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07*clampf(vis_v/4.2,0,1))))
+ var yaw_prev=veeran.rotation.y
+ veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.28)
+ turn_rate=lerpf(turn_rate,wrapf(veeran.rotation.y-yaw_prev,-PI,PI)*120.0,.2)
+ veeran.rotation.z=lerpf(veeran.rotation.z,clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
+ var lean=.16 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
  # Contact feedback: dust, impact shake and grip strain.
  bull_dust.global_position=bull.position-hvw*.55+Vector3(0,.06,0)
@@ -940,6 +966,6 @@ func draw_game(move):
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
- cue.text="WASD / arrows   Move      SHIFT   Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+ cue.text="WASD / arrows   Move      SHIFT   Sprint      E   Dodge           •           "+hint+"           •           P   Pause      R   Retry"
 
 const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you"}
