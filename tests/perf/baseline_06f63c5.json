@@ -1,0 +1,96 @@
+{
+  "draw_calls": 71.5263662511985,
+  "fps_mean": 59.481379034707,
+  "frame_ms_max": 70.2703323364258,
+  "frame_ms_p50": 16.6666660308838,
+  "frame_ms_p95": 16.6666660308838,
+  "frame_ms_p99": 20.3953342437744,
+  "frames": 1043,
+  "frames_over_17ms": 28,
+  "objects": 2218.0,
+  "phase_frames": {
+    "foot": 458,
+    "hump": 585
+  },
+  "physics_ms": 0.792003835091084,
+  "process_ms": 39.2906730584846,
+  "render_cpu_ms": 6.39894918695598,
+  "render_gpu_ms": 0.0,
+  "sections": {},
+  "spikes": [
+    [
+      91,
+      68.1,
+      "brake",
+      false
+    ],
+    [
+      92,
+      53.5,
+      "brake",
+      false
+    ],
+    [
+      146,
+      70.0,
+      "assess",
+      false
+    ],
+    [
+      184,
+      70.3,
+      "display",
+      false
+    ],
+    [
+      185,
+      26.4,
+      "display",
+      false
+    ],
+    [
+      281,
+      20.4,
+      "intimidate",
+      false
+    ],
+    [
+      401,
+      23.7,
+      "intimidate",
+      false
+    ],
+    [
+      529,
+      27.3,
+      "carry",
+      true
+    ],
+    [
+      656,
+      21.0,
+      "carry",
+      true
+    ],
+    [
+      776,
+      37.3,
+      "carry",
+      true
+    ],
+    [
+      779,
+      22.7,
+      "carry",
+      true
+    ],
+    [
+      905,
+      26.3,
+      "carry",
+      true
+    ]
+  ],
+  "static_mb_max": 194.213912963867,
+  "video_mb": 163.289408683777
+}

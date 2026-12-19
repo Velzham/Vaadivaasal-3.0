@@ -545,7 +545,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			act_t+=dt
 			if think_t<=0.0 and not knocked and not waiting:
 				think_t=tune.decision_dt
-				if commit(decide(p,d,dp,a),p):return
+				var pt=BullPerf.t0()
+				var pick=decide(p,d,dp,a)
+				BullPerf.add("brain.decide",pt)
+				if commit(pick,p):return
 			var spd_t=lerpf(95.0,205.0,ag)
 			if act=="pursue":spd_t=lerpf(230.0,320.0,ag)*speed_mult
 			if waiting:spd_t=BullMoves.hold_speed(self,d,spd_t)

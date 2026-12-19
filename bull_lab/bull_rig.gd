@@ -459,6 +459,11 @@ func switch_take(key:String):
 		if _take!="":_pending=false
 
 func _process_modification():
+	var pf=BullPerf.t0()
+	_modify()
+	BullPerf.add("rig.modify",pf)
+
+func _modify():
 	var sk=get_skeleton()
 	if sk==null:return
 	if not _ready_rig:_setup(sk)

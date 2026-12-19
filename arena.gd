@@ -1050,6 +1050,11 @@ func axis(a,c):
 
 func _physics_process(dt):
  if paused:return
+ var pf=BullPerf.t0()
+ _physics_body(dt)
+ BullPerf.add("arena.physics",pf)
+
+func _physics_body(dt):
  emph_tick(dt)
  cue_tick(dt)
  in_zone=false
@@ -1154,7 +1159,9 @@ func _physics_process(dt):
   brain.horn_grip=horn_weight>.5
  # The bull reads the player's action through its reaction delay (bull_tactics.gd).
  brain.player_action=BullMoveset.classify(brain,p,move,vel,dash>0,dodge_dir,grip and not caught,caught)
+ var pt=BullPerf.t0()
  brain.tick(dt,p,down,noise_r,move)
+ BullPerf.add("brain.tick",pt)
  if ai_debug.visible:
   ai_debug.note_action(brain.player_action)
   ai_debug.refresh(brain,caught)
