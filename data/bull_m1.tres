@@ -1,6 +1,8 @@
-[gd_resource type="Resource" script_class="BullParams" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="BullParams" format=3]
 
 [ext_resource type="Script" path="res://bull_lab/bull_params.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
+trot_period_slow = 0.81
+duty_walk = 0.69
