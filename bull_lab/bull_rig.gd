@@ -121,6 +121,8 @@ var _dewv:=Vector3.ZERO
 var _flank:=0.0
 var _flank_v:=0.0
 var _sink:=0.0
+var _overreach:=[false,false,false,false]
+const MAX_SINK:=0.06              # m the trunk may lower to keep a planted hoof in reach
 var _pitch_history:Array[Vector2]=[]
 var _travel:=0.0
 var _drive_w:=0.0
@@ -429,12 +431,32 @@ func reset_contacts():
 	_arena_action=""
 	_entry.clear()
 	stepping=false
+	_sink=0.0
+	_overreach=[false,false,false,false]
 	for key in ["Nostril flare","Muzzle tension"]:
 		if _shape.has(key):_mesh.set_blend_shape_value(_shape[key],0.0)
 
 func queue_arena_take(key:String,progress:float):
 	_arena_action=key
 	_arena_phase=progress
+	# A take refused at its first frame (a hoof still in the air) starts as soon as the legs allow.
+	if _pending and _initialised and _take=="":gesture(key)
+	if _take!="":_pending=false
+
+# Change the arena action without re-seating the hooves. Re-seating snaps every leg to neutral.
+var _pending:=false
+func switch_take(key:String):
+	_take=""
+	_arena_action=key
+	_entry.clear()
+	var sk=get_skeleton()
+	if sk!=null:_arena_origin=sk.global_transform.origin
+	for k in ["Nostril flare","Muzzle tension"]:
+		if _shape.has(k):_mesh.set_blend_shape_value(_shape[k],0.0)
+	_pending=key!=""
+	if _pending and _initialised:
+		gesture(key)
+		if _take!="":_pending=false
 
 func _process_modification():
 	var sk=get_skeleton()
@@ -574,6 +596,8 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 			if psi<duty:_armed[j]=true
 			var want=stepping and psi>=duty and _armed[j]
 			var forced=trail.length()>limit and _support(j)>=2
+			# A hoof the leg can no longer reach lifts at once. Lowering the trunk to it buries the bull.
+			if _overreach[j]:forced=true
 			# During acceleration the next diagonal may still be airborne.
 			# Release a trailing hoof before the blend can drag it beyond reach.
 			if stepping and gait>0.0 and trail.dot(v.normalized())< -maxf(0.54,eff*stance_t*0.51):forced=true
@@ -724,7 +748,8 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	compression+=_impact
 	var rise=0.5*span*tan(deg_to_rad(4.0))*rock
 	for k in 2:
-		var h=-0.018*_travel+_spring(_h[k],_hv[k],-0.012*maxf(0.0,drive_accel),2.1,0.82,dt).x
+		# Offsets only. The girdle spring below smooths them. Feeding _h back in here integrates and sinks the body.
+		var h=-0.018*_travel-0.012*maxf(0.0,drive_accel)
 		# Follow the ground under this girdle's hooves.
 		var gy=0.0
 		for j in [k*2,k*2+1]:
@@ -783,7 +808,9 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 func _support_height(sk:Skeleton3D,X:Transform3D,dt:float):
 	var inv=X.affine_inverse()
 	var drop=0.0
+	var cap=MAX_SINK/_s
 	for j in 4:
+		_overreach[j]=false
 		var g=_legs[j]
 		var target=inv*(foot[j]+Vector3.UP*g.hoof_h*_s)
 		if g.front:
@@ -796,7 +823,9 @@ func _support_height(sk:Skeleton3D,X:Transform3D,dt:float):
 		var diff=top-(target-g.pastern)
 		var reach=g.max_len-g.pastern.length()
 		var vertical=sqrt(maxf(0.0,reach*reach-diff.x*diff.x-diff.z*diff.z))
-		drop=maxf(drop,diff.y-vertical)
+		var need=diff.y-vertical
+		if need>cap*0.5:_overreach[j]=true
+		drop=maxf(drop,minf(need,cap))
 	_sink=maxf(drop,_sink*exp(-12.0*dt))
 	var com=sk.get_bone_global_pose(_id["com"])
 	com.origin.y-=_sink
