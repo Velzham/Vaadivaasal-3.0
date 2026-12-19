@@ -4,14 +4,15 @@ extends Node3D
 
 const HELP="""MODE  M manual / encounter   R reset   U panel
 BULL  W/S gear (stand walk trot canter gallop)  A/D turn  Space stop
-      P paw  T toss  N snort  H shake  G sniff  K hook  J kick
+      P paw  T toss  N snort  H shake  G sniff  K hook  J/L kick left/right  V buck  Y rear
 HUMAN arrows move (Shift runs)  left click: walk there
-CAM   right drag orbit  wheel zoom  1 side 2 front 3 hooves 4 head 5 wide 6 rear  F follow
+CAM   right drag orbit  wheel zoom  1 side 2 front 3 hooves 4 head 5 wide 6 rear 7 opposite  F follow
 TIME  [ slower  ] faster  \\ real time      VIEW  B skeleton  C contacts"""
 const SCALE=1.49
 const GEARS=[0.0,1.2,2.9,5.2,8.6]
 const GEAR_NAMES=["stand","walk","trot","canter","gallop"]
 const PRESETS={
+	"opposite":{"yaw":-PI*0.5,"pitch":0.12,"dist":6.0,"focus":0.95,"rel":true},
 	"side":{"yaw":PI*0.5,"pitch":0.12,"dist":6.0,"focus":0.95,"rel":true},
 	"front":{"yaw":0.65,"pitch":0.14,"dist":5.2,"focus":1.0,"rel":true},
 	"hooves":{"yaw":PI*0.5,"pitch":0.06,"dist":3.4,"focus":0.38,"rel":true},
@@ -307,13 +308,15 @@ func _build_ui():
 		row.add_child(btn)
 	var row2=HBoxContainer.new()
 	box.add_child(row2)
-	for g in ["paw","toss","snort","shake","sniff","hook"]:
+	var power_row=HBoxContainer.new()
+	box.add_child(power_row)
+	for g in ["paw","toss","snort","shake","sniff","hook","kick","kick_right","buck","rear"]:
 		var btn=Button.new()
-		btn.text=g
+		btn.text={"kick":"kick left","kick_right":"kick right"}.get(g,g)
 		btn.focus_mode=Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size",11)
 		btn.pressed.connect(func():rig.gesture(g))
-		row2.add_child(btn)
+		(power_row if g in ["kick","kick_right","buck","rear"] else row2).add_child(btn)
 	var row3=HBoxContainer.new()
 	box.add_child(row3)
 	for c in PRESETS:
@@ -411,8 +414,8 @@ func _preset(name:String):
 	var c=PRESETS[name]
 	cam_yaw=c.yaw
 	cam_pitch=c.pitch
-	cam_dist=c.dist
-	cam_focus_h=c.focus
+	cam_dist=maxf(c.dist,6.4) if scenario=="power" else c.dist
+	cam_focus_h=1.29 if scenario=="power" else c.focus
 	cam_rel=c.rel
 	cam_heading=motor.yaw
 	cam_focus=motor.pos+Vector3(0,cam_focus_h,0)
@@ -420,6 +423,7 @@ func _preset(name:String):
 # ------------------------------------------------------------------ input
 
 func _unhandled_input(e:InputEvent):
+	if scenario in ["acting","power"]:return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_M:_toggle_ai()
@@ -438,6 +442,9 @@ func _unhandled_input(e:InputEvent):
 			KEY_G:rig.gesture("sniff")
 			KEY_K:rig.gesture("hook")
 			KEY_J:rig.gesture("kick")
+			KEY_L:rig.gesture("kick_right")
+			KEY_V:rig.gesture("buck")
+			KEY_Y:rig.gesture("rear")
 			KEY_BRACKETLEFT:time_scale=maxf(0.1,time_scale-0.1);Engine.time_scale=time_scale
 			KEY_BRACKETRIGHT:time_scale=minf(1.0,time_scale+0.1);Engine.time_scale=time_scale
 			KEY_BACKSLASH:time_scale=1.0;Engine.time_scale=1.0
@@ -447,6 +454,7 @@ func _unhandled_input(e:InputEvent):
 			KEY_4:_preset("head")
 			KEY_5:_preset("wide")
 			KEY_6:_preset("rear")
+			KEY_7:_preset("opposite")
 	if e is InputEventMouseButton:
 		if e.button_index==MOUSE_BUTTON_RIGHT:drag=e.pressed
 		if e.button_index==MOUSE_BUTTON_WHEEL_UP and e.pressed:cam_dist=maxf(1.2,cam_dist*0.9)
@@ -617,14 +625,18 @@ func _human_to(p:Vector3,spd:float):
 	human_goal_speed=spd
 
 var _cue:=0
-const ACTS=["paw","snort","toss","sniff","shake","hook","kick"]
-const CUES=[12,87,135,180,266,320,382]
+const ACTS=["paw","snort","toss","sniff","shake","hook","kick","kick_right","buck","rear"]
+const CUES=[12,87,135,180,266,320,382,444,506,578]
 
 func _scenario_tick(dt:float):
 	var t=clock
 	match scenario:
-		"acting":
-			if _cue<ACTS.size() and t*30.0+0.001>=CUES[_cue]:
+		"acting","power":
+			var frame=t*30.0
+			if scenario=="power":
+				_cue=maxi(_cue,6)
+				frame+=CUES[6]-12
+			if _cue<ACTS.size() and frame+0.001>=CUES[_cue]:
 				rig.gesture(ACTS[_cue])
 				print("ACT ",ACTS[_cue]," ",rig._take)
 				_cue+=1

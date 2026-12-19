@@ -2,7 +2,7 @@
 Branch from feature/bull-engine 2863e73. Lab checkpoint 7dcf546. Arena, BullBrain and Phase A code unchanged. Not merged. WAITING FOR VISUAL APPROVAL.
 
 **Bull Lab** `godot --path . res://bull_lab/bull_lab.tscn`. Keys on screen. Stride03 (Kangayam) rig only.
-- Acting review only. LAB_SCENARIO=acting LAB_SECONDS=14.9 or P paw, N snort, T toss, G sniff, H shake, K hook, J kick at rest. Lab reads bull_lab/review/stride.json outside production import. Blender and movies in /Volumes/ViKiSSD/Production/builds/StrideAct.x5Xzsd/flow/review. Updated easing, facial motion, ears, breathing and six-link tail. Partial approval only.
+- Review only. LAB_SCENARIO=acting LAB_SECONDS=22.3 for ten clips or LAB_SCENARIO=power LAB_SECONDS=9.8 for J left kick, L right kick, V buck, Y rear. Camera 7 shows the opposite side. Data in bull_lab/review/stride.json. Blender and movies in /Volumes/ViKiSSD/Production/builds/StrideAct.x5Xzsd/power2/aligned.
 - Godot movie capture reports two WAV objects on exit. Walk remains unapproved.
 - bull_rig.gd: procedural SkeletonModifier3D. One phase clock, walk/trot/gallop footfall offsets that blend, hooves held at world points in stance, landing predicted at mid-stance, analytic leg IK (hind pantograph, fore carpus fold), girdle springs, gaze with refixation, ears, tail, dewlap, breathing (Flank expansion and Triceps bearing shape keys), gestures paw/toss/snort/shake/sniff/hook.
 - bull_motor.gd: Phase A physics in metres. bull_mind.gd: perception and states calm, notice, orient, assess, threaten, charge, brake, retreat, recover. Temperament, fatigue and arousal in bull_params.gd (all Lab sliders; Save writes data/bull_m1.tres).

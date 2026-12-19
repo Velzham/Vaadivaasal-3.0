@@ -140,9 +140,8 @@ func set_seed(seed:int):
 var _acting:Dictionary={}
 var _take:=""
 var _frame:=0.0
-var _anchor:=Vector3.ZERO
-var _actor_leg:=-1
-var _fold:=0.0
+var _anchors:Dictionary={} # released leg -> original world contact
+var _fold:=[0.0,0.0,0.0,0.0]
 var _entry:Dictionary={}
 var _entry_air:=0.0
 
@@ -155,6 +154,10 @@ func _load_acting():
 	for b in data.bones:
 		if not _id.has(b):return
 	for clip in data.clips.values():
+		if clip.has("pair"):
+			if int(clip.leg) not in [0,2] or clip.pair.size()!=clip.frames.size():return
+			for sample in clip.pair:
+				if sample.size()!=4:return
 		if clip.has("expression") and clip.expression.size()!=clip.frames.size():return
 		for row in clip.frames:
 			if row.size()!=data.bones.size()*4+9:return
@@ -223,17 +226,20 @@ func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
 		var q=rest.basis.get_rotation_quaternion()
 		var pose=sk.get_bone_rest(id)
 		pose.basis*=Basis(q.inverse()*rotation*q)
-		if bone=="com":pose.origin+=Vector3(a[-9],a[-8],a[-7]).lerp(Vector3(b[-9],b[-8],b[-7]),t)
+		if bone=="com":
+			# Blender exports translation in skeleton axes. Pose positions
+			# are relative to the rotated root, unlike world hoof anchors.
+			var travel=Vector3(a[-9],a[-8],a[-7]).lerp(Vector3(b[-9],b[-8],b[-7]),t)
+			var parent_basis=rest.basis*sk.get_bone_rest(id).basis.inverse()
+			pose.origin+=parent_basis.inverse()*travel
 		sk.set_bone_pose(id,_entry.get(bone,sk.get_bone_rest(id)).interpolate_with(pose,w))
 		i+=4
-	var j=_actor_leg
+	var j=int(clip.leg)
 	if j>=0:
-		var offset=Vector3(a[-6],a[-5],a[-4]).lerp(Vector3(b[-6],b[-5],b[-4]),t)
-		_fold=lerpf(a[-3],b[-3],t)
-		var at=_anchor+X.basis.orthonormalized()*offset
-		at.y=ground.call(at.x,at.z)+offset.y
-		foot[j]=at
-		planted[j]=offset.length_squared()<0.000001
+		_take_foot(X,j,a,b,-6,t)
+		if clip.has("pair"):
+			var pair=clip.pair
+			_take_foot(X,j+1,pair[int(_frame)],pair[mini(int(_frame)+1,last)],0,t)
 	for channel in ["Flank expansion","Nostril flare"]:
 		var idx=-2 if channel=="Flank expansion" else -1
 		if _shape.has(channel):
@@ -250,15 +256,26 @@ func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
 			match event[1]:
 				"scrape":scrape.emit(foot[j])
 				"land":footfall.emit(j,foot[j],5.0)
+				"land_pair":footfall.emit(j+1,foot[j+1],5.0)
 				"snort":
 					var muzzle=_rest["head"].affine_inverse()*Vector3(0.014,0.865,0.947)
 					snorted.emit(X*(sk.get_bone_global_pose(_id["head"])*muzzle))
 	if _frame>=last:
 		_take=""
-		_actor_leg=-1
-		_fold=0.0
+		_anchors.clear()
 
-## Start a gesture: paw, toss, snort, shake, sniff, hook. Gestures layer over locomotion and gaze.
+# Both sides use their own touchdown, fold, and terrain height. The primary
+# foot uses the final channels of the pose, its partner has a separate track.
+func _take_foot(X:Transform3D,j:int,a:Array,b:Array,i:int,t:float):
+	var start=Vector3(a[i],a[i+1],a[i+2])
+	var offset=start.lerp(Vector3(b[i],b[i+1],b[i+2]),t)
+	_fold[j]=lerpf(a[i+3],b[i+3],t)
+	var at:Vector3=_anchors[j]+X.basis.orthonormalized()*offset
+	at.y=ground.call(at.x,at.z)+offset.y
+	foot[j]=at
+	planted[j]=offset.length_squared()<0.000001
+
+## Foot actions start from a stable stance. The standing legs retain their anchors.
 func gesture(name:String):
 	if _take!="":return
 	if _acting.get("clips",{}).has(name):
@@ -268,10 +285,11 @@ func gesture(name:String):
 		_take=name
 		if _shape.has("Flank expansion"):_entry_air=_mesh.get_blend_shape_value(_shape["Flank expansion"])
 		_frame=0.0
-		_actor_leg=leg
-		if leg>=0:_anchor=foot[leg]
+		if leg>=0:
+			_anchors[leg]=foot[leg]
+			if _acting.clips[name].has("pair"):_anchors[leg+1]=foot[leg+1]
 		return
-	if name=="kick":return
+	if name in ["kick","kick_right","buck","rear"]:return
 	if name=="paw":
 		if stepping or _paw_leg>=0:return
 		_paw_leg=0 if _rng.randf()<0.5 else 1
@@ -416,16 +434,18 @@ func _process_modification():
 	var a_long=accel.dot(fwd)
 	for k in _gestures.keys():_gestures[k]+=dt
 
-	if _take!="" and _actor_leg>=0 and (v.length()>P.step_start or absf(yaw_rate)>0.1):
+	if not _anchors.is_empty() and (v.length()>P.step_start or absf(yaw_rate)>0.1):
 		for key in ["Nostril flare","Muzzle tension"]:
 			if _shape.has(key):_mesh.set_blend_shape_value(_shape[key],0.0)
-		_swing_from[_actor_leg]=foot[_actor_leg]
-		_swing_to[_actor_leg]=_neutral_world(_actor_leg,X)
-		_s_prog[_actor_leg]=0.0
-		_s_dur[_actor_leg]=0.16
-		_s_lift[_actor_leg]=0.04
-		_s_rush[_actor_leg]=false
-		_actor_leg=-1
+		for j in _anchors:
+			if planted[j]:continue
+			_swing_from[j]=foot[j]
+			_swing_to[j]=_neutral_world(j,X)
+			_s_prog[j]=0.0
+			_s_dur[j]=0.16
+			_s_lift[j]=0.04
+			_s_rush[j]=false
+		_anchors.clear()
 		_take=""
 	if _take!="":
 		if stepping or v.length()>P.step_start:_locomote(X,flat_x,v,v_long,a_long,dt)
@@ -887,13 +907,17 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 	var target:Vector3=inv*(foot[j]+Vector3.UP*g.hoof_h*_s)
 	var swing=0.0
 	if not planted[j]:
-		if j==_actor_leg:swing=_fold
+		if _anchors.has(j):swing=_fold[j]
 		elif j==_paw_leg:swing=clampf((foot[j].y-ground.call(foot[j].x,foot[j].z))/0.2,0,1)
 		else:swing=_swing_shape(j,"swing_fold",clampf(_s_prog[j],0,1),sin(PI*clampf(_s_prog[j],0,1)))
 	var speed_f=clampf(velocity.length()/6.0,0.35,1.0)
 	var curl=P.pastern_curl*pow(swing,1.3)*(0.6+0.4*speed_f)
 	var k=1 if g.front else 0
 	var top=sk.get_bone_global_pose(ids[k]).origin
+	var bucking=_take=="buck" and _anchors.has(j)
+	if bucking:
+		# Unroll the pastern on extension, then tuck it again for landing.
+		curl+=1.38*smoothstep(0.6,1.95,foot[j].y-_anchors[j].y)
 	var pastern=Basis(Vector3.RIGHT,curl)*g.pastern
 	var fet=target-pastern
 	var hp=fet-top
@@ -905,7 +929,7 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 	var len_low=0.0
 	var lam=0.0
 	if g.front:
-		flex=P.carpus_fold*pow(swing,1.2)*(0.55+0.45*speed_f)
+		flex=P.carpus_fold*pow(swing,1.2)*(1.26 if _take=="rear" else 0.55+0.45*speed_f)
 		# Keep the elbow under the ribcage. When the shoulder sinks,
 		# take up the extra length at the carpus before solving the elbow.
 		var rear_limit=g.hum_rest-_pitch-deg_to_rad(24.0)
@@ -922,7 +946,7 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 			var horiz=Vector2(hp.x,hp.z).length()
 			if horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
 	else:
-		var hf=P.hind_fold*swing*(1.0 if j==_actor_leg else clampf(gait-1.0,0,1))
+		var hf=P.hind_fold*swing*(1.0 if _anchors.has(j) else clampf(gait-1.0,0,1))
 		var w2=Vector2(L[0]+L[2]*cos(g.delta-hf),L[2]*sin(g.delta-hf))
 		a1=w2.length()
 		eps=-atan2(w2.y,w2.x)
@@ -930,11 +954,14 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 		var reach=(a1+L[1])*0.995
 		if hp.length()>reach and not planted[j]:
 			var horiz=Vector2(hp.x,hp.z).length()
-			if horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
+			if bucking:hp=hp.limit_length(reach)
+			elif horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
 	var c=hp.length()
 	var d=hp/c
 	var f=Vector3(0,0,1).slide(d).normalized()
-	var n=d.cross(f)
+	# A forward pole changes side when a hoof rises above the hip.
+	# Keep the hock in the same bending plane throughout the buck.
+	var n=Vector3.LEFT.slide(d).normalized() if bucking else d.cross(f)
 	var p1:Vector3
 	var p2:Vector3
 	var p3:Vector3
