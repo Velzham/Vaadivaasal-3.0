@@ -20,7 +20,7 @@ const SIDE=[1.0,-1.0,1.0,-1.0]          # +1 left (near, +X)
 const LEG_NAMES=["LF","RF","LH","RH"]
 const ZF=Vector3(0,0,1)                  # skeleton forward
 # Phase offsets [LF, RF, LH, RH]. Reference C16515/C13578 gallop: hind, hind, fore, fore, short suspension.
-const OFF_WALK=[0.25,0.75,0.0,0.5]      # lateral sequence LH LF RH RF
+const OFF_WALK=[0.75,0.25,0.0,0.5]      # lateral sequence LH LF RH RF
 const OFF_TROT=[0.5,0.0,0.0,0.5]        # diagonal pairs
 const OFF_GALLOP=[0.267,0.467,0.0,0.133] # C16515 catalogue contacts (frames 16,18,20,23 of a 15-frame stride)
 
@@ -64,7 +64,7 @@ var _body_len:=1.6
 var _t:=0.0
 
 # Locomotion state per leg
-var _off:=[0.25,0.75,0.0,0.5]
+var _off:=OFF_WALK.duplicate()
 var _swing_from:=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 var _swing_to:=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 var _s_prog:=[0.0,0.0,0.0,0.0]
@@ -302,13 +302,15 @@ func _process_modification():
 # ---------------------------------------------------------------- locomotion
 
 func _gait_period(g:float,v:float)->float:
-	var tw=lerpf(P.walk_period_slow,P.walk_period_fast,clampf((v-0.5)/1.4,0,1))
+	var tw=lerpf(P.walk_period_slow,P.walk_period_fast,smoothstep(0.4,1.45,v))
 	var tt=lerpf(P.trot_period_slow,P.trot_period_fast,clampf((v-1.5)/3.0,0,1))
 	var tg=lerpf(P.gallop_period_slow,P.gallop_period_fast,clampf((v-3.5)/5.5,0,1))
 	return lerpf(tw,tt,g) if g<=1.0 else lerpf(tt,tg,g-1.0)
 
 func _duty(v:float)->float:
-	return _gait_value(gait,P.duty_walk,P.duty_trot,lerpf(P.duty_gallop,P.duty_gallop_fast,clampf((v-4.0)/5.0,0,1)))
+	# Leave enough time to bring the hind hoof through as the forefoot lifts.
+	var walk_duty=maxf(0.56,P.duty_walk-0.09*smoothstep(0.4,1.4,v))
+	return _gait_value(gait,walk_duty,P.duty_trot,lerpf(P.duty_gallop,P.duty_gallop_fast,clampf((v-4.0)/5.0,0,1)))
 
 func _gait_value(g:float,a:float,b:float,c:float)->float:
 	return lerpf(a,b,g) if g<=1.0 else lerpf(b,c,g-1.0)
@@ -332,7 +334,7 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 	gait_name=("walk" if gait<0.5 else "trot" if gait<1.5 else "gallop") if stepping else "stand"
 	var T=_gait_period(gait,eff)
 	var duty=_duty(eff)
-	var lift=_gait_value(gait,P.lift_walk,P.lift_trot,P.lift_gallop)
+	var lift=_gait_value(gait,P.lift_walk*0.82,P.lift_trot,P.lift_gallop)
 	var yaw=atan2(X.basis.z.x,X.basis.z.z)
 	if stepping and not was:
 		# Start with the hoof that trails its girdle most, so the first step is the useful one.
@@ -359,6 +361,9 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 			if psi<duty:_armed[j]=true
 			var want=stepping and psi>=duty and _armed[j]
 			var forced=trail.length()>limit and _support(j)>=2
+			# During acceleration the next diagonal may still be airborne.
+			# Release a trailing hoof before the blend can drag it beyond reach.
+			if stepping and gait>0.0 and trail.dot(v.normalized())< -maxf(0.54,eff*stance_t*0.51):forced=true
 			if want or forced:
 				planted[j]=false
 				_swing_from[j]=foot[j]
@@ -497,7 +502,7 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var rock=_rock(phase,wg)*_travel
 	# The same load carries both ends down, then the planted pair pushes off.
 	var support=0.5*(load[0]+load[1]+load[2]+load[3])
-	var compression=ww*P.bob_walk*rock+wt*P.bob_trot*(0.5-support)*1.6+wg*P.bob_gallop*(0.47-support)
+	var compression=ww*P.bob_walk*0.35*rock+wt*P.bob_trot*(0.5-support)*1.6+wg*P.bob_gallop*(0.47-support)
 	var rise=0.5*span*tan(deg_to_rad(4.0))*rock
 	for k in 2:
 		var h=-0.018*_travel
@@ -604,12 +609,12 @@ func _spine(sk:Skeleton3D,body:Dictionary,v_long:float,dt:float):
 
 func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	_glance_t-=dt
-	var desired=_glance
+	var desired=_glance*(1.0-0.8*body.ww*_travel)
 	if _glance_t<=0.0:
 		_glance_t=P.look_every*(0.5+_rng.randf())
 		_glance=Vector2(_rng.randf_range(-0.9,0.9),_rng.randf_range(-0.45,0.12))*(1.0-0.7*clampf(absf(v_long)/2.0,0,1))
 		if _rng.randf()<0.25 and not stepping and attention<0.5:gesture(["shake","sniff","sniff"][_rng.randi()%3])
-	desired=_glance
+	desired=_glance*(1.0-0.8*body.ww*_travel)
 	if gaze_target!=Vector3.INF and attention>0.0:
 		var inv=X.affine_inverse()
 		var t=inv*gaze_target
@@ -648,6 +653,11 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	var last=_pitch_history[mini(1,_pitch_history.size()-1)]
 	var delayed=lerpf(first.y,last.y,clampf((lag-first.x)/maxf(last.x-first.x,0.00001),0,1))
 	pitch+=delayed*lerpf(P.nod_walk,P.neck_pump_gallop,body.wg)*12.0*_travel
+	# Carry the poll high and absorb the chest roll through the neck.
+	# The delayed nod remains visible without driving the nose into each step.
+	var carry:float=body.ww*_travel*(1.0-threat)*(1.0-attention)
+	pitch+=carry*(0.09-0.95*body.pitch-0.20*delayed)
+	roll-=_roll*carry*0.75
 	pitch-=P.gallop_head_low*body.wg*_travel
 	var g=_gesture_head(dt)
 	yaw+=g.x
