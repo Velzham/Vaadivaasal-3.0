@@ -1,3 +1,55 @@
+## Locomotion and personalities · feature/bull-engine · 19 December 2026
+Three tasks on top of the Phase A review. Not merged. Phase B not started. No rig, model or asset was replaced or downloaded. WAITING FOR VISUAL APPROVAL: nobody has judged the motion by eye in play. Evidence: build/review/bull-engine-locomotion (git-ignored, keep a copy): clips_before (12c67f1), clips_after, headless JSON for baseline 1301169, before and after, personality tables.
+
+**1. Locomotion.** All in the existing leg modifier (bull_emphasis.gd), the gait chooser and clip pacing.
+- Stance lock: a hoof whose stride cancels the body's travel is held at its world position. Body rotation is left out of the test, so hooves stay planted through a turn. A standing bull holds low hooves through a change of stance. The hoof lets go on lift, on forward swing or at the reach limit (fore 0.42 m, hind 0.32 m).
+- Gait follows the commanded cruise speed. A braking bull keeps one stride and slows it. No clip plays outside the speed its stride can match. Standing clips (brake, load, scan, escape start) no longer play while the body travels above 1.1 m/s.
+- Charge launch: the gallop now starts at matching pace from standstill (was clamped to 3.1 m/s stride speed).
+- Step-in-place turning applies only below 0.6 m/s.
+
+**Measure.** Stance = hoof within 2.5 cm of its ground level, vertical speed under 0.35 m/s, and not swinging forward under the body. Stance travel is slide. All other hoof travel is swing. Headless 120 Hz, seed 42, same rider, 60 s. m/s mean.
+| Bull | Stance slide moving: baseline 1301169 | Review 12c67f1 | Now | Change vs baseline | Standing: baseline | Now |
+|---|---|---|---|---|---|---|
+| fierce | 1.02 | 1.15 | 0.49 | -52% | 0.20 | 0.11 |
+| cunning | 1.62 | 1.22 | 0.41 | -75% | 0.17 | 0.10 |
+| loyal | 2.25 | 1.21 | 0.40 | -82% | 0.14 | 0.27 |
+| iron | 1.32 | 1.34 | 0.44 | -67% | 0.09 | 0.05 |
+| balanced | 1.47 | 1.25 | 0.52 | -64% | 0.13 | 0.07 |
+| calm | 1.34 | 1.19 | 0.49 | -63% | 0.15 | 0.10 |
+| bold | 2.15 | 1.31 | 0.59 | -72% | 0.18 | 0.08 |
+| mean | 1.60 | 1.24 | 0.48 | -70% | | |
+Target 70%: met on the mean of seven, met by three bulls, NOT met by fierce, iron, balanced and calm singly. Per gait now: gallop 0.34 to 0.87 (baseline 1.45 to 2.38), trot 0.17 to 0.50, walk 0.43 to 0.79, brake 0.29 to 0.85 (baseline 1.58 to 2.84). Swing travel 2.7 to 3.6 m/s, unchanged in kind. Locked hooves move about 0.1 to 0.3 m/s. Looser height-only measure (any low hoof) fell 50 to 83%.
+
+**2. Personalities.** One decision model. BullTuning.styles holds weights per style: utility offset per action, patience, charge gating, commitment, energy thrift, pause between charges, tolerance for a long hunt, learning rate, scouting. No scripted sequences.
+tests/bull_personality.gd, 12 seeds x 2 rider habits, 60 s, mean:
+| Style | First charge s | Charges | Watches | Feints | Circles | Rest s | Bout s | Learned |
+|---|---|---|---|---|---|---|---|---|
+| fierce before | 6.7 | 3.5 | 2.8 | 0.3 | 1.8 | 2.1 | 39 | 0.09 |
+| fierce now | 5.5 | 4.2 | 0.0 | 0.0 | 1.9 | 0.0 | 39 | 0.07 |
+| cunning before | 7.5 | 2.0 | 2.7 | 0.4 | 1.0 | 0.0 | 23 | 0.10 |
+| cunning now | 9.9 | 2.0 | 7.0 | 2.8 | 2.0 | 0.2 | 33 | 0.12 |
+| iron before | 6.6 | 3.0 | 1.7 | 0.7 | 1.0 | 0.0 | 38 | 0.10 |
+| iron now | 7.3 | 4.6 | 1.9 | 0.0 | 1.8 | 3.0 | 56 | 0.10 |
+| balanced (unchanged) | 6.6 | 2.0 | 2.7 | 0.0 | 1.0 | 0.0 | 23 | 0.09 |
+| loyal (unchanged) | none | 0 | 0 | 0 | 0 | 0 | 3.6 | 0 |
+Weakest pair of styles differed on 2 of 12 measures before, 5 now. With identical attributes (60,60,60,60) for every style: 0 before, 3 now. Fierce charges early and often, never watches, never rests. Cunning watches, scouts in a circle, feints, then picks two charges. Iron takes its time, rests, never feints and stays longest.
+Fairness after the change (12 seeds, hits per dodge when the rider repeats one side / next bout / after the rider varies): keen cunning 56% / 40% / 11% (was 48 / 38 / 7 on the old weights), keen fierce 34 / 22 / 10, bold fierce 9 / 9 / 8, iron 1 / 0 / 3. Learned values stay inside 0.25.
+
+**3. Verification.** PASS: 12 engine checks, grip both flanks, catch key and touch, six moves modes, evolution, arena_escape, scaffolding, cam, personality. Peak drive 6.8 to 8.2 m/s2, braking 8.5, lateral 6.3 to 7.2: unchanged. Capture freeze fix now VERIFIED: clips with 964 to 1129 undrawable frames kept changing picture (60 distinct frames of 60). NOT RUN: Android export of this state, device test, play by a person.
+
+**Remaining defects.**
+1. 70% is met on average, not for every bull (fierce 52%, calm 63%, balanced 64%, iron 67%).
+2. Largest remaining slide: low hooves in a tight circle at speed, the last 0.1 s of braking under 1.1 m/s, and the escape start.
+3. Shortest gait clip fell to 0.15 to 0.19 s (0.28 at the review). Cause: a stride is now dropped the moment it cannot match speed. Fewer changes per bout (2 to 6, was up to 13).
+4. Hind legs follow a planted hoof by swinging from the hip. At full reach the hoof can lift about 4 cm. Not checked by eye in motion.
+5. Hooves hold through paw and scrape displays until the reach limit. Check that pawing still reads.
+6. Loyal still runs straight out and never uses the decision model (existing entrance rule). Its weights only act if that rule changes.
+7. Cunning flutters between stalk and search every 0.5 s for about 4 s while it watches from range (alert near its threshold).
+8. Balanced equals the old behaviour and is close to fierce when attributes are equal (3 measures).
+9. Keen cunning bulls hit a rider who never varies 56% of the time. Fair by the variation test, harsh for a beginner.
+10. Walk slide rose for iron and balanced (0.35 to 0.43, 0.25 to 0.70): short walk phases between states.
+11. Earlier defects still open: grip fight cliff, bond values unused, no device test.
+
 ## Bull Engine review · feature/bull-engine · 19 December 2026
 Review of Phase A at 921eb16. Corrections in 56782fc. Not merged. Phase B not started. Evidence in build/review/bull-engine-review (git-ignored, keep a copy). "Before" clips are build/review/bull-engine/after (Phase A). "After" clips are build/review/bull-engine-review/clips.
 

@@ -240,7 +240,8 @@ func update_legs(sk:Skeleton3D):
 # existing rig only.
 var lock=1.0                 # set by the arena: 0 while the bull is lifted, thrown about or held
 var lock_w=0.0
-var lock_reach=.30           # m a planted hoof may trail or lead its authored place before it lets go
+var lock_reach=.42           # m a planted fore hoof may trail or lead its authored place before it lets go
+var lock_reach_hind=.32      # hind legs swing from the hip without changing length, so they reach less
 var lock_lift=.045           # m of rise above the plant height that ends the stance
 var lock_max_h=.17           # m above the bull's ground origin: never plant a raised hoof
 var lock_stand=2.5           # m/s extra hoof speed tolerated before a standing hoof lets go
@@ -265,7 +266,8 @@ func stance_lock(j:int,auth:Vector3,frame:Transform3D,inv:Transform3D,dt:float)-
 		auth_v[j]=lerpf(auth_v[j],Vector2(d.x,d.z).length()/dt,1.0-exp(-dt/.025))
 	auth_prev[j]=auth
 	origin_prev[j]=frame.origin
-	var ease=lock_reach/lock_ease/frame.basis.get_scale().x
+	var reach=lock_reach if j<2 else lock_reach_hind
+	var ease=reach/lock_ease/frame.basis.get_scale().x
 	if lock_w<=0.0:
 		planted[j]=false
 		carry[j]=carry[j].move_toward(Vector3.ZERO,dt*ease)
@@ -275,9 +277,9 @@ func stance_lock(j:int,auth:Vector3,frame:Transform3D,inv:Transform3D,dt:float)-
 	if planted[j]:
 		var off=plant_at[j]-world
 		off.y=0.0
-		if h>plant_h[j]+lock_lift or auth_v[j]>.5+.8*speed+stand or off.length()>lock_reach:
+		if h>plant_h[j]+lock_lift or auth_v[j]>.5+.8*speed+stand or off.length()>reach:
 			planted[j]=false
-			breaks+=1 if off.length()>lock_reach else 0
+			breaks+=1 if off.length()>reach else 0
 		else:
 			locked_s+=dt
 			carry[j]=(inv.basis*off)*lock_w
