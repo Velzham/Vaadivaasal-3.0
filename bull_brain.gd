@@ -170,6 +170,7 @@ func grab():
 
 # Rider let go, was thrown, or the hold failed.
 func release():
+	blind_t=0.0
 	ev_kind=""
 	threat=0
 	yaw_bump=0.0
@@ -221,13 +222,22 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	BullMoves.timers(self,dt)
 	if st in ["stalk","display","windup","charge","hook","recover","pivot","search","counter","intimidate","circle","kick","toss"]:hunt_t+=dt
 	if st!="carry":sense(dt,p,noise)
+	# Never turn a release or missed pass into an attack on a prone rider.
+	if (knocked or BullMoves.busy(self)) and st in ["display","windup","stalk","counter","intimidate","assess","pivot","search","circle"]:
+		spd=move_toward(spd,0,450*dt)
+		b+=hv()*spd*dt
+		clamp_inside()
+		root_mode=false
+		if st!="assess":go("assess",reaction)
+		set_clip("weight_shift",1.0,.22)
+		return
 	# It aims at Veeran only while alert; otherwise at the last place it sensed him.
 	var tp=p if (alert>=.5 or st in ["charge","hook"]) else known
 	var d=b.distance_to(tp)
 	var dp=b.distance_to(p)
 	var a=ang_to(tp)
 	# Blind-spot reaction: if he lingers in the blind zone without grabbing, the bull spins on him.
-	if zone_geometry(p) and catchable(p):blind_t+=dt
+	if st!="recover" and not knocked and zone_geometry(p) and catchable(p):blind_t+=dt
 	else:blind_t=maxf(0.0,blind_t-dt*2.0)
 	var react=reaction*(1.0+.5*fatigue) if alert>=.5 else 1.6
 	if blind_t>react and st in ["stalk","display","windup","pivot","search","assess","intimidate"] and not BullMoves.busy(self):
@@ -406,6 +416,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.8,.12)
 				face(a,4.2,dt)
 			if t<=0:
+				if knocked or BullMoves.busy(self):
+					leaving=false
+					go("assess",reaction)
+					return
 				if leaving:
 					leaving=false
 					if fatigue>.55 or entrance=="run":return begin_escape()

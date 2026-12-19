@@ -259,7 +259,7 @@ func field():
    add_child(combined)
 
 var ease_curve=Curve.new()
-const FADE={"fall>getup":.05,"getup>loco":.28,"loco>brace":.26,"brace>loco":.30,"loco>dodge":.07,"dodge>loco":.20,"loco>hold":.10,"hold>loco":.30,"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,"brace>run":.16,"run>brace":.18,
+const FADE={"hold>fall":.32,"fall>getup":.05,"getup>loco":.28,"loco>brace":.26,"brace>loco":.30,"loco>dodge":.07,"dodge>loco":.20,"loco>hold":.10,"hold>loco":.30,"stand>run":.20,"run>stand":.24,"stand>brace":.26,"brace>stand":.30,"brace>run":.16,"run>brace":.18,
 "run>dodge":.07,"dodge>run":.16,"stand>dodge":.07,"dodge>stand":.20,"brace>dodge":.06,"dodge>brace":.18,
 "run>hold":.10,"stand>hold":.10,"brace>hold":.08,"dodge>hold":.08,"hold>stand":.34,"hold>run":.26,"hold>brace":.30,"hold>dodge":.10,
 "breathe>load":.34,"load>breathe":.40,"load>dash":.10,"dash>carry":.16,"carry>dash":.16,"carry>breathe":.45,"dash>breathe":.40,"breathe>dash":.12,"load>carry":.14,"carry>load":.30,"dash>load":.30,"breathe>carry":.14}
@@ -494,6 +494,7 @@ var pitch=0.0
 var last_speed=0.0
 var last_heading=0.0
 var body_lag=0.0
+var recovering_step=false
 var release_offset=Vector3.ZERO
 var rider_roll=0.0
 var hump_follow=Vector3.ZERO
@@ -1044,6 +1045,9 @@ func _physics_process(dt):
   else:
    var tv=move*(SNEAK_V if sneaking else (SPRINT_V if sprint else RUN_V))
    var rate=ACC if tv.length()>.1 else DEC
+   if recovering_step:
+    rate=315.0
+    if vel.length()<28 or move.length()>.1:recovering_step=false
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
    vel=vel.move_toward(tv,rate*dt)
   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
@@ -1108,12 +1112,13 @@ func _physics_process(dt):
     thrown_count+=1
     # Release along the last impulse and carry momentum into the fall.
     var outward=Vector2(-hvp.y,hvp.x)*side_lock
-    p=(b+outward*27.5).clamp(Vector2(30,30),Vector2(830,460))
-    vel=outward*138.0+hvp*minf(brain.spd,90.0)
+    p=(b+outward*38).clamp(Vector2(30,30),Vector2(830,460))
+    vel=outward*(105+50*imbalance)+hvp*minf(brain.spd,90.0)
     jump_t=0.0
     missed=true
     caught=false
     fall_t=1.45
+    BullMoves.rider_down(brain,fall_t+.7)
     shake=.1
     brain.release()
   else:
@@ -1121,15 +1126,24 @@ func _physics_process(dt):
    caught=false
    var clear=Vector2(-hvp.y,hvp.x)*side_lock
    p=(b+clear*40).clamp(Vector2(30,30),Vector2(830,460))
-   vel=hvp*minf(115,brain.spd*.65)+clear*60
+   vel=hvp*minf(115,brain.spd*.72)+clear*(sqrt(630.0*54.0*brain.reach)+25*imbalance)
+   # At the rail redirect the recovery stride behind the shoulder.
+   var stride_end=p+vel*vel.length()/630.0
+   if stride_end!=stride_end.clamp(Vector2(30,30),Vector2(830,460)):
+    vel=clear*35-hvp*sqrt(630.0*88.0*brain.reach)
+   recovering_step=true
    cooldown=maxf(cooldown,.24+.3*imbalance)
-   if imbalance>.65:fall_t=.32
+   if imbalance>.65:
+    recovering_step=false
+    fall_t=1.05
+    BullMoves.rider_down(brain,fall_t+.7)
    brain.release()
   if brain.escaped and outcome=="":outcome="escaped"
  else:
   prev_brain_survived=0
   in_zone=brain.catchable(p) and not down
   if (grip or catch_buffer>0) and in_zone and dash<.12:
+   recovering_step=false
    caught=true
    horn_tried=false
    var flank=1 if rel.dot(Vector2(-hvp.y,hvp.x))>=0 else -1
@@ -1397,9 +1411,9 @@ func draw_game(move):
   man_tree.set("parameters/sneak/pace/scale",1.31*quiet)
  if fall_t>0:
   fall_t-=1.0/120.0
-  if thrown and launch_t<=0:veeran.position.y+=.23*sin(PI*clampf((1.45-fall_t)/.43,0,1))
+  if fall_t>1.0 and launch_t<=0 and vel.length()>10:aim=-vel.normalized()
   action="fall"
-  aim=Vector2(-hvw.x,-hvw.z)
+  if launch_t>0 or not thrown:aim=Vector2(-hvw.x,-hvw.z)
   if fall_t<=0:getup_t=.7
  elif getup_t>0:
   getup_t-=1.0/120.0
