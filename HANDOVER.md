@@ -1,3 +1,49 @@
+## Living bull engine · feature/bull-engine-living · 20 December 2026
+
+Goal: the most believable bull within the hardware budget. Improve the engine; do not rebuild it. Phases A (performance) and B (readable behaviour) only. Phases C (hump weight shift) and D (advanced AI) are not started. Preserve the uncommitted `data/bull_m1.tres`.
+
+### Commits
+- `9dcb438` rig sinking fix and `tests/bull_ground.gd`.
+- `669fac2` rig owns the grounded bull; move data, tactics, F3 overlay, `tests/bull_moveset.gd`, `tests/bull_tactics.gd`, `tests/bull_turn_legs.gd`.
+- `8d36eef` `bull_perf.gd` section timer (`VV_PROFILE=1`), `tests/perf_baseline.gd`, baselines in `tests/perf/`.
+- Phase B commit: data-driven tells, delayed charge steering, `tests/bull_pacing.gd`.
+
+### Phase A · performance (Mac M3 8 GB, 1280×720, compatibility renderer)
+Run: `VV_NO_SAVE=1 VV_PROFILE=1 MODE=key PERF_OUT=/path/out.json godot --path . -s tests/perf_baseline.gd`. `VSYNC=0` uncaps the frame rate. The run plays the scripted catch round (about 15 s, foot and hump).
+
+| Measure | 06f63c5 | 669fac2 | Phase B |
+|---|---|---|---|
+| FPS mean (vsync) | 59.5 | 59.4 | 59.3 |
+| Frame p99 ms | 20.4 | 22.0 | 20.9 |
+| Render CPU ms | 6.4 | 6.5 | 6.4 |
+| Physics ms per frame | 0.79 | 0.81 | 0.89 |
+| Draw calls | 72 | 75 | 74 |
+| Static memory MB | 194 | 195 | 195 |
+| Process RSS MB | — | 314–463 | — |
+
+Section cost per call: arena physics 0.15 ms, brain tick 0.03 ms, rig modify 0.16 ms, decision 0.16 ms. The bull is not a bottleneck. The only measured defect is 3–4 first-use hitches of 50–70 ms per round at brake, assess and display. Cause: shader and particle compile on first draw. A warm-up pass that draws every effect once removed them in two runs of three; the third run still hitched. Reverted as unreliable. Next options: Godot ubershader / pipeline cache settings, or a hidden warm-up during the gate countdown. Update frequencies were not split: the AI costs under 0.1 ms, so the change has no measured benefit. Device numbers for Android are NOT RUN.
+
+### Phase B · readable behaviour
+- Tells: `tell` block in `data/bull_moveset.json`. Tell = windup × lerp(1, 0.7, aggression) × difficulty (easy 1.3, normal 1.0, hard 0.85), floor 0.2 s. Chained charge ×0.5, after a circle the full calm tell. Hook horns go live only after the hook tell (was 0.13 s, now 0.2 s). Hump moves still use the fixed `BullBrain.TELE` 0.5 s (Phase C).
+- Perception: `BullTactics.observe` keeps player positions; the charge steers at `seen_p` (one reaction time old: 0.18–0.36 s by arivu) plus the learned dodge-side lead. The bull cannot follow an input it has not yet seen; it can still predict a habit.
+- `tests/bull_pacing.gd` (PROFILE=bold|cunning|calm, SEED, DODGE_M, MIX) plays 60 s against a circling, sidestepping player with gates: tell ≥ floor, attack share ≤ 35%, gap ≥ 2 s, non-attack behaviour between attacks, a 2.5 m sidestep beats most charges.
+
+| Profile (seeds 3, 9) | Charge tell before → after | Attacks/min | Attack share | Hits on a timed dodge before → after |
+|---|---|---|---|---|
+| bold | 0.28 → 0.37 s | 5–6 | 0.15–0.25 | 1 → 2 |
+| cunning | 0.55 → 0.55 s | 4–5 | 0.09–0.14 | 3 → 1 |
+| calm | 0.42 → 0.46 s | 4–5 | 0.16 | 0 → 1 |
+
+Dodge timing against a bold bull (hits/charges): 1.5 m 2/7, 2.5 m 0/6, 4.2 m 4/7. Too early is tracked, too late is caught, the window works.
+
+### Tests (Phase B tree)
+PASS: arena_rig (60 fps), moves natural/toss/kick/kick_dodge/circle/intimidate, arena_escape, evolution, grip ±1 (30 fps, 468 samples), bull_ground 7/23, bull_turn_legs 7/23, bull_moveset, bull_tactics, round_catch key, bull_pacing ×6.
+FAIL: `tests/bull_engine.gd` check 5. Late charges now reach the fatigue cap (7.40 m/s); the check needs < 95% of early tops (7.41). Cause: dodged charges run their full length; early charges are held by the per-charge ramp `310+26*charges`. Fatigue already lowers acceleration and top speed (12 m sprint 2.09 → 2.45 s). Options: raise `fatigue_speed` 0.38 → 0.45, or cap the per-charge ramp. Owner decision.
+Note: run grip at `--fixed-fps 30`; at 60 or 120 it reports too few samples on every commit including `06f63c5`.
+
+### Known limits
+- Human play NOT RUN. Reactive leans may be recorded as habits. Difficulty is set only in data (`tactics.difficulty`), not from the menu. Intimidate and root choices are still random draws. Carry still clips.
+
 ## Playable arena checkpoint · 20 December 2026
 
 Gameplay is frozen at `c04624a` on `feature/bull-engine-m1` (docs at `af701f5`). Keep this branch intact. No worktree has it checked out. `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-kangayam` is on `feature/kangayam-live` at the same commit and holds the local tuning. The `-scaffolding` worktree now holds newer work on `feature/kangayam-bull-arena` (`5e9565d`); do not use it for this checkpoint. No merge or production acceptance. The dated Lab notes below predate the arena integration.

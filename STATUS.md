@@ -1,3 +1,14 @@
+## Living bull engine · feature/bull-engine-living · 20 December 2026
+
+Branch from `06f63c5`. Not merged. Improves the existing engine; no rebuild. Phase A and Phase B done; one engine check open.
+
+- **Fixed** bull sinking (pelvis −3.8 m) and leg slide in turns (owner switches 19 → 3, sliding frames 185 → 16). The rig owns every grounded frame.
+- **Added** data-driven move table, tactics layer, F3 AI overlay (`data/bull_moveset.json`, `bull_moveset.gd`, `bull_tactics.gd`, `bull_ai_debug.gd`).
+- **Phase A** baseline in `tests/perf/`. Mac M3, 1280×720, vsync: 59.4 FPS mean, render CPU 6.4 ms, physics 0.8 ms, bull AI + rig < 0.4 ms per frame. Bottleneck: first-use shader compile hitches (50–70 ms) at brake, assess and display. Present in `06f63c5`. Not fixed.
+- **Phase B** attack warnings come from data per move and difficulty, never below 0.2 s. A charging bull steers at the player as seen one reaction time ago, plus its learned habit lead. A dodge in the timing window works.
+- **FAIL** `tests/bull_engine.gd` check 5 (late charge top 7.40 m/s against a 7.41 limit). Owner decision needed. See HANDOVER.md.
+- **NOT RUN** human play, Android device performance.
+
 ## Arena M1 checkpoint · 20 December 2026
 
 **Gameplay commit `c04624a`, documented at `af701f5` on `feature/bull-engine-m1`.** No worktree has this branch checked out. Play from `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-kangayam` (`feature/kangayam-live`, same commit `af701f5` when recorded). The `-scaffolding` worktree now holds newer work on `feature/kangayam-bull-arena`. Integrated into the playable arena. Awaiting owner visual acceptance before merge or release. Earlier Lab-only entries below are historical.

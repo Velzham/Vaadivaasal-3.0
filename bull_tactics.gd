@@ -15,6 +15,8 @@ var delay:=.3
 var rage:=0.0
 var tired:=0.0
 var _seen:Array=[]                 # [time, action] in observation order
+var _pos:Array=[]                  # [time, player position] for the delayed view
+var seen_p:=Vector2.INF            # player position as the bull sees it now (delayed)
 var perceived:="idle"              # player action as the bull sees it now (delayed)
 var responses:={"foot":{},"hump":{}}   # decayed counts of the player's answer to an attack
 var _used:={}                      # move -> decayed recent use
@@ -42,8 +44,13 @@ func enabled()->bool:return bool(T.get("enabled",true))
 # ------------------------------------------------------------------ perception
 
 # Called every tick with the player's true action. The bull only acts on what it saw `delay` seconds ago.
-func observe(dt:float,action:String,fatigue:float):
+func observe(dt:float,action:String,fatigue:float,p:Vector2=Vector2.INF):
 	clock+=dt
+	# The bull steers at where it last saw the player, one reaction time ago, not at the live input.
+	if p!=Vector2.INF:
+		_pos.append([clock,p])
+		while _pos.size()>1 and _pos[1][0]<=clock-delay:_pos.pop_front()
+		seen_p=_pos[0][1]
 	if _seen.is_empty() or _seen.back()[1]!=action:_seen.append([clock,action])
 	while _seen.size()>1 and _seen[1][0]<=clock-delay:_seen.pop_front()
 	if _seen[0][0]<=clock-delay:perceived=_seen[0][1]

@@ -52,10 +52,15 @@ static func payoff(id:String,action:String,side:float=1.0)->float:
 	return NAN if v==null else float(v)
 
 # Visible tell length. Shrinks with skill 0..1, never below the floor and never zero.
-static func tell_time(id:String,skill:float,phase:String="foot")->float:
+static func tell_time(id:String,skill:float,phase:String="foot",scale:float=1.0)->float:
 	var t=data().get("tell",{})
-	var w=timing(id,phase).windup*lerpf(1.0,float(t.get("skill_scale_min",.6)),clampf(skill,0,1))
+	var diff=float(t.get("difficulty",{}).get(str(data().get("tactics",{}).get("difficulty","normal")),1.0))
+	var w=timing(id,phase).windup*lerpf(1.0,float(t.get("skill_scale_min",.6)),clampf(skill,0,1))*diff*scale
 	return maxf(w,maxf(float(t.get("min_s",.18)),.05))
+
+# Context scale for a tell, from the tell block (circle_s, chain_s).
+static func tell_scale(key:String)->float:
+	return float(data().get("tell",{}).get(key,1.0))
 
 static func validate():
 	var acts:Array=_data.get("player_actions",[])

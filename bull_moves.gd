@@ -140,7 +140,7 @@ static func tick(b,dt:float,p:Vector2):
 				return b.begin_hook()
 			if b.t<=0.0:
 				b.displays=0
-				b.go("windup",lerpf(.5,.32,ag))
+				b.go("windup",b.tell("charge"))
 		"circle":
 			var rel=b.b-p
 			var th=atan2(rel.y,rel.x)
@@ -158,7 +158,8 @@ static func tick(b,dt:float,p:Vector2):
 				b.go("stalk")
 			elif b.mv.sweep>=CIRCLE_SWEEP or b.t<=0.0:
 				b.feints=1
-				b.go("windup",.55)
+				# After a circle the bull resets its whole stance: full tell, whatever its aggression.
+				b.go("windup",b.tell("charge",BullMoveset.tell_scale("circle_s"),0.0))
 		"kick":
 			b.mv.et+=dt
 			b.drive(0.0,dt)

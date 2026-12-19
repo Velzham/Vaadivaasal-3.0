@@ -36,6 +36,7 @@ var spin=0.0           # carry: heading drift
 var buck_t=0.0
 var buck_roll=0.0
 var gore_open=false    # true while horns/charge can hurt
+var hook_tell:=.18      # seconds of hook lunge before the horns are live
 var after_skid=true
 var turn_dir=1.0
 var log={}
@@ -227,6 +228,12 @@ func note(k:String):
 
 static func wrap_a(a:float)->float:
 	return fposmod(a+PI,TAU)-PI
+
+# Visible warning before an attack, from data/bull_moveset.json: shorter for an aggressive bull, never below the floor.
+# skill<0 uses the bull's aggression; skill=0 gives the full tell of a calm bull.
+func tell(id:String,scale:float=1.0,skill:float=-1.0)->float:
+	if skill<0.0:skill=ai.aggression() if ai!=null else .5
+	return BullMoveset.tell_time(id,skill,"foot",scale)
 
 func face(target:float,rate:float,dt:float):
 	# Planted turns at low speed. At pace the turn radius is r = v2 / a_lat, so the rate is a_lat / v.
@@ -430,7 +437,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		see_t=0.0
 		for k in pref:pref[k]*=1.0-tune.memory_decay*tune.decision_dt
 	BullMoves.timers(self,dt)
-	tactics.observe(dt,player_action,fatigue)
+	tactics.observe(dt,player_action,fatigue,p)
 	var cur:String=BullMoveset.current(self).id
 	if cur!=_cur_move:
 		if _cur_move!="":tactics.attack_ends()
@@ -601,7 +608,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					enter_display()
 				else:
 					displays=0
-					go("windup",lerpf(.48,.26,ag))
+					go("windup",tell("charge"))
 		"windup":
 			drive(0.0,dt)
 			b+=hv()*spd*dt
@@ -635,7 +642,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			# Curving charge: it keeps steering toward the rider, less when it is nearly on him (committed).
 			# Learned habit: shift the line toward the side this rider keeps dodging to. Bounded, so a changed habit beats it.
 			var committed=clampf(d/170.0,.3,1.0)
-			if d>110.0:a=ang_to(tp+Vector2(-sin(h),cos(h))*model.dodge*model.repeat*tune.aim_bias_max)
+			# Steer at the delayed view of the rider: a sidestep inside one reaction time beats the horns.
+			# Prediction is allowed: the learned habit leads the line toward the side he usually steps to.
+			var sp=tactics.seen_p if tactics.seen_p!=Vector2.INF else tp
+			a=ang_to(sp+Vector2(-sin(h),cos(h))*model.dodge*model.repeat*tune.aim_bias_max)
 			face(a,(1.1+1.3*ag+.6*cun)*committed,dt)
 			var step=spd*dt
 			b+=hv()*step
@@ -656,7 +666,8 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			drive(70.0 if lunge else 0.0,dt)
 			b+=hv()*spd*dt
 			face(ang_to(p),3.5,dt)
-			gore_open=t<.42 and t>.1
+			# The horns are live after the hook tell and stop .1 s before the move ends.
+			gore_open=t<.55-hook_tell and t>.1
 			yaw_bump=(.5*sin(PI*(1.0-t/.55)))*turn_dir
 			set_clip("horn_sweep",1.0,.1)
 			if t<=0:
@@ -698,7 +709,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 						return begin_hook()
 					feints=1
 					displays=0
-					go("windup",.22)
+					go("windup",tell("charge",BullMoveset.tell_scale("chain_s")))
 				else:
 					chain=0
 					go("stalk")
@@ -815,6 +826,7 @@ func on_gore():
 
 func begin_hook():
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
+	hook_tell=minf(tell("hook"),.35)
 	hook_cd=lerpf(1.8,.9,ai.aggression())
 	hit_flag=false
 	idle_t*=.5
@@ -946,7 +958,7 @@ func commit(pick:String,p:Vector2)->bool:
 		"feint":
 			force_feint=true
 			charge_cd=maxf(charge_cd,.8)
-			go("windup",.3)
+			go("windup",tell("feint"))
 		"circle":
 			BullMoves.begin_circle(self,p)
 		"hook":
