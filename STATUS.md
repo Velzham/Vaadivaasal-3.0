@@ -1,3 +1,7 @@
+## Arena evolution · feature/arena-evolution · 19 December 2026
+Based on Agy’s 558c971. One assigned opponent, four entrance styles, fatigue, defensive tracking, momentum-sensitive grip and release, keyed rider flights, reactive gallery, spatial bell and percussion cues, and individual bull records. Original assets unchanged.
+PASS Godot 4.8 desktop rendered keyboard win, headless touch win, full escape, entrance and recovery checks, both grip flanks, toss, kick, kick dodge, circle, intimidation, scaffolding and isolated persistence. NOT RUN physical mobile devices, export or performance certification. Remaining work includes visual contact review, refined pen characters, recorded announcements and traditional instruments.
+
 # Vaadi Vaasal — Project Status
 
 ## Current Milestone (`feature/game-scaffolding`)

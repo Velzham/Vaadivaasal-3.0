@@ -1,3 +1,8 @@
+## Arena evolution · feature/arena-evolution · 19 December 2026
+Continue here from Agy’s 558c971. The least-played bull is assigned with ID breaking ties. Changing the management selection leaves the bout intact. Next bout returns through pre-match. Bull reputation gains 3 for escape and 1 for being held. Legacy wins still count Veeran wins. No main merge.
+Gate timing, grip, flight and career checks passed. Use VV_NO_SAVE=1 godot --headless --path . --fixed-fps 120 -s tests/arena_escape.gd and tests/evolution.gd. Run tests/grip.gd at 30 fps for SIDE=1 and -1. The pose harness supplies taps. tests/round_catch.gd exercises input separately with MODE=key or touch. Use an isolated VV_SAVE_PATH for save_persistence.gd.
+Review sliding and intersections across builds and devices. Runtime rig changes only. Gate staff use the gallery mesh. Announcements are captions and music cues are synthesized. Reviewed existing footage annotations and rendered gameplay, no new source footage pass or production art approval.
+
 ## Game Scaffolding & Career Loop · feature/game-scaffolding
 Launch on macOS from this worktree: `godot --path /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-scaffolding` (launches `res://screens/splash.tscn`).
 All 17 screens (A–Q) are implemented, connected, and verified on macOS M3 (`1280×720` OpenGL Compatibility). Existing arena gameplay, camera, controls, IK, animations, and balance remain intact (`arena.gd` adds only event/bull integration, real match telemetry counters, pause overlay hook, settings scale hooks, and `MatchResultOverlay`).
