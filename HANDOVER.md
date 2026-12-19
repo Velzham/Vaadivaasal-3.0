@@ -37,7 +37,7 @@ Regressions PASS: grip both flanks, round_catch key and touch (won, six moves), 
 5. Hard limits hunt_limit and max_charges still force the escape. Keep or let utility alone decide.
 
 **Functional defects and limits.**
-- Movie capture stalled in 4 of 9 recordings (picture frozen, simulation continued). Seen on the old and new code. Cause not established; suspected window occlusion. The delivered clips passed a 10-sample distinct-frame check. Watch for a frozen picture in manual play.
+- Movie capture stalled in about half of the recording runs (picture frozen, simulation continued). Seen on the old and new code. Cause not established; suspected window occlusion. The delivered clips passed a 10-sample distinct-frame check. Watch for a frozen picture in manual play.
 - The grip "stop" move now sheds speed at 8.5 m/s2, was 18 m/s2. Arena grip strain from that move is lower. Retune strain if the hold feels easy.
 - Accumulated fatigue reaches 1.0 near 150 s. Bouts end by 38 s, so this shows only in long test runs.
 - No Chellappa literature notes or decision register on disk. Behaviours follow the approved existing set. No literary reference was invented.
