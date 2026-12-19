@@ -1,9 +1,9 @@
 ## Arena M1 checkpoint · 20 December 2026
 
-**Gameplay commit `c04624a` on `feature/bull-engine-m1`** in `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-scaffolding`. Integrated into the playable arena. Awaiting owner visual acceptance before merge or release. Earlier Lab-only entries below are historical.
+**Gameplay commit `c04624a`, documented at `af701f5` on `feature/bull-engine-m1`.** No worktree has this branch checked out. Play from `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-kangayam` (`feature/kangayam-live`, same commit `af701f5` when recorded). The `-scaffolding` worktree now holds newer work on `feature/kangayam-bull-arena`. Integrated into the playable arena. Awaiting owner visual acceptance before merge or release. Earlier Lab-only entries below are historical.
 
-- **Play** from this worktree with `VV_NO_SAVE=1 godot --path . res://arena.tscn`. Press Space to start, steer with WASD or arrows, hold Space beside the shoulder and follow the lean and tap prompts.
-- **Android debug build** at `/tmp/m1arena.dbDfBE/VaadiVaasal-M1.apk`. Temporary directory also contains ten review stills and `manifest.sha256`. Build includes uncommitted local gait tuning.
+- **Play** from the `-kangayam` worktree with `VV_NO_SAVE=1 godot --path . res://arena.tscn`. Press Space to start, steer with WASD or arrows, hold Space beside the shoulder and follow the lean and tap prompts.
+- **Android debug build** at `/tmp/m1arena.dbDfBE/VaadiVaasal-M1.apk`. Temporary directory also contains ten review stills and `manifest.sha256`. Build includes uncommitted local gait tuning held in the `-kangayam` worktree. `/tmp` can be cleared: copy the APK to durable storage before you rely on it.
 - **Implemented** grounded walk, trot and gallop plus paw, snort, sniff, toss, hook, rear, left and right hind kicks, shake and buck. Gameplay drives timing, grip and effects.
 - **Prior PASS** rendered and headless arena rig checks, both grip sides, six movement scenarios, engine, escape, winning round and Android debug export with three data files compared byte for byte.
 - **NOT RUN** physical Android play and performance. Review turn contact, gait transitions, support hoof sliding and rider alignment on both sides. See HANDOVER.md for evidence, remaining motion defects and continuation instructions.

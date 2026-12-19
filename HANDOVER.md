@@ -1,13 +1,14 @@
 ## Playable arena checkpoint · 20 December 2026
 
-Gameplay is frozen at `c04624a` on `feature/bull-engine-m1`. Keep this branch intact. No merge or production acceptance. The dated Lab notes below predate the arena integration.
+Gameplay is frozen at `c04624a` on `feature/bull-engine-m1` (docs at `af701f5`). Keep this branch intact. No worktree has it checked out. `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-kangayam` is on `feature/kangayam-live` at the same commit and holds the local tuning. The `-scaffolding` worktree now holds newer work on `feature/kangayam-bull-arena` (`5e9565d`); do not use it for this checkpoint. No merge or production acceptance. The dated Lab notes below predate the arena integration.
 
 ### Play and inspect
 
 Use Godot 4.8 with ViKiSSD mounted. Run one command after changing directory.
 
 ```sh
-cd /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-scaffolding
+cd /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-kangayam
+git log --oneline -1   # expect af701f5
 VV_NO_SAVE=1 godot --path . res://arena.tscn
 VV_NO_SAVE=1 godot --path .
 VV_NO_SAVE=1 godot --path . res://bull_lab/bull_lab.tscn
@@ -15,9 +16,9 @@ VV_NO_SAVE=1 godot --path . res://bull_lab/bull_lab.tscn
 
 These open the arena directly, the normal menu and the isolated Bull Lab respectively. Space starts a round. Use WASD or arrows to move, Shift to sprint, E to dodge and P or Esc to pause. Approach the shoulder, hold Space to catch, then follow the lean and tap prompts. On touch use the movement and hold controls.
 
-The verified debug APK is `/tmp/m1arena.dbDfBE/VaadiVaasal-M1.apk` (123 MB). Use that filename. The earlier `m1.apk` omitted the actions. The temporary folder holds ten PNGs including `paw.png`, `snort.png`, `rear.png` and `buck.png`, logs and `manifest.sha256`. Temporary files may expire. APK SHA-256 is `061dfd7c28681910681aef9f3b65512a97569aa5a392ce7d75f7648e185a2b4c`.
+The verified debug APK is `/tmp/m1arena.dbDfBE/VaadiVaasal-M1.apk` (123 MB). Use that filename. The earlier `m1.apk` omitted the actions. The temporary folder holds ten PNGs including `paw.png`, `snort.png`, `rear.png` and `buck.png`, logs and `manifest.sha256`. Temporary files may expire: copy the APK to durable storage before you rely on it. APK SHA-256 is `061dfd7c28681910681aef9f3b65512a97569aa5a392ce7d75f7648e185a2b4c`.
 
-Preserve local `data/bull_m1.tres` overrides (`trot_period_slow = 0.81`, `duty_walk = 0.69`) and untracked `tests/bull_personality.gd.uid`. The APK used those overrides. A clean checkout can differ.
+Preserve the uncommitted `data/bull_m1.tres` overrides (`trot_period_slow = 0.81`, `duty_walk = 0.69`) in the `-kangayam` worktree and the untracked `tests/bull_personality.gd.uid` in the `-scaffolding` worktree. The APK used those overrides. A clean checkout can differ.
 
 ### Continue with Claude Code or Antigravity
 
