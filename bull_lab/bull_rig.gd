@@ -144,6 +144,7 @@ var _anchor:=Vector3.ZERO
 var _actor_leg:=-1
 var _fold:=0.0
 var _entry:Dictionary={}
+var _entry_air:=0.0
 
 func _load_acting():
 	var path=OS.get_environment("LAB_ACTING")
@@ -154,6 +155,7 @@ func _load_acting():
 	for b in data.bones:
 		if not _id.has(b):return
 	for clip in data.clips.values():
+		if clip.has("expression") and clip.expression.size()!=clip.frames.size():return
 		for row in clip.frames:
 			if row.size()!=data.bones.size()*4+9:return
 	_acting=data
@@ -169,6 +171,7 @@ func _add_flare():
 	dst.blend_shape_mode=src.blend_shape_mode
 	for i in src.get_blend_shape_count():dst.add_blend_shape(src.get_blend_shape_name(i))
 	dst.add_blend_shape("Nostril flare")
+	dst.add_blend_shape("Muzzle tension")
 	for i in src.get_surface_count():
 		var arrays=src.surface_get_arrays(i)
 		var shapes=src.surface_get_blend_shape_arrays(i)
@@ -178,19 +181,30 @@ func _add_flare():
 			if arrays[k]==null:continue
 			flare[k]=arrays[k].duplicate()
 			if relative:flare[k].fill(0.0 if k==Mesh.ARRAY_TANGENT else Vector3.ZERO)
+		var tension=flare.duplicate(true)
+		var mouth:PackedVector3Array=tension[Mesh.ARRAY_VERTEX]
 		var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 		var delta:PackedVector3Array=flare[Mesh.ARRAY_VERTEX]
 		for j in points.size():
-			var p=points[j]-Vector3(0.014,0.865,0.929)
+			var point=points[j]
+			if point.z>0.56:
+				var lip=(point-Vector3(0.014,0.799,0.896))/Vector3(0.082,0.035,0.066)
+				var brow=(Vector3(absf(point.x),point.y,point.z)-Vector3(0.094,1.018,0.76))/Vector3(0.038,0.032,0.057)
+				mouth[j]+=Vector3(0,-0.016,-0.014)*exp(-lip.length_squared())
+				mouth[j]+=Vector3(signf(point.x)*0.006,-0.009,0)*exp(-brow.length_squared())
+			var p=point-Vector3(0.014,0.865,0.929)
 			if p.z< -0.14:continue
 			var d=Vector3((absf(p.x)-0.051)/0.035,p.y/0.031,p.z/0.042)
 			delta[j]+=Vector3(signf(p.x)*0.014,0.009,0.006)*exp(-d.length_squared())
 		flare[Mesh.ARRAY_VERTEX]=delta
 		shapes.append(flare)
+		tension[Mesh.ARRAY_VERTEX]=mouth
+		shapes.append(tension)
 		dst.add_surface_from_arrays(src.surface_get_primitive_type(i),arrays,shapes,{},src.surface_get_format(i))
 		dst.surface_set_material(i,src.surface_get_material(i))
 	_mesh.mesh=dst
 	_shape["Nostril flare"]=src.get_blend_shape_count()
+	_shape["Muzzle tension"]=src.get_blend_shape_count()+1
 
 func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
 	var clip=_acting.clips[_take]
@@ -200,7 +214,7 @@ func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
 	var a=clip.frames[int(_frame)]
 	var b=clip.frames[mini(int(_frame)+1,last)]
 	var t=_frame-int(_frame)
-	var w=smoothstep(0,3,_frame)*smoothstep(0,4,last-_frame)
+	var w=smoothstep(0,4,_frame)*smoothstep(0,6,last-_frame)
 	var i=0
 	for bone in _acting.bones:
 		var id=_id[bone]
@@ -222,7 +236,13 @@ func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
 		planted[j]=offset.length_squared()<0.000001
 	for channel in ["Flank expansion","Nostril flare"]:
 		var idx=-2 if channel=="Flank expansion" else -1
-		if _shape.has(channel):_mesh.set_blend_shape_value(_shape[channel],lerpf(a[idx],b[idx],t))
+		if _shape.has(channel):
+			var value=lerpf(a[idx],b[idx],t)
+			if idx==-2:value=lerpf(_entry_air,value,w)
+			_mesh.set_blend_shape_value(_shape[channel],value)
+	if clip.has("expression") and _shape.has("Muzzle tension"):
+		var face=clip.expression
+		_mesh.set_blend_shape_value(_shape["Muzzle tension"],lerpf(face[int(_frame)],face[mini(int(_frame)+1,last)],t))
 	_support_height(sk,X,dt)
 	for leg in 4:_solve_leg(sk,X,leg)
 	for event in clip.events:
@@ -246,6 +266,7 @@ func gesture(name:String):
 		var leg=int(_acting.clips[name].leg)
 		if leg>=0 and (stepping or false in planted):return
 		_take=name
+		if _shape.has("Flank expansion"):_entry_air=_mesh.get_blend_shape_value(_shape["Flank expansion"])
 		_frame=0.0
 		_actor_leg=leg
 		if leg>=0:_anchor=foot[leg]
@@ -396,6 +417,8 @@ func _process_modification():
 	for k in _gestures.keys():_gestures[k]+=dt
 
 	if _take!="" and _actor_leg>=0 and (v.length()>P.step_start or absf(yaw_rate)>0.1):
+		for key in ["Nostril flare","Muzzle tension"]:
+			if _shape.has(key):_mesh.set_blend_shape_value(_shape[key],0.0)
 		_swing_from[_actor_leg]=foot[_actor_leg]
 		_swing_to[_actor_leg]=_neutral_world(_actor_leg,X)
 		_s_prog[_actor_leg]=0.0

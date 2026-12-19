@@ -67,3 +67,5 @@ PASS Godot 4.8 desktop rendered keyboard win, headless touch win, full escape, e
 - Gallery grip, telecast polish, broadcast camera, bull moves, Round 3 wrap & horn counter remain untouched and passing.
 
 Bull Lab · 20 Dec 2026 · Seven Stride03 actions staged for review. Both 30 fps views passed playback and contact checks. Visual approval pending.
+
+20 Dec · Revised seven Bull Lab actions after partial approval. Side, front and rear playbacks passed. Approval pending for this pass.
