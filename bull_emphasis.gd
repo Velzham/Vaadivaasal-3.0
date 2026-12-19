@@ -48,6 +48,10 @@ func _process_modification():
 		current[i]=current[i].slerp(target,blend)
 		sk.set_bone_pose_rotation(i,sk.get_bone_pose_rotation(i)*current[i])
 	lag=lerpf(lag,sway,blend*.45)
+	breath_phase=fmod(breath_phase+get_process_delta_time()*(3.1+5.2*fatigue),TAU)
+	var heave=sin(breath_phase)*fatigue
+	offset(sk,"spine2",Vector3.RIGHT,.019*heave)
+	offset(sk,"neck1",Vector3.RIGHT,-.033*heave)
 	offset(sk,"spine2",Vector3.UP,-lag*.32)
 	offset(sk,"neck1",Vector3.RIGHT,-load_shift*.65)
 	offset(sk,"head",Vector3.RIGHT,-load_shift*.35)
@@ -158,6 +162,8 @@ func solve(sk:Skeleton3D,ids:Array,front:bool,hoof:Vector3):
 	end.origin=a.origin+axis*d
 	sk.set_bone_global_pose(ids[3],end)
 
+var fatigue=0.0
+var breath_phase=0.0
 var compression=0.0
 var look=0.0
 var turn=0.0

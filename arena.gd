@@ -97,7 +97,6 @@ var doors={}
 const DOOR_Y=1.75
 var rig:BroadcastCam
 var power:BullPower
-var emerge_t=0.0
 var started=false
 var over_t=0.0
 var result_shown=false
@@ -1075,8 +1074,8 @@ func _physics_process(dt):
   else:move_fx(ev)
  brain.events.clear()
  if brain.st=="emerge":
-  if brain.t<=0:emerge_t+=dt
-  door_open(-1,minf(emerge_t/.45,1.0) if b.x<-20 else maxf(0.0,1.0-(b.x+20)/60.0))
+  # Clear the horns before launch and wait for the hind hooves to pass.
+  door_open(-1,smoothstep(0,.24,.24-brain.t)*(1.0-smoothstep(15,145,b.x)))
  else:
   door_open(-1,0)
  var hvp=brain.hv()
@@ -1171,7 +1170,6 @@ func begin_emerge():
  brain.clip_len=bull_clip_len
  b=brain.b
  phase="hunt"
- emerge_t=0.0
  stamina=1.0
  thrown=false
  missed=false
@@ -1231,8 +1229,13 @@ func draw_game(move):
  rig.update(1.0/120.0,{"b":world(b),"p":world(p),"hv":hv3,"st":brain.st if hunting else "idle",
   "caught":caught,"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
  bull.position=world(b)
- bull.visible=hunting and not (brain.st=="emerge" and brain.t>0)
+ bull.visible=hunting and not (brain.st=="emerge" and brain.t>.24)
  emph.compression=0.0
+ emph.fatigue=brain.fatigue if hunting else 0.0
+ if caught and brain.ev_kind=="buck":
+  var lift=clampf((brain.ev_t-BullBrain.TELE)/.36,0,1)
+  bull.position.y+=.105*sin(PI*lift)
+  emph.compression=.54*sin(PI*clampf((brain.ev_t-BullBrain.TELE-.36)/.19,0,1))
  if hunting and brain.entrance=="burst":
   if brain.st=="emerge":
    var progress=clampf((b.x+38.0)/(BullBrain.GATE_X+38.0),0,1)
@@ -1591,7 +1594,7 @@ func moment(kind:String):
   slow_ticks=48
 func broadcast_tick(dt:float):
  var call=outcome if outcome!="" else (brain.st if brain!=null else "")
- if call=="emerge" and brain.t>0:call=""
+ if call=="emerge" and brain.t>.24:call=""
  if call!=last_call:
   last_call=call
   if call in ["emerge","charge","carry","escape","escaped","won"]:

@@ -11,7 +11,7 @@ const Y_MAX=442.0
 
 var ai:BullAI
 var speed_mult=1.0
-var b=Vector2(-90,245)
+var b=Vector2(-172,245)
 var h=0.0              # heading, 0 = +x
 var spd=0.0
 var st="emerge"
@@ -85,7 +85,7 @@ func configure(profile:Dictionary):
 	confidence=clampf(.65*ai.aggression()+.35*ai.stubborn()+.03*minf(profile.get("bull_victories",0),5),0,1)
 	reaction=lerpf(.82,.31,ai.cunning())/agility
 	entrance={"fierce":"burst","cunning":"hidden","loyal":"run","iron":"stand"}.get(profile.personality,["stand","burst","hidden","run"][int(profile.id)%4])
-	if entrance=="hidden":t=.65+reaction
+	t=.24+(.65+reaction if entrance=="hidden" else 0.0)
 
 func _init(a:BullAI,mult:float):
 	ai=a
@@ -213,7 +213,7 @@ func sense(dt:float,p:Vector2,noise:float):
 
 func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.ZERO):
 	t-=dt
-	var work=.012+.045*absf(spd)/400.0
+	var work=.009+.045*absf(spd)/400.0
 	if st=="carry":work+=.052
 	fatigue=minf(1.0,fatigue+dt*work/(.65+ai.stamina()))
 	hook_cd=maxf(0.0,hook_cd-dt)
@@ -244,7 +244,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		"emerge":
 			# Burst out of the Vaadivaasal.
 			h=0.0
-			if entrance=="hidden" and t>0:
+			if t>0:
 				set_clip("load")
 				return
 			spd=455.0 if entrance in ["hidden","run"] else 420.0
@@ -265,7 +265,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			spd=0.0
 			focus=clampf(wrap_a(a-h),-.62,.62)
 			set_clip("alert_scan",1.0+fatigue*.28,.3)
-			if t<=0 and dp<105*reach and front_diff(p)<.85:return begin_hook()
+			if t<=0 and not knocked and not BullMoves.busy(self) and dp<105*reach and front_diff(p)<.85:return begin_hook()
 			if t<=0 and (entrance!="stand" or dp<230 or t < -3.0):
 				focus=0.0
 				go("stalk")
@@ -308,7 +308,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if resting:spd_t=BullMoves.hold_speed(self,d,spd_t)
 			var aim=a+approach_off
 			var diff=absf(wrap_a(aim-h))
-			if not resting and dp<124*reach and diff>.78 and diff<1.5 and hook_cd<=0:
+			if not knocked and not resting and dp<124*reach and diff>.78 and diff<1.5 and hook_cd<=0:
 				begin_hook()
 				turn_dir=signf(wrap_a(ang_to(p)-h))
 				return
