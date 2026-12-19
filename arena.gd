@@ -197,6 +197,10 @@ func box(pos:Vector3,size:Vector3,color:String):
  obj.position=pos
  return obj
 
+var crowd_material:ShaderMaterial
+var last_call=""
+var cheer=0.0
+
 func field():
  var env=WorldEnvironment.new()
  env.environment=Environment.new()
@@ -277,6 +281,14 @@ func make_gate():
  # Vaadivaasal. A tall gopuram-style gate with a name board, a chute behind it and a wide timber door.
  var x=-9.85
  for j in [-1,1]:
+  # Timber refuge posts, rope bindings and outer pen.
+  box(Vector3(x+.68,1.32,j*2.02),Vector3(.31,2.64,.31),"744629")
+  for y in [.62,.73,1.72,1.83,2.42]:
+   box(Vector3(x+.68,y,j*2.02),Vector3(.35,.074,.35),"d29d52")
+  for k in 5:
+   box(Vector3(x-k, .76,j*3.55),Vector3(.16,1.52,.16),"744629")
+  for y in [.46,1.22]:
+   box(Vector3(x-2,y,j*3.55),Vector3(4.15,.13,.13),"b97946")
   box(Vector3(x,.76,j*4.35),Vector3(.34,1.52,3.1),TEAL)
   box(Vector3(x,1.51,j*4.35),Vector3(.46,.12,3.1),GOLD)
   box(Vector3(x,2.1,j*2.35),Vector3(.9,4.2,.9),TEAL)
@@ -1578,6 +1590,19 @@ func moment(kind:String):
   Engine.time_scale=.35
   slow_ticks=48
 func broadcast_tick(dt:float):
+ var call=outcome if outcome!="" else (brain.st if brain!=null else "")
+ if call=="emerge" and brain.t>0:call=""
+ if call!=last_call:
+  last_call=call
+  if call in ["emerge","charge","carry","escape","escaped","won"]:
+   cheer=1.0 if call in ["carry","won","escaped"] else .65
+   Audio.arena_sound(bull,call in ["emerge","carry"])
+   if call in ["emerge","escaped","won"]:
+    banner_lbl.text=active_bull_name+"\n"+{"emerge":"At the gate","escaped":"Bull victory","won":"Veeran victory"}[call]
+    banner_bar.position.y=122 if touch.visible else 566
+    banner_t=1.55
+ cheer=move_toward(cheer,0.0,dt*.64)
+ crowd_material.set_shader_parameter("cheer",cheer)
  if slow_ticks>0:
   slow_ticks-=1
   if slow_ticks==0:Engine.time_scale=1.0

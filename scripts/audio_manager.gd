@@ -89,7 +89,19 @@ func _start_ambient_music():
 	_music_player.stream = stream
 	_music_player.play()
 
+func arena_sound(parent:Node3D, bell:bool):
+	if _headless:return
+	var sound=AudioStreamPlayer3D.new()
+	sound.bus=BUS_SFX
+	sound.unit_size=14
+	sound.stream=_clips["gate_bell" if bell else "drums"]
+	parent.add_child(sound)
+	sound.finished.connect(sound.queue_free)
+	sound.play()
+
 func _build_clips():
+	_clips["gate_bell"]=_synth_tone([780.0,1213.0,2051.0],.32,.38)
+	_clips["drums"]=_synth_notes([[92,.15],[174,.075],[175,.075],[81,.21],[154,.09],[90,.26]],.56)
 	_clips["click"] = _synth_tone([520.0], 0.055, 0.22, "triangle")
 	_clips["confirm"] = _synth_notes([[440.0, 0.08], [587.33, 0.14]], 0.24)
 	_clips["coin"] = _synth_notes([[880.0, 0.06], [1174.66, 0.14]], 0.24)

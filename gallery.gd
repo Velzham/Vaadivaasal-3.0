@@ -101,9 +101,18 @@ static func _crowd(arena):
 	mm.transform_format=MultiMesh.TRANSFORM_3D
 	mm.use_custom_data=true
 	mm.mesh=person_mesh()
-	mm.instance_count=spots.size()*2
+	mm.instance_count=(spots.size()+4)*2
 	var i=0
 	for side in [-1,1]:
+		# Two gate handlers and a pair of waiting competitors behind each rail.
+		for j in 4:
+			var pos=Vector3(-11.0-j*.86,0,side*2.82) if j<2 else Vector3(-8.7+(j-2)*.84,0,side*5.38)
+			var yaw=PI if side>0 else 0.0
+			mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,yaw+.27*side),pos))
+			var shirt=Color("e1a331" if j<2 else "eee8cc")
+			shirt.a=.13*j
+			mm.set_instance_custom_data(i,shirt)
+			i+=1
 		for sp in spots:
 			var pos=Vector3(sp.x,TIER_RISE*(sp.k+1),side*(TIER_Z0+sp.k*TIER_D))
 			# People face the arena. The mesh looks along +z.
@@ -115,6 +124,7 @@ static func _crowd(arena):
 	node.multimesh=mm
 	var mat=ShaderMaterial.new()
 	mat.shader=load("res://crowd.gdshader")
+	arena.crowd_material=mat
 	node.material_override=mat
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.custom_aabb=AABB(Vector3(-14,0,-12),Vector3(30,6,24))
