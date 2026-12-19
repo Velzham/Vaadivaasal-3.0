@@ -1,3 +1,6 @@
+## Manual playtest · b99d2e5
+Desktop and packed startup PASS. Signed ARM64 debug APK verified. Physical Android NOT RUN. See HANDOVER.md.
+
 ## Contact fixes · feature/arena-evolution · 89776e3
 Six fixes committed from 837fd5a. PASS five scripted renders and 12 test runs including keyboard, touch simulation and grip IK. Escape pelvis overlap proxy fell from 25 frames to zero. Both recorded six-move wins had no consecutive identical counters. Residual hoof and foot contact review in HANDOVER.md. No physical mobile run or merge.
 

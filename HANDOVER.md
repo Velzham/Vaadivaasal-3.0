@@ -1,3 +1,27 @@
+## Manual playtest · feature/arena-evolution · b99d2e5
+Preserve b99d2e5. Godot 4.8 stable, Android preset, ARM64, API 24+. PASS M3 desktop splash, packed splash and arena with touch UI, debug export and APK v2/v3 signatures. ADB listed no device. No confirmed startup blocker. Hold release for real-device touch, frame pacing, pause/resume, save reload and visual review. Debug signing is for testing only.
+
+Run from this worktree. Omit VV_NO_SAVE for persistence testing with an isolated VV_SAVE_PATH.
+
+```sh
+VV_NO_SAVE=1 godot --path .
+out=$(mktemp -d /tmp/vaadi.XXXXXX)
+godot --headless --path . --export-debug Android "$out/game.apk"
+adb devices
+adb install -r "$out/game.apk"
+adb shell am start -n studio.velzham.vaadivaasal/com.godot.game.GodotAppLauncher
+```
+
+Claude and Agy — keep changes scoped. Check pivot drift in bull_emphasis.gd, grip and release in arm_ik.gd and arena.gd, counter choice and recovery in bull_brain.gd and bull_moves.gd. Measure after skeleton_updated. Rear hoof transition peaked at 9.66 cm per frame. Iron had 9/284 high-ankle frames and 14 twist proximity flags. Verify against moving ribs. Watch GLES3 particle cleanup on exit and unnamed blend-point warnings. Keep assignment and rewards in game_state.gd independent of roster browsing.
+
+```sh
+for side in 1 -1; do SIDE=$side VV_NO_SAVE=1 godot --headless --path . --fixed-fps 30 -s tests/grip.gd; done
+for mode in key touch; do MODE=$mode VV_NO_SAVE=1 godot --headless --path . --fixed-fps 120 -s tests/round_catch.gd; done
+for test in evolution arena_escape scaffolding_checks; do VV_NO_SAVE=1 godot --headless --path . --fixed-fps 120 -s tests/$test.gd; done
+```
+
+Check logs for script errors and six survived moves in both catches. Prior reviews follow.
+
 ## Contact review · 837fd5a → 89776e3
 Five matching scripted replays and measurements in /tmp/vvfix837/Vaadi-compare.zip (temporary, keep a copy). Open index.html after extraction. Seeds 42 except iron 13, cunning 7 and balanced 19. Same cameras, 30 fps and state-driven input. No save changes.
 Use Skeleton3D.skeleton_updated for final joint positions. The earlier 89 cm was pre-IK travel across two lifts. Near-ground front hoof peak step fell from 12.2 to 1.86 cm during the first fierce pivot. Worst rear transition remains 9.66 cm. Iron still has 9/284 non-buck grip frames with both ankles high and 14 centreline proximity flags during twist. Check against moving ribs before further tuning.
