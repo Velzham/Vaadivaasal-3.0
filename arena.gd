@@ -1054,7 +1054,7 @@ func _physics_process(dt):
   else:move_fx(ev)
  brain.events.clear()
  if brain.st=="emerge":
-  emerge_t+=dt
+  if brain.t<=0:emerge_t+=dt
   door_open(-1,minf(emerge_t/.45,1.0) if b.x<-20 else maxf(0.0,1.0-(b.x+20)/60.0))
  else:
   door_open(-1,0)
@@ -1119,7 +1119,7 @@ func _physics_process(dt):
    jump_t=jump_duration
    jump_from=man_prev
    brain.grab()
-  elif brain.gore_open and not down and not dodge_inv and rel.length()<30.0:
+  elif brain.gore_open and not down and not dodge_inv and rel.length()<30.0*brain.reach:
    # Gored: the charge tosses him, a hook flicks him. The bull keeps hunting after a grace period.
    var gore_kind="toss" if brain.st=="charge" else "flick"
    brain.on_gore()
@@ -1139,6 +1139,7 @@ func _physics_process(dt):
 
 func begin_emerge():
  brain=BullBrain.new(ai,speed_mult)
+ brain.configure(GameState.bull())
  brain.clip_len=bull_clip_len
  b=brain.b
  phase="hunt"
@@ -1202,6 +1203,7 @@ func draw_game(move):
  rig.update(1.0/120.0,{"b":world(b),"p":world(p),"hv":hv3,"st":brain.st if hunting else "idle",
   "caught":caught,"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
  bull.position=world(b)
+ bull.visible=hunting and not (brain.st=="emerge" and brain.t>0)
  var h=brain.h if hunting else 0.0
  hvw=Vector3(cos(h),0,sin(h))
  var nw=Vector3(-sin(h),0,cos(h))
@@ -1219,6 +1221,7 @@ func draw_game(move):
  # Heading is authoritative for attacks. The shoulder follows the head.
  body_lag=clampf((body_lag+omega/120.0)*.90,-.24,.24)
  emph.turn=body_lag
+ emph.look=lerpf(emph.look,brain.focus if st=="assess" else 0.0,.09)
  emph.speed=speed
  emph.pivot_rate=clampf(omega,-6,6) if speed<2.4 else 0.0
  bank=lerpf(bank,clampf(omega*clampf(speed,1.0,3.0)*.016,-.105,.105),.085)

@@ -59,7 +59,7 @@ func _process_modification():
 		var id=bones.get(part,-1)
 		if id<0:continue
 		var pose=sk.get_bone_global_pose(id)
-		pose.basis=pose.basis.rotated(Vector3.UP,-turn*(.26 if part=="spine2" else .55))
+		pose.basis=pose.basis.rotated(Vector3.UP,-turn*(.26 if part=="spine2" else .55)-(0.0 if part=="spine2" else look*.5))
 		sk.set_bone_global_pose(id,pose)
 	update_legs(sk)
 
@@ -158,6 +158,7 @@ func solve(sk:Skeleton3D,ids:Array,front:bool,hoof:Vector3):
 	end.origin=a.origin+axis*d
 	sk.set_bone_global_pose(ids[3],end)
 
+var look=0.0
 var turn=0.0
 var pivot_rate=0.0
 var phase=0.0

@@ -67,6 +67,26 @@ const BLIND=1.0        # rad from the heading: beyond this he is in the blind sp
 var root_mode=false     # true while the bull roots: the warning before a charge
 var mv={}               # BullMoves state: intimidate, circle, hind-leg kick, toss
 
+var entrance="burst"
+var fatigue=0.0
+var agility=1.0
+var confidence=.5
+var reach=1.0
+var reaction=.5
+var focus=0.0
+var leaving=false
+
+func configure(profile:Dictionary):
+	# Persistent build and temperament, independent of the mutable display name.
+	var build=float({"Pulikulam":.94,"Umblachery":.98}.get(profile.breed,1.04))
+	build*=.94+.12*ai.stamina()
+	reach=build*(1.05 if profile.appearance.get("horns")=="Broad Crown" else 1.0)
+	agility=(.91+.18*ai.cunning())/build
+	confidence=clampf(.65*ai.aggression()+.35*ai.stubborn()+.03*minf(profile.get("wins",0),5),0,1)
+	reaction=lerpf(.82,.31,ai.cunning())/agility
+	entrance={"fierce":"burst","cunning":"hidden","loyal":"run","iron":"stand"}.get(profile.personality,["stand","burst","hidden","run"][int(profile.id)%4])
+	if entrance=="hidden":t=.65+reaction
+
 func _init(a:BullAI,mult:float):
 	ai=a
 	speed_mult=mult
@@ -85,6 +105,7 @@ static func wrap_a(a:float)->float:
 	return fposmod(a+PI,TAU)-PI
 
 func face(target:float,rate:float,dt:float):
+	rate*=agility*(1.0-.28*fatigue)
 	var d=wrap_a(target-h)
 	h+=clampf(d,-rate*dt,rate*dt)
 
@@ -111,6 +132,8 @@ func hv()->Vector2:
 func start_fight(p:Vector2):
 	var ag=ai.aggression()
 	var kinds=["buck","shake","hook","spin","stop","twist"]
+	if fatigue>.6:kinds=["shake","stop","twist"]
+	elif confidence>.6:kinds.append("buck")
 	ev_kind=kinds[ai.rng.randi()%kinds.size()]
 	ev_t=0.0
 	lean_ok=0.0
@@ -151,7 +174,8 @@ func release():
 	threat=0
 	yaw_bump=0.0
 	after_skid=false
-	go("recover",.9)
+	leaving=true
+	go("recover",.9+fatigue*.45)
 	spd=minf(spd,140.0)
 	gore_open=false
 
@@ -189,6 +213,9 @@ func sense(dt:float,p:Vector2,noise:float):
 
 func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.ZERO):
 	t-=dt
+	var work=.012+.045*absf(spd)/400.0
+	if st=="carry":work+=.052
+	fatigue=minf(1.0,fatigue+dt*work/(.65+ai.stamina()))
 	hook_cd=maxf(0.0,hook_cd-dt)
 	gore_open=false
 	BullMoves.timers(self,dt)
@@ -202,7 +229,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	# Blind-spot reaction: if he lingers in the blind zone without grabbing, the bull spins on him.
 	if zone_geometry(p) and catchable(p):blind_t+=dt
 	else:blind_t=maxf(0.0,blind_t-dt*2.0)
-	var react=lerpf(.9,.35,clampf(ai.aggression()*.5+ai.cunning()*.5,0,1)) if alert>=.5 else 1.6
+	var react=reaction*(1.0+.5*fatigue) if alert>=.5 else 1.6
 	if blind_t>react and st in ["stalk","display","windup","pivot","search","assess","intimidate"] and not BullMoves.busy(self):
 		blind_t=0.0
 		alert=1.0
@@ -217,24 +244,30 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		"emerge":
 			# Burst out of the Vaadivaasal.
 			h=0.0
-			spd=420.0
+			if entrance=="hidden" and t>0:
+				set_clip("load")
+				return
+			spd=455.0 if entrance in ["hidden","run"] else 420.0
 			b.x+=spd*dt
 			set_clip("dash",spd*.02/7.4,.12)
 			if b.x>=GATE_X:
-				go("brake",.8)
+				if entrance=="run":return begin_escape()
+				go("brake",spd/520.0)
 				events.append("skid")
 		"brake":
 			spd=move_toward(spd,0.0,520.0*dt)
 			b.x+=spd*dt
 			set_clip("sudden_brake",1.0,.1)
 			if t<=0:
-				go("assess",.4+ai.rng.randf()*.4)
+				go("assess",reaction)
 		"assess":
 			# Freeze, look for Veeran.
 			spd=0.0
-			face(a,3.0,dt)
-			set_clip("alert_scan",1.0,.3)
-			if t<=0:
+			focus=clampf(wrap_a(a-h),-.62,.62)
+			set_clip("alert_scan",1.0+fatigue*.28,.3)
+			if t<=0 and dp<105*reach and front_diff(p)<.85:return begin_hook()
+			if t<=0 and (entrance!="stand" or dp<230 or t < -3.0):
+				focus=0.0
 				go("stalk")
 		"search":
 			if hunt_t>hunt_limit:return begin_escape()
@@ -282,7 +315,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				go("pivot",.9)
 				return
 			face(aim,1.9+1.7*ag,dt)
-			spd=move_toward(spd,spd_t*(1.0-diff*.35),260.0*dt)
+			spd=move_toward(spd,spd_t*(1.0-diff*.35),260.0*dt*agility*(1-.4*fatigue))
 			b+=hv()*spd*dt
 			if spd>105.0:set_clip("trot",spd/150.0,.25)
 			else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
@@ -301,7 +334,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			spd=move_toward(spd,0.0,300.0*dt)
 			b+=hv()*spd*dt
 			face(a,(.8 if root_mode else 2.0+1.0*ag),dt)
-			if dp<95.0 and front_diff(p)<.9 and hook_cd<=0:
+			if dp<95.0*reach and front_diff(p)<.9 and hook_cd<=0:
 				return begin_hook()
 			if t<=0:
 				root_mode=false
@@ -330,7 +363,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					events.append("dust_burst")
 		"charge":
 			var cs=(310.0+26.0*charges+50.0*ag)*speed_mult
-			spd=move_toward(spd,cs,1100.0*dt)
+			spd=move_toward(spd,cs,1100.0*dt*agility*(1-.4*fatigue))
 			# Curving charge: it keeps steering toward the rider, less when it is nearly on him (committed).
 			var commit=clampf(d/170.0,.3,1.0)
 			face(a,(1.1+1.3*ag+.6*cun)*commit,dt)
@@ -359,17 +392,25 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				chain+=1
 				go("recover",.65)
 		"recover":
-			# Skid, then pivot back toward the rider (he dodged), then chain: hook or a second charge.
+			# Regain footing before choosing another approach.
 			spd=move_toward(spd,0.0,700.0*dt)
 			b+=hv()*spd*dt
 			clamp_inside()
-			if after_skid and t>.5:
+			if (after_skid or leaving) and t>.5:
 				set_clip("sudden_brake",1.3,.1)
 			else:
 				set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.8,.12)
 				face(a,4.2,dt)
 			if t<=0:
-				var was_skid=after_skid
+				if leaving:
+					leaving=false
+					if fatigue>.55 or entrance=="run":return begin_escape()
+					return enter_display("head_toss")
+				if after_skid:
+					after_skid=false
+					chain=0
+					go("assess",reaction+.35*fatigue)
+					return
 				after_skid=true
 				if chain<2 and charges<max_charges and ai.rng.randf()<.2+.65*ag:
 					chain+=1
@@ -488,7 +529,7 @@ func end_charge():
 	after_skid=true
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
 	events.append("skid")
-	go("recover",.95)
+	go("recover",.95+fatigue*.65)
 
 func begin_escape():
 	go("escape",.5)
