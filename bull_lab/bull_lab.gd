@@ -4,7 +4,7 @@ extends Node3D
 
 const HELP="""MODE  M manual / encounter   R reset   U panel
 BULL  W/S gear (stand walk trot canter gallop)  A/D turn  Space stop
-      P paw  T toss  N snort  H shake  G sniff  K hook
+      P paw  T toss  N snort  H shake  G sniff  K hook  J kick
 HUMAN arrows move (Shift runs)  left click: walk there
 CAM   right drag orbit  wheel zoom  1 side 2 front 3 hooves 4 head 5 wide 6 rear  F follow
 TIME  [ slower  ] faster  \\ real time      VIEW  B skeleton  C contacts"""
@@ -211,8 +211,8 @@ func _overlays():
 		q.visible=false
 		add_child(q)
 		prints.append(q)
-	dust=_particles(Color(0.86,0.62,0.38,0.7),0.45,1.1,24)
-	vapor=_particles(Color(0.95,0.95,0.92,0.45),0.3,0.9,18)
+	dust=_particles(Color(0.86,0.62,0.38,0.7),0.55,0.68,32)
+	vapor=_particles(Color(0.95,0.95,0.92,0.45),0.42,0.72,24)
 
 func _particles(c:Color,size:float,life:float,amount:int)->CPUParticles3D:
 	var p=CPUParticles3D.new()
@@ -220,9 +220,10 @@ func _particles(c:Color,size:float,life:float,amount:int)->CPUParticles3D:
 	q.size=Vector2.ONE*size
 	var m=StandardMaterial3D.new()
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale=true
 	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo=true
+	m.albedo_color=Color(c.r,c.g,c.b,c.a*0.82)
 	var tex=GradientTexture2D.new()
 	tex.fill=GradientTexture2D.FILL_RADIAL
 	tex.fill_from=Vector2(0.5,0.5)
@@ -234,10 +235,11 @@ func _particles(c:Color,size:float,life:float,amount:int)->CPUParticles3D:
 	m.albedo_texture=tex
 	q.material=m
 	p.mesh=q
+	p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.amount=amount
 	p.lifetime=life
 	p.one_shot=true
-	p.explosiveness=0.85
+	p.explosiveness=0.72
 	p.emitting=false
 	p.direction=Vector3(0,1,0)
 	p.spread=50
@@ -246,15 +248,16 @@ func _particles(c:Color,size:float,life:float,amount:int)->CPUParticles3D:
 	p.gravity=Vector3(0,-2.0,0)
 	p.scale_amount_min=0.4
 	p.scale_amount_max=1.0
-	var grad=Gradient.new()
-	grad.set_color(0,c)
-	grad.set_color(1,Color(c.r,c.g,c.b,0))
-	p.color_ramp=grad
+	var fade=Curve.new()
+	fade.add_point(Vector2(0,0.24))
+	fade.add_point(Vector2(0.18,1))
+	fade.add_point(Vector2(1,0))
+	p.scale_amount_curve=fade
 	add_child(p)
 	return p
 
 func _burst(p:CPUParticles3D,at:Vector3,dir:Vector3=Vector3.UP):
-	p.global_position=at
+	p.global_position=at+Vector3.UP*0.045
 	p.direction=dir
 	p.restart()
 	p.emitting=true
@@ -434,6 +437,7 @@ func _unhandled_input(e:InputEvent):
 			KEY_H:rig.gesture("shake")
 			KEY_G:rig.gesture("sniff")
 			KEY_K:rig.gesture("hook")
+			KEY_J:rig.gesture("kick")
 			KEY_BRACKETLEFT:time_scale=maxf(0.1,time_scale-0.1);Engine.time_scale=time_scale
 			KEY_BRACKETRIGHT:time_scale=minf(1.0,time_scale+0.1);Engine.time_scale=time_scale
 			KEY_BACKSLASH:time_scale=1.0;Engine.time_scale=1.0
@@ -612,9 +616,18 @@ func _human_to(p:Vector3,spd:float):
 	human_goal=p
 	human_goal_speed=spd
 
+var _cue:=0
+const ACTS=["paw","snort","toss","sniff","shake","hook","kick"]
+const CUES=[12,87,135,180,266,320,382]
+
 func _scenario_tick(dt:float):
 	var t=clock
 	match scenario:
+		"acting":
+			if _cue<ACTS.size() and t*30.0+0.001>=CUES[_cue]:
+				rig.gesture(ACTS[_cue])
+				print("ACT ",ACTS[_cue]," ",rig._take)
+				_cue+=1
 		"idle":
 			motor.cmd_speed=0.0
 			rig.attention=0.0 if t<7.0 else 1.0

@@ -135,8 +135,122 @@ func _init():
 func set_seed(seed:int):
 	_rng.seed=seed
 
+# Blender actions are optional in Bull Lab. Rest-space deltas keep the
+# animation independent of the bone roll chosen by the glTF importer.
+var _acting:Dictionary={}
+var _take:=""
+var _frame:=0.0
+var _anchor:=Vector3.ZERO
+var _actor_leg:=-1
+var _fold:=0.0
+var _entry:Dictionary={}
+
+func _load_acting():
+	var path=OS.get_environment("LAB_ACTING")
+	if path=="":path="res://bull_lab/review/stride.json"
+	if not FileAccess.file_exists(path):return
+	var data=JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary or data.get("fps")!=30 or not data.has("clips"):return
+	for b in data.bones:
+		if not _id.has(b):return
+	for clip in data.clips.values():
+		for row in clip.frames:
+			if row.size()!=data.bones.size()*4+9:return
+	_acting=data
+	_add_flare()
+
+# Local copy of the Stride03 muzzle shape. Preserve the imported mesh and
+# skin, including all original shape channels, materials and surface flags.
+func _add_flare():
+	if not _mesh or _shape.has("Nostril flare"):return
+	var src=_mesh.mesh as ArrayMesh
+	if not src:return
+	var dst=ArrayMesh.new()
+	dst.blend_shape_mode=src.blend_shape_mode
+	for i in src.get_blend_shape_count():dst.add_blend_shape(src.get_blend_shape_name(i))
+	dst.add_blend_shape("Nostril flare")
+	for i in src.get_surface_count():
+		var arrays=src.surface_get_arrays(i)
+		var shapes=src.surface_get_blend_shape_arrays(i)
+		var flare=shapes[0].duplicate(true)
+		var relative=src.blend_shape_mode==Mesh.BLEND_SHAPE_MODE_RELATIVE
+		for k in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT]:
+			if arrays[k]==null:continue
+			flare[k]=arrays[k].duplicate()
+			if relative:flare[k].fill(0.0 if k==Mesh.ARRAY_TANGENT else Vector3.ZERO)
+		var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var delta:PackedVector3Array=flare[Mesh.ARRAY_VERTEX]
+		for j in points.size():
+			var p=points[j]-Vector3(0.014,0.865,0.929)
+			if p.z< -0.14:continue
+			var d=Vector3((absf(p.x)-0.051)/0.035,p.y/0.031,p.z/0.042)
+			delta[j]+=Vector3(signf(p.x)*0.014,0.009,0.006)*exp(-d.length_squared())
+		flare[Mesh.ARRAY_VERTEX]=delta
+		shapes.append(flare)
+		dst.add_surface_from_arrays(src.surface_get_primitive_type(i),arrays,shapes,{},src.surface_get_format(i))
+		dst.surface_set_material(i,src.surface_get_material(i))
+	_mesh.mesh=dst
+	_shape["Nostril flare"]=src.get_blend_shape_count()
+
+func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
+	var clip=_acting.clips[_take]
+	var last=clip.frames.size()-1
+	var before=_frame
+	_frame=minf(last,_frame+dt*_acting.fps)
+	var a=clip.frames[int(_frame)]
+	var b=clip.frames[mini(int(_frame)+1,last)]
+	var t=_frame-int(_frame)
+	var w=smoothstep(0,3,_frame)*smoothstep(0,4,last-_frame)
+	var i=0
+	for bone in _acting.bones:
+		var id=_id[bone]
+		var rest:Transform3D=_rest[bone]
+		var rotation=Quaternion(a[i],a[i+1],a[i+2],a[i+3]).slerp(Quaternion(b[i],b[i+1],b[i+2],b[i+3]),t)
+		var q=rest.basis.get_rotation_quaternion()
+		var pose=sk.get_bone_rest(id)
+		pose.basis*=Basis(q.inverse()*rotation*q)
+		if bone=="com":pose.origin+=Vector3(a[-9],a[-8],a[-7]).lerp(Vector3(b[-9],b[-8],b[-7]),t)
+		sk.set_bone_pose(id,_entry.get(bone,sk.get_bone_rest(id)).interpolate_with(pose,w))
+		i+=4
+	var j=_actor_leg
+	if j>=0:
+		var offset=Vector3(a[-6],a[-5],a[-4]).lerp(Vector3(b[-6],b[-5],b[-4]),t)
+		_fold=lerpf(a[-3],b[-3],t)
+		var at=_anchor+X.basis.orthonormalized()*offset
+		at.y=ground.call(at.x,at.z)+offset.y
+		foot[j]=at
+		planted[j]=offset.length_squared()<0.000001
+	for channel in ["Flank expansion","Nostril flare"]:
+		var idx=-2 if channel=="Flank expansion" else -1
+		if _shape.has(channel):_mesh.set_blend_shape_value(_shape[channel],lerpf(a[idx],b[idx],t))
+	_support_height(sk,X,dt)
+	for leg in 4:_solve_leg(sk,X,leg)
+	for event in clip.events:
+		if before<event[0] and event[0]<=_frame:
+			match event[1]:
+				"scrape":scrape.emit(foot[j])
+				"land":footfall.emit(j,foot[j],5.0)
+				"snort":
+					var muzzle=_rest["head"].affine_inverse()*Vector3(0.014,0.865,0.947)
+					snorted.emit(X*(sk.get_bone_global_pose(_id["head"])*muzzle))
+	if _frame>=last:
+		_take=""
+		_actor_leg=-1
+		_fold=0.0
+
 ## Start a gesture: paw, toss, snort, shake, sniff, hook. Gestures layer over locomotion and gaze.
 func gesture(name:String):
+	if _take!="":return
+	if _acting.get("clips",{}).has(name):
+		if not _gestures.is_empty():return
+		var leg=int(_acting.clips[name].leg)
+		if leg>=0 and (stepping or false in planted):return
+		_take=name
+		_frame=0.0
+		_actor_leg=leg
+		if leg>=0:_anchor=foot[leg]
+		return
+	if name=="kick":return
 	if name=="paw":
 		if stepping or _paw_leg>=0:return
 		_paw_leg=0 if _rng.randf()<0.5 else 1
@@ -146,10 +260,10 @@ func gesture(name:String):
 	_gestures[name]=0.0
 
 func gesture_active(name:String)->bool:
-	return _gestures.has(name)
+	return _take==name or _gestures.has(name)
 
 func busy()->bool:
-	return not _gestures.is_empty()
+	return _take!="" or not _gestures.is_empty()
 
 # ---------------------------------------------------------------- setup
 
@@ -199,6 +313,7 @@ func _setup(sk:Skeleton3D):
 	_body_len=(_rest["neck1"].origin-_rest["tail1"].origin).length()*_s
 	_load_curves()
 	_sway_seed=Vector3(_rng.randf()*50,_rng.randf()*50,_rng.randf()*50)
+	_load_acting()
 	_ready_rig=true
 
 func _load_curves():
@@ -280,16 +395,31 @@ func _process_modification():
 	var a_long=accel.dot(fwd)
 	for k in _gestures.keys():_gestures[k]+=dt
 
-	_locomote(X,flat_x,v,v_long,a_long,dt)
-	var body=_body(sk,X,v,v_long,a_long,dt)
-	_spine(sk,body,v_long,dt)
-	_support_height(sk,X,dt)
-	_head(sk,X,body,v_long,dt)
-	for j in 4:_solve_leg(sk,X,j)
-	_tail(sk,basis,v,dt)
-	_ears(sk,X,dt)
-	_dewlap(sk,basis,dt)
-	_breathe(dt,v.length())
+	if _take!="" and _actor_leg>=0 and (v.length()>P.step_start or absf(yaw_rate)>0.1):
+		_swing_from[_actor_leg]=foot[_actor_leg]
+		_swing_to[_actor_leg]=_neutral_world(_actor_leg,X)
+		_s_prog[_actor_leg]=0.0
+		_s_dur[_actor_leg]=0.16
+		_s_lift[_actor_leg]=0.04
+		_s_rush[_actor_leg]=false
+		_actor_leg=-1
+		_take=""
+	if _take!="":
+		if stepping or v.length()>P.step_start:_locomote(X,flat_x,v,v_long,a_long,dt)
+		_play_take(sk,X,dt)
+	else:
+		_locomote(X,flat_x,v,v_long,a_long,dt)
+		var body=_body(sk,X,v,v_long,a_long,dt)
+		_spine(sk,body,v_long,dt)
+		_support_height(sk,X,dt)
+		_head(sk,X,body,v_long,dt)
+		for j in 4:_solve_leg(sk,X,j)
+		_tail(sk,basis,v,dt)
+		_ears(sk,X,dt)
+		_dewlap(sk,basis,dt)
+		_breathe(dt,v.length())
+		if not _acting.is_empty():
+			for bone in _acting.bones:_entry[bone]=sk.get_bone_pose(_id[bone])
 	_measure(sk,X,dt)
 	_prev_vel=v
 	if snapshot:
@@ -613,7 +743,7 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	if _glance_t<=0.0:
 		_glance_t=P.look_every*(0.5+_rng.randf())
 		_glance=Vector2(_rng.randf_range(-0.9,0.9),_rng.randf_range(-0.45,0.12))*(1.0-0.7*clampf(absf(v_long)/2.0,0,1))
-		if _rng.randf()<0.25 and not stepping and attention<0.5:gesture(["shake","sniff","sniff"][_rng.randi()%3])
+		if _rng.randf()<0.25 and not stepping and _acting.is_empty() and attention<0.5:gesture(["shake","sniff","sniff"][_rng.randi()%3])
 	desired=_glance*(1.0-0.8*body.ww*_travel)
 	if gaze_target!=Vector3.INF and attention>0.0:
 		var inv=X.affine_inverse()
@@ -734,7 +864,8 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 	var target:Vector3=inv*(foot[j]+Vector3.UP*g.hoof_h*_s)
 	var swing=0.0
 	if not planted[j]:
-		if j==_paw_leg:swing=clampf((foot[j].y-ground.call(foot[j].x,foot[j].z))/0.2,0,1)
+		if j==_actor_leg:swing=_fold
+		elif j==_paw_leg:swing=clampf((foot[j].y-ground.call(foot[j].x,foot[j].z))/0.2,0,1)
 		else:swing=_swing_shape(j,"swing_fold",clampf(_s_prog[j],0,1),sin(PI*clampf(_s_prog[j],0,1)))
 	var speed_f=clampf(velocity.length()/6.0,0.35,1.0)
 	var curl=P.pastern_curl*pow(swing,1.3)*(0.6+0.4*speed_f)
@@ -768,7 +899,7 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 			var horiz=Vector2(hp.x,hp.z).length()
 			if horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
 	else:
-		var hf=P.hind_fold*swing*clampf(gait-1.0,0,1)
+		var hf=P.hind_fold*swing*(1.0 if j==_actor_leg else clampf(gait-1.0,0,1))
 		var w2=Vector2(L[0]+L[2]*cos(g.delta-hf),L[2]*sin(g.delta-hf))
 		a1=w2.length()
 		eps=-atan2(w2.y,w2.x)
