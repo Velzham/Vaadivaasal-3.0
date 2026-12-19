@@ -6,6 +6,7 @@ extends RefCounted
 const EXIT_X=850.0
 const RING_X=830.0   # the bull stays inside unless it is escaping
 const GATE_X=170.0
+const STOP_X=340.0   # where the bull comes to rest after bursting out
 const Y_MIN=48.0
 const Y_MAX=442.0
 
@@ -68,6 +69,40 @@ var root_mode=false     # true while the bull roots: the warning before a charge
 var mv={}               # BullMoves state: intimidate, circle, hind-leg kick, toss
 
 var entrance="burst"
+# Bull Engine state. Persistent values come from BullProfile; the rest lives for one encounter.
+var tune:BullTuning=BullTuning.shared()
+var profile={}
+var omega=0.0          # angular velocity, rad/s
+var acc_now=0.0        # last linear acceleration, px/s2
+var stamina=1.0        # short-term reserve, 1 fresh .. 0 spent
+var stress=0.0
+var balance=1.0
+var mass=420.0
+var power=1.0
+var endurance=.5
+var adapt=.5
+var grit=.5
+var pref={}            # learned action values L_a, bounded by tune.pref_max
+var model={"dodge":0.0,"repeat":0.0,"engage":260.0,"grip":0.0,"grips":0,"n":0}   # observed rider habits
+var act="approach"
+var act_t=0.0
+var think_t=0.0
+var charge_cd=0.0
+var idle_t=0.0         # hunting time since the last attack: the urge to commit grows with it
+var looks=0            # observe or assess choices since the last attack
+var last_dodge=0.0
+var rider=Vector2(560,245)
+var seen=Vector2(560,245)
+var see_t=0.0
+var rider_v=Vector2.ZERO   # perceived from sensed positions only
+var scores={}          # diagnostics: last utility scores
+var last_react=""
+var react_age=0.0
+var after_display="windup"
+var force_feint=false
+var hit_flag=false
+var fight_noted=false
+var _faced=false
 var fatigue=0.0
 var agility=1.0
 var confidence=.5
@@ -76,16 +111,58 @@ var reaction=.5
 var focus=0.0
 var leaving=false
 
-func configure(profile:Dictionary):
+func configure(rec:Dictionary):
 	# Persistent build and temperament, independent of the mutable display name.
-	var build=float({"Pulikulam":.94,"Umblachery":.98}.get(profile.breed,1.04))
+	var build=float({"Pulikulam":.94,"Umblachery":.98}.get(rec.breed,1.04))
 	build*=.94+.12*ai.stamina()
-	reach=build*(1.05 if profile.appearance.get("horns")=="Broad Crown" else 1.0)
+	reach=build*(1.05 if rec.appearance.get("horns")=="Broad Crown" else 1.0)
 	agility=(.91+.18*ai.cunning())/build
-	confidence=clampf(.65*ai.aggression()+.35*ai.stubborn()+.03*minf(profile.get("bull_victories",0),5),0,1)
+	confidence=clampf(.65*ai.aggression()+.35*ai.stubborn()+.03*minf(rec.get("bull_victories",0),5),0,1)
 	reaction=lerpf(.82,.31,ai.cunning())/agility
-	entrance={"fierce":"burst","cunning":"hidden","loyal":"run","iron":"stand"}.get(profile.personality,["stand","burst","hidden","run"][int(profile.id)%4])
+	entrance={"fierce":"burst","cunning":"hidden","loyal":"run","iron":"stand"}.get(rec.personality,["stand","burst","hidden","run"][int(rec.id)%4])
 	t=.24+(.65+reaction if entrance=="hidden" else 0.0)
+	# The arena passes Uyir through BullAI. Fill the record so the profile matches.
+	var full=rec.duplicate()
+	for k in ai.uyir:full[k]=ai.uyir[k]
+	profile=BullProfile.from_record(full)
+	mass=profile.udal.mass
+	power=.8+.4*profile.udal.strength
+	endurance=profile.udal.endurance
+	adapt=profile.arivu.adaptability
+	grit=profile.iyalbu.courage
+	pref=profile.arivu.pref.duplicate()
+	model.dodge=float(profile.arivu.model.get("dodge",0.0))
+	model.grip=float(profile.arivu.model.get("grip",0.0))
+
+# --- Locomotion. Speed changes only through drive(), heading only through face().
+func tired()->float:
+	return clampf(.6*fatigue+.5*(1.0-stamina),0,1)
+
+func momentum()->float:
+	return mass*absf(spd)/tune.px_per_m   # kg m/s
+
+# Distance along a direction to the nearest rail. The far side stays open while escaping or carrying.
+func ray_wall(o:Vector2,dir:Vector2,open_east:bool)->float:
+	var best=INF
+	if dir.y>.001:best=minf(best,(Y_MAX-o.y)/dir.y)
+	elif dir.y<-.001:best=minf(best,(Y_MIN-o.y)/dir.y)
+	if dir.x>.001 and not open_east:best=minf(best,(RING_X-o.x)/dir.x)
+	elif dir.x<-.001:best=minf(best,(GATE_X-40.0-o.x)/dir.x)
+	return maxf(best,0.0)
+
+func wall_dist()->float:
+	return ray_wall(b,hv(),st in ["escape","emerge","carry"])
+
+func drive(target:float,dt:float):
+	var tr=tired()
+	target=minf(target,tune.v_max*speed_mult*(1.0-tune.fatigue_speed*tr))
+	# Braking distance d = v2 / (2 a): never carry more speed than the bull can shed before the rail.
+	if st!="emerge":target=minf(target,sqrt(2.0*tune.brake*maxf(0.0,wall_dist()-tune.wall_margin)))
+	var up=tune.accel*power*(1.0-tune.fatigue_accel*tr)*(.5+.5*balance)
+	if st=="carry":up*=mass/(mass+70.0)
+	var old=spd
+	spd=minf(target,spd+up*dt) if spd<target else maxf(target,spd-tune.brake*dt)
+	acc_now=(spd-old)/dt
 
 func _init(a:BullAI,mult:float):
 	ai=a
@@ -105,9 +182,18 @@ static func wrap_a(a:float)->float:
 	return fposmod(a+PI,TAU)-PI
 
 func face(target:float,rate:float,dt:float):
-	rate*=agility*(1.0-.28*fatigue)
+	# Planted turns at low speed. At pace the turn radius is r = v2 / a_lat, so the rate is a_lat / v.
+	rate*=agility*(1.0-tune.fatigue_turn*tired())
+	var cap=minf(rate,minf(tune.pivot_rate*agility,tune.a_lat*agility*(.6+.4*balance)/maxf(absf(spd),1.0)))
 	var d=wrap_a(target-h)
-	h+=clampf(d,-rate*dt,rate*dt)
+	omega=clampf(move_toward(omega,clampf(d/dt,-cap,cap),tune.ang_accel*dt),-cap,cap)
+	var step=omega*dt
+	if absf(step)>=absf(d) and signf(step)==signf(d):
+		h=wrap_a(h+d)
+		omega=0.0
+	else:
+		h=wrap_a(h+step)
+	_faced=true
 
 func set_clip(c:String,sc:float=1.0,fd:float=.3):
 	clip=c
@@ -143,6 +229,10 @@ func start_fight():
 	var room=landing.y>Y_MIN and landing.y<Y_MAX and landing.x<RING_X
 	var pace=clampf(spd/90.0,0,1)
 	var fresh=1.0-fatigue
+	if not fight_noted:
+		fight_noted=true
+		model.grip=lerpf(model.grip,grip_side,lr())
+		model.grips+=1
 	var scores={
 		"stop":pace*(.6+balance_loss),
 		"spin":confidence*agility*fresh+(.42 if room else -.4)+(.38 if entrance=="burst" else -.24),
@@ -154,7 +244,7 @@ func start_fight():
 	var best=-INF
 	for kind in scores:
 		if kind==previous_move:continue
-		var score=float(scores[kind])-.17*float(log.get("fight_"+kind,0))-(.55 if kind==earlier_move else .0)
+		var score=float(scores[kind])-.17*float(log.get("fight_"+kind,0))-(.55 if kind==earlier_move else .0)+2.0*float(pref.get("f_"+kind,0.0))
 		if score>best:
 			best=score
 			ev_kind=kind
@@ -171,6 +261,9 @@ func start_fight():
 func end_fight():
 	var ok=lean_ok>=.12
 	last_countered=ok
+	# The rider's counter is visible to the bull: it learns which resistance worked.
+	learn("f_"+ev_kind,-.5 if ok else .8)
+	confidence=clampf(confidence+(-.04 if ok else .05),0,1)
 	if ok:
 		countered+=1
 		events.append("counter_ok")
@@ -183,6 +276,11 @@ func end_fight():
 	ev_gap=lerpf(.7,.3,ai.aggression())
 
 func grab():
+	if last_react!="":learn(last_react,-1.0)
+	last_react=""
+	if st=="charge":learn("charge",-.4)
+	stress=minf(1.0,stress+.3)
+	fight_noted=false
 	go("carry")
 	ev_kind=""
 	threat=0
@@ -203,7 +301,6 @@ func release():
 	after_skid=false
 	leaving=true
 	go("recover",.9+fatigue*.45)
-	spd=minf(spd,140.0)
 	gore_open=false
 
 func start_calm():
@@ -244,13 +341,41 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	if st=="carry":work+=.052
 	fatigue=minf(1.0,fatigue+dt*work/(.65+ai.stamina()))
 	hook_cd=maxf(0.0,hook_cd-dt)
+	charge_cd=maxf(0.0,charge_cd-dt)
 	gore_open=false
+	rider=p
+	if not _faced:omega=move_toward(omega,0.0,tune.ang_accel*dt)
+	_faced=false
+	# Energy: movement intensity, acceleration, turning and struggle spend stamina. Rest restores it.
+	var inten=absf(spd)/tune.v_max
+	var spend=tune.e_move*inten*inten+tune.e_accel*maxf(acc_now,0.0)/tune.accel*(.3+.7*inten)+tune.e_turn*absf(omega)*absf(spd)/tune.a_lat
+	if st=="carry":spend+=tune.e_struggle*(1.6 if ev_kind!="" else 1.0)
+	var resting=inten<tune.rest_intensity and st!="carry"
+	stamina=clampf(stamina-dt*spend/(.6+.8*endurance)+(dt*tune.e_recover*(.5+endurance)*(1.0-.5*fatigue) if resting else 0.0),0,1)
+	if resting:fatigue=maxf(0.0,fatigue-tune.fatigue_decay*(tune.rest_bonus if st=="rest" else 1.0)*dt)
+	balance=clampf(balance+dt*(.45-1.4*smoothstep(.75,1.0,absf(omega)*absf(spd)/(tune.a_lat*agility))),.2,1.0)
+	acc_now=0.0
+	stress=clampf(stress+dt*((tune.stress_gain if b.distance_to(p)<GRAB_RADIUS and front_diff(p)>=BLIND else 0.0)+(.25 if st=="carry" else 0.0)-tune.stress_decay),0,1)
+	if last_react!="":
+		react_age+=dt
+		if react_age>3.0:
+			learn(last_react,.5)   # the rider was driven off without a grip
+			last_react=""
+	see_t+=dt
+	if see_t>=tune.decision_dt:
+		# Perceived rider velocity: finite difference of sensed positions at the decision rate.
+		rider_v=(p-seen)/see_t if alert>=.5 else Vector2.ZERO
+		seen=p
+		see_t=0.0
+		for k in pref:pref[k]*=1.0-tune.memory_decay*tune.decision_dt
 	BullMoves.timers(self,dt)
-	if st in ["stalk","display","windup","charge","hook","recover","pivot","search","counter","intimidate","circle","kick","toss"]:hunt_t+=dt
+	if st in ["stalk","display","windup","charge","hook","recover","pivot","search","counter","intimidate","circle","kick","toss","rest","evade"]:
+		hunt_t+=dt
+		idle_t+=dt
 	if st!="carry":sense(dt,p,noise)
 	# Never turn a release or missed pass into an attack on a prone rider.
-	if (knocked or BullMoves.busy(self)) and st in ["display","windup","stalk","counter","intimidate","assess","pivot","search","circle"]:
-		spd=move_toward(spd,0,450*dt)
+	if (knocked or BullMoves.busy(self)) and st in ["display","windup","stalk","counter","intimidate","assess","pivot","search","circle","evade"]:
+		drive(0.0,dt)
 		b+=hv()*spd*dt
 		clamp_inside()
 		root_mode=false
@@ -270,10 +395,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		blind_t=0.0
 		alert=1.0
 		known=p
-		if BullMoves.try_kick(self,p):return
-		turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
-		go("counter",.5)
-		return
+		return react_blind(p)
 	var ag=ai.aggression()
 	var cun=ai.cunning()
 	match st:
@@ -283,22 +405,25 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if t>0:
 				set_clip("load")
 				return
-			spd=455.0 if entrance in ["hidden","run"] else 420.0
+			drive(455.0 if entrance in ["hidden","run"] else 420.0,dt)
 			b.x+=spd*dt
 			set_clip("dash",spd*.02/7.4,.12)
-			if b.x>=GATE_X:
+			# Begin braking early enough to stop at the approved mark: d = v2 / (2 a).
+			if b.x>=(GATE_X if entrance=="run" else maxf(40.0,STOP_X-spd*spd/(2.0*tune.brake))):
 				if entrance=="run":return begin_escape()
-				go("brake",spd/520.0)
+				go("brake",spd/tune.brake)
 				events.append("skid")
 		"brake":
-			spd=move_toward(spd,0.0,520.0*dt)
+			drive(0.0,dt)
 			b.x+=spd*dt
 			set_clip("sudden_brake",1.0,.1)
 			if t<=0:
 				go("assess",reaction)
 		"assess":
 			# Freeze, look for Veeran.
-			spd=0.0
+			drive(0.0,dt)
+			b+=hv()*spd*dt
+			clamp_inside()
 			focus=clampf(wrap_a(a-h),-.62,.62)
 			set_clip("alert_scan",1.0+fatigue*.28,.3)
 			if t<=0 and not knocked and not BullMoves.busy(self) and dp<105*reach and front_diff(p)<.85:return begin_hook()
@@ -312,19 +437,22 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				return
 			if b.distance_to(known)>45.0:
 				face(ang_to(known),1.5,dt)
-				spd=move_toward(spd,70.0,220.0*dt)
+				drive(70.0,dt)
 				b+=hv()*spd*dt
 				set_clip("walk",maxf(spd,30.0)/55.0,.3)
 				clamp_inside()
 			else:
 				# At the last known spot: look left and right.
-				spd=move_toward(spd,0.0,300.0*dt)
+				drive(0.0,dt)
+				b+=hv()*spd*dt
 				scan_t+=dt
 				h+=cos(scan_t*1.7)*1.1*dt
 				set_clip("alert_scan",1.0,.3)
 		"counter":
 			# Spin on a rider in the blind zone, then hook or stalk.
-			spd=move_toward(spd,0.0,500.0*dt)
+			drive(0.0,dt)
+			b+=hv()*spd*dt
+			clamp_inside()
 			set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.9,.1)
 			face(ang_to(p),6.0,dt)
 			if t<=0:
@@ -339,44 +467,60 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				scan_t=0.0
 				go("search")
 				return
+			var waiting=BullMoves.busy(self)
+			# Decide at 10 Hz. Movement below runs every physics tick.
+			think_t-=dt
+			act_t+=dt
+			if think_t<=0.0 and not knocked and not waiting:
+				think_t=tune.decision_dt
+				if commit(decide(p,d,dp,a),p):return
 			var spd_t=lerpf(95.0,205.0,ag)
-			var resting=BullMoves.busy(self)
-			if resting:spd_t=BullMoves.hold_speed(self,d,spd_t)
+			if act=="pursue":spd_t=lerpf(230.0,320.0,ag)*speed_mult
+			if waiting:spd_t=BullMoves.hold_speed(self,d,spd_t)
 			var aim=a+approach_off
 			var diff=absf(wrap_a(aim-h))
-			if not knocked and not resting and dp<124*reach and diff>.78 and diff<1.5 and hook_cd<=0:
-				begin_hook()
-				turn_dir=signf(wrap_a(ang_to(p)-h))
-				return
-			if diff>1.25:
-				# Too far off: turn on the spot first.
-				if BullMoves.try_kick(self,p):return
-				turn_dir=1.0 if wrap_a(aim-h)>0 else -1.0
-				go("pivot",.9)
-				return
 			face(aim,1.9+1.7*ag,dt)
-			spd=move_toward(spd,spd_t*(1.0-diff*.35),260.0*dt*agility*(1-.4*fatigue))
+			# Hold a stand-off inside charge range instead of walking onto the rider.
+			if act=="approach":spd_t*=clampf((d-tune.standoff)/80.0,0,1)
+			drive(spd_t*(1.0-diff*.35),dt)
 			b+=hv()*spd*dt
-			if spd>105.0:set_clip("trot",spd/150.0,.25)
+			if spd>tune.gallop_speed:set_clip("dash",spd*.02/7.4,.2)
+			elif spd>tune.trot_speed:set_clip("trot",spd/150.0,.25)
 			else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
 			clamp_inside()
-			if dp<85.0 and front_diff(p)<.9 and hook_cd<=0 and not resting:
-				return begin_hook()
-			if d<150.0 and hook_cd>0 and diff<.6 and charges<max_charges and not resting:
-				feints=1
-				go("windup",.2)
-				return
-			if d<250.0+90.0*ag and diff<.6 and not resting:
-				approach_off=0.0
-				if BullMoves.prelude(self,p,d):return
-				enter_display("root_ground" if ai.rng.randf()<root_chance() else "")
-		"display":
-			spd=move_toward(spd,0.0,300.0*dt)
+		"rest":
+			# Recover: stand, breathe and keep watching. Duration grows with tiredness.
+			drive(0.0,dt)
 			b+=hv()*spd*dt
+			clamp_inside()
+			face(a,1.5,dt)
+			set_clip("weight_shift",1.0+.3*fatigue,.3)
+			if not knocked and not BullMoves.busy(self) and dp<105*reach and front_diff(p)<.9 and hook_cd<=0:return begin_hook()
+			if t<=0:
+				act="approach"
+				go("stalk")
+		"evade":
+			# Step away from a rider at the flank, then turn to face him.
+			drive(lerpf(150.0,230.0,ag),dt)
+			face((b-p).angle(),2.5,dt)
+			b+=hv()*spd*dt
+			clamp_inside()
+			set_clip("trot",maxf(spd,60.0)/150.0,.2)
+			if t<=0 or wall_dist()<50.0:
+				turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
+				go("pivot",.9)
+		"display":
+			drive(0.0,dt)
+			b+=hv()*spd*dt
+			clamp_inside()
 			face(a,(.8 if root_mode else 2.0+1.0*ag),dt)
 			if dp<95.0*reach and front_diff(p)<.9 and hook_cd<=0:
 				return begin_hook()
-			if t<=0:
+			if t<=0 and after_display=="stalk":
+				root_mode=false
+				after_display="windup"
+				go("stalk")
+			elif t<=0:
 				root_mode=false
 				displays+=1
 				# Cunning bulls wait through one more display before they commit.
@@ -386,27 +530,40 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					displays=0
 					go("windup",lerpf(.48,.26,ag))
 		"windup":
-			spd=0.0
+			drive(0.0,dt)
+			b+=hv()*spd*dt
+			clamp_inside()
 			set_clip("load",1.0,.25)
 			if t>.12:face(a,5.0,dt)
 			if t<=0:
-				if feints<1 and ai.rng.randf()<cun*.4:
-					# Feint: do not commit. Come back at an angle.
+				if force_feint:
+					# Feint: do not commit. Come back at an angle, on the side the rider tends to dodge to.
+					force_feint=false
 					feints+=1
-					approach_off=(1.0 if ai.rng.randf()<.5 else -1.0)*(.7+.5*cun)
+					var fs=signf(model.dodge) if absf(model.dodge)>.3 else (1.0 if ai.rng.randf()<.5 else -1.0)
+					approach_off=fs*(.7+.5*cun)
+					# A feint that makes the rider move was worth it.
+					learn("feint",.6 if rider_v.length()>120.0 else -.2)
+					act="approach"
 					go("stalk")
 				else:
 					feints=0
 					charges+=1
 					travelled=0.0
-					go("charge",2.3)
+					hit_flag=false
+					idle_t=0.0
+					looks=0
+					model.engage=lerpf(model.engage,dp,lr())
+					go("charge",2.8)
 					events.append("dust_burst")
 		"charge":
 			var cs=(310.0+26.0*charges+50.0*ag)*speed_mult
-			spd=move_toward(spd,cs,1100.0*dt*agility*(1-.4*fatigue))
+			drive(cs,dt)
 			# Curving charge: it keeps steering toward the rider, less when it is nearly on him (committed).
-			var commit=clampf(d/170.0,.3,1.0)
-			face(a,(1.1+1.3*ag+.6*cun)*commit,dt)
+			# Learned habit: shift the line toward the side this rider keeps dodging to. Bounded, so a changed habit beats it.
+			var committed=clampf(d/170.0,.3,1.0)
+			if d>110.0:a=ang_to(tp+Vector2(-sin(h),cos(h))*model.dodge*model.repeat*tune.aim_bias_max)
+			face(a,(1.1+1.3*ag+.6*cun)*committed,dt)
 			var step=spd*dt
 			b+=hv()*step
 			travelled+=step
@@ -415,12 +572,15 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if b.y<Y_MIN or b.y>Y_MAX or b.x>=RING_X:
 				clamp_inside()
 				end_charge()
-			elif travelled>680.0 or t<=0:
+			elif travelled>680.0 or t<=0 or (travelled>60.0 and wall_dist()<50.0):
+				end_charge()
+			elif (p-b).dot(hv())<-70.0:
+				# Past him: momentum carries the bull on. It must brake and turn before it can come again.
 				end_charge()
 		"hook":
 			# Horn hook: short lunge and a sweep of the head.
 			var lunge=t>.3
-			spd=70.0 if lunge else 0.0
+			drive(70.0 if lunge else 0.0,dt)
 			b+=hv()*spd*dt
 			face(ang_to(p),3.5,dt)
 			gore_open=t<.42 and t>.1
@@ -430,13 +590,16 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				yaw_bump=0.0
 				after_skid=false
 				chain+=1
+				if not hit_flag:learn("hook",-.3)
 				go("recover",.65)
 		"recover":
 			# Regain footing before choosing another approach.
-			spd=move_toward(spd,0.0,700.0*dt)
+			drive(0.0,dt)
 			b+=hv()*spd*dt
 			clamp_inside()
-			if (after_skid or leaving) and t>.5:
+			# A missed charge is not over until the bull has shed its speed.
+			if after_skid and t<=0 and spd>60.0:t=.05
+			if (after_skid or leaving) and (t>.5 or spd>60.0):
 				set_clip("sudden_brake",1.3,.1)
 			else:
 				set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.8,.12)
@@ -456,7 +619,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					go("assess",reaction+.35*fatigue)
 					return
 				after_skid=true
-				if chain<2 and charges<max_charges and ai.rng.randf()<.2+.65*ag:
+				if chain<2 and charges<max_charges and stamina>tune.charge_min_stamina and ai.rng.randf()<(.2+.65*ag)*(1.0-tired()):
 					chain+=1
 					if dp<175.0 and front_diff(p)<1.2:
 						return begin_hook()
@@ -467,22 +630,24 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					chain=0
 					go("stalk")
 		"pivot":
-			spd=move_toward(spd,0.0,300.0*dt)
+			drive(0.0,dt)
+			b+=hv()*spd*dt
+			clamp_inside()
 			set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.4,.15)
 			face(a+approach_off,2.4,dt)
 			if t<=0 or absf(wrap_a(a+approach_off-h))<.35:
 				go("stalk")
 		"escape":
-			var target=Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))
+			var target=Vector2(tune.exit_x+60.0,clampf(b.y,110.0,380.0))
 			face((target-b).angle(),1.6,dt)
 			var cs=330.0*speed_mult
-			spd=move_toward(spd,cs,600.0*dt)
+			drive(cs,dt)
 			b+=hv()*spd*dt
 			gore_open=spd>200.0
 			if t>0:set_clip("escape_break",1.0,.15)
 			else:set_clip("dash",spd*.02/7.4,.15)
 			if b.y<Y_MIN or b.y>Y_MAX:b.y=clampf(b.y,Y_MIN,Y_MAX)
-			if b.x>=EXIT_X:
+			if b.x>=tune.exit_x:
 				escaped=true
 		"carry":
 			# Rider on the hump. The bull runs for the open side and fights: buck, hook back, spin, sudden stop.
@@ -491,11 +656,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if ev_kind=="":
 				ev_gap-=dt
 				# Load the shoulders on contact and bleed off charge momentum.
-				var braking=1100.0 if spd>110.0 else 200.0
-				spd=move_toward(spd,75.0*speed_mult,braking*dt)
+				drive(75.0*speed_mult,dt)
 				var weave=sin(spin*1.7)*.55
 				if hunt_t>hunt_limit:
-					face((Vector2(EXIT_X+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
+					face((Vector2(tune.exit_x+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
 				else:
 					face(h+weave if b.x<620.0 else (Vector2(380.0,245.0)-b).angle(),1.0,dt)
 				set_clip("carry",.6,.16)
@@ -508,39 +672,40 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				if act and lean.length()>.3 and lean.normalized().dot(threat_vec)>.55:lean_ok+=dt
 				match ev_kind:
 					"shake","twist":
-						spd=move_toward(spd,24.0,300.0*dt)
+						drive(24.0,dt)
 						var phase=clampf(ev_t/(TELE+ACT),0,1)
 						yaw_bump=sin(phase*PI)*sin(phase*TAU*(3 if ev_kind=="shake" else 1))*.48*turn_dir
 						var action="body_shake" if ev_kind=="shake" else "body_twist"
 						set_clip(action,clip_len.call(action)/(TELE+ACT) if clip_len.is_valid() else 1.0,.12)
 					"buck":
-						spd=move_toward(spd,55.0*speed_mult,300.0*dt)
+						drive(55.0*speed_mult,dt)
 						set_clip("buck",1.0,.1)
 					"hook":
-						spd=move_toward(spd,40.0*speed_mult,300.0*dt)
+						drive(40.0*speed_mult,dt)
 						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
 						set_clip("horn_sweep",1.1,.1)
 					"spin":
-						spd=move_toward(spd,45.0*speed_mult,300.0*dt)
+						drive(45.0*speed_mult,dt)
 						if ev_t>=TELE*.6:
-							# Load the supporting diagonal before swinging the hindquarters.
-							var drive=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))
-							h+=turn_dir*4.25*agility*drive*dt
-							spd=move_toward(spd,0.0,530.0*drive*dt)
+							# Load the supporting diagonal before swinging the hindquarters. A planted pivot: only at low speed.
+							var swing=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))
+							h=wrap_a(h+turn_dir*minf(4.25*agility,tune.a_lat/maxf(spd,1.0))*swing*dt)
+							if swing>.5:drive(0.0,dt)
 						set_clip("buck",1.2,.1)
 					"stop":
-						spd=move_toward(spd,0.0,(900.0 if ev_t>=TELE else 150.0)*dt)
+						drive(0.0 if ev_t>=TELE else maxf(spd-150.0*dt,0.0),dt)
 						set_clip("sudden_brake",1.0,.1)
 				if ev_t>=TELE+ACT:
 					end_fight()
 			b+=hv()*spd*dt
 			if b.y<Y_MIN or b.y>Y_MAX:
+				# Slide along the rail and steer off it. No mirrored heading.
 				b.y=clampf(b.y,Y_MIN,Y_MAX)
-				h=wrap_a(-h)
-			if b.x>=EXIT_X:
+				face(0.0 if absf(h)<PI/2 else PI,3.0,dt)
+			if b.x>=tune.exit_x:
 				escaped=true
 		"calm":
-			spd=move_toward(spd,0.0,300.0*dt)
+			drive(0.0,dt)
 			b+=hv()*spd*dt
 			set_clip("weight_shift",1.0,.4)
 		_:
@@ -566,14 +731,33 @@ func enter_display(force:String=""):
 
 # Horns or body connected with the rider.
 func on_gore():
+	note("gore")
+	hit_flag=true
+	learn("charge" if st=="charge" else "hook",1.0)
+	confidence=minf(1.0,confidence+.08)
+	stress=maxf(0.0,stress-.2)
+	charge_cd=tune.charge_gap*(1.0+tune.charge_gap_tired*tired())
 	if st=="charge":BullMoves.begin_toss(self)
 
 func begin_hook():
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
 	hook_cd=lerpf(1.8,.9,ai.aggression())
+	hit_flag=false
+	idle_t*=.5
 	go("hook",.55)
 
 func end_charge():
+	# A miss. The bull saw which side the rider ended on and remembers it.
+	note("miss")
+	var side=signf(hv().cross(rider-b))
+	if side!=0.0 and b.distance_to(rider)<260.0:
+		model.repeat=lerpf(model.repeat,1.0 if side==last_dodge else (.5 if last_dodge==0.0 else 0.0),lr())
+		model.dodge=lerpf(model.dodge,side,lr())
+		last_dodge=side
+		model.n+=1
+	learn("charge",-.6)
+	confidence=maxf(0.0,confidence-.03)
+	charge_cd=tune.charge_gap*(1.0+tune.charge_gap_tired*tired())
 	after_skid=true
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
 	events.append("skid")
@@ -586,3 +770,145 @@ func clamp_inside():
 	b.y=clampf(b.y,Y_MIN,Y_MAX)
 	b.x=minf(b.x,RING_X)
 	b.x=maxf(b.x,GATE_X-40.0) if st!="emerge" else b.x
+
+# --- Decision model. U_a = sum(w_i f_i) - C_a - R_a + L_a, plus hysteresis and a small minimum variation.
+func trait_v(k:String)->float:
+	match k:
+		"iyal":return ai.aggression()
+		"arivu":return ai.cunning()
+		"grit":return grit
+		"conf":return confidence
+	return .5
+
+func utility(a:String,f:Array)->float:
+	var def:Dictionary=tune.actions.get(a,{})
+	var temper=.5
+	for k in def.get("temper",{}):temper+=float(def.temper[k])*(trait_v(k)-.5)
+	var u=tune.w_effect*clampf(f[0],0,1)+tune.w_feasible*clampf(f[1],0,1)+tune.w_temper*clampf(temper,0,1)+tune.w_physio*clampf(f[2],0,1)
+	u-=float(def.get("cost",0.0))*(.5+tired())+.3*clampf(f[3],0,1)
+	u+=float(pref.get(a,0.0))
+	if a==act and act_t>=0.0:u+=tune.hysteresis
+	u+=ai.rng.randf()*(tune.min_variation+.05*(1.0-ai.cunning()))
+	scores[a]=snappedf(u,.001)
+	return u
+
+# Feasible actions and their features [effect, feasibility, physiological fit, environmental risk], each 0..1.
+func decide(p:Vector2,d:float,dp:float,a:float)->String:
+	scores.clear()
+	var ag=ai.aggression()
+	var diff=absf(wrap_a(a+approach_off-h))
+	var fd=front_diff(p)
+	var tr=tired()
+	var away=rider_v.dot((p-b).normalized()) if dp>1.0 else 0.0
+	var miss=clampf(float(log.get("miss",0))-float(log.get("gore",0)),0,3)/3.0
+	# Patience is temperament: a bold bull commits within seconds, a calm bull watches first.
+	var urge=clampf(idle_t/lerpf(tune.patience_calm,tune.patience_bold,ag),0,1)
+	var bored=.15*looks
+	var in_range=d<250.0+90.0*ag and diff<.6
+	var o={}
+	o["approach"]=[clampf((d-200.0)/300.0,0,1)*.6+.1+.2*float(not in_range),1.0,1.0-.3*tr,0.0]
+	if d>260.0 and stamina>.4:o["pursue"]=[clampf((d-260.0)/260.0,0,1)*.7+clampf(away/200.0,0,.3),1.0-diff/PI,stamina,0.0]
+	o["observe"]=[.2+.35*float(d>380.0)+.3*tr+.25*float(looks==0)-.3*urge-bored,1.0,1.0,clampf(1.0-dp/160.0,0,1)]
+	if diff>1.0:o["pivot"]=[clampf(diff/PI+.45,0,1),1.0,1.0,0.0]
+	if in_range and charge_cd<=0.0 and stamina>tune.charge_min_stamina and balance>.5:
+		# Room to stop beyond the rider: braking distance from charge speed.
+		var need=pow(310.0*speed_mult,2)/(2.0*tune.brake)
+		var room=ray_wall(p,(p-b).normalized(),false) if dp>1.0 else need
+		o["charge"]=[clampf(1.0-absf(d-240.0)/260.0,0,1)*(1.0-clampf(rider_v.length()/400.0,0,.4))*(.5+.5*urge),1.0-diff/.6*.5,stamina*(1.0-.5*tr),clampf(1.0-room/need,0,1)]
+		o["feint"]=[.25+.45*model.repeat+.2*miss-.2*feints,1.0,stamina,0.0]
+	if in_range and displays<1:o["assess"]=[.3+.25*float(model.n<2)+.2*stress-.2*urge-bored,1.0,1.0,clampf(1.0-dp/140.0,0,1)]
+	if mv.circ_cd<=0.0 and d>150.0 and d<420.0 and stamina>.35 and charges>=1:o["circle"]=[.3+.45*miss+.15*model.repeat,1.0,stamina,0.0]
+	if hook_cd<=0.0 and ((dp<124.0*reach and fd>.78 and fd<1.5) or (dp<85.0 and fd<.9)):o["hook"]=[1.0-dp/(124.0*reach)*.4,1.0-fd/1.5*.5,1.0-.4*tr,0.0]
+	if stamina<tune.rest_target or fatigue>.45:o["recover"]=[clampf(tr*tr*1.2+(1.0-stamina)*.7,0,1),1.0,1.0,clampf(1.0-dp/200.0,0,1)]
+	var spent=maxf(hunt_t/hunt_limit,float(charges)/max_charges)
+	if hunt_t>3.0:o["disengage"]=[clampf(spent*spent*.8+tr*.3+stress*(1.0-grit)*.4-confidence*.15,0,1),1.0,maxf(tr,spent),0.0]
+	var best="approach"
+	var bu=-INF
+	for k in o:
+		# Commitment window: keep the current movement action for a minimum time.
+		if act_t<tune.min_commit and k in ["approach","pursue"] and k!=act:continue
+		var u=utility(k,o[k])
+		# No inertia for hovering in charge range: the bull has to settle on something.
+		if in_range and k=="approach" and act=="approach":u-=tune.hysteresis
+		if u>bu:
+			bu=u
+			best=k
+	return best
+
+# Start the chosen action. Returns true when the bull left the stalk state.
+func commit(pick:String,p:Vector2)->bool:
+	if pick!=act or not (pick in ["approach","pursue"]):note("act_"+pick)
+	match pick:
+		"approach","pursue":
+			if pick!=act:
+				act=pick
+				act_t=0.0
+			return false
+		"observe":
+			looks+=1
+			go("assess",reaction+.6)
+		"assess":
+			looks+=1
+			displays=1
+			after_display="stalk"
+			enter_display()
+		"charge":
+			approach_off=0.0
+			after_display="windup"
+			displays=0
+			if BullMoves.mv_intimidate(self):return true
+			enter_display("root_ground" if ai.rng.randf()<root_chance() else "")
+		"feint":
+			force_feint=true
+			charge_cd=maxf(charge_cd,.8)
+			go("windup",.3)
+		"circle":
+			BullMoves.begin_circle(self,p)
+		"hook":
+			begin_hook()
+			turn_dir=signf(wrap_a(ang_to(p)-h))
+		"pivot":
+			if BullMoves.try_kick(self,p):return true
+			turn_dir=1.0 if wrap_a(ang_to(p)+approach_off-h)>0 else -1.0
+			go("pivot",.9)
+		"recover":
+			go("rest",lerpf(tune.rest_min,tune.rest_max,tired()))
+		"disengage":
+			begin_escape()
+	return true
+
+# A rider lingers at the blind flank. Choose kick, spin-and-hook or step away by the same scoring.
+func react_blind(p:Vector2):
+	var o={"counter":[.55+.25*confidence,1.0,1.0-.4*tired(),0.0],
+		"evade":[.3+.4*stress+.3*clampf(float(model.grips)/3.0,0,1),clampf(wall_dist()/200.0,0,1),1.0,0.0]}
+	if not BullMoves.busy(self) and mv.kick_cd<=0.0 and BullMoves.rear_zone(self,p):o["kick"]=[.8,1.0,1.0-.4*tired(),0.0]
+	var best="counter"
+	var bu=-INF
+	for k in o:
+		var u=utility(k,o[k])
+		if u>bu:
+			bu=u
+			best=k
+	last_react=best
+	react_age=0.0
+	note("act_"+best)
+	if best=="kick" and BullMoves.try_kick(self,p):return
+	if best=="evade":
+		go("evade",.7)
+		return
+	turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
+	go("counter",.5)
+
+# --- Learning. Bounded EWMA updates from outcomes the bull can observe.
+func lr()->float:
+	return tune.learn_rate*(.5+adapt)
+
+func learn(a:String,reward:float):
+	var v=float(pref.get(a,0.0))
+	pref[a]=clampf(v+lr()*(clampf(reward,-1,1)*tune.pref_max-v),-tune.pref_max,tune.pref_max)
+
+# Versioned simulation state for replay or future network sync. Not persisted.
+func snapshot()->Dictionary:
+	return {"v":1,"b":b,"h":h,"spd":spd,"omega":omega,"st":st,"t":t,"act":act,"stamina":stamina,"fatigue":fatigue,
+		"stress":stress,"balance":balance,"confidence":confidence,"charges":charges,"hunt_t":hunt_t,"rng":ai.rng.state,
+		"pref":pref.duplicate(),"model":model.duplicate()}

@@ -233,7 +233,7 @@ func measure_flight(br):
 				margin=minf(margin,minf(minf(uv.x,uv.y),minf(1-uv.x,1-uv.y)))
 		if a.launch_t<=0:
 			land=n
-			var target=Vector3(4.407694,0,0) if gore else Vector3(-3.2,0,0)
+			var target=Vector3(4.510112,0,0) if gore else Vector3(-3.2,0,0)   # toss re-baselined for the accelerating charge (was 4.407694)
 			check("flight ticks",absi(land-contact-(151 if gore else 91))<=2,str(land-contact))
 			check("game landing",a.world(a.p).distance_to(target)<=.3,str(a.world(a.p)))
 			var pelvis=f.point(0)

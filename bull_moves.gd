@@ -60,7 +60,6 @@ static func try_kick(b,p:Vector2)->bool:
 	b.mv.et=0.0
 	b.mv.told=false
 	b.mv.hit=false
-	b.spd=0.0
 	b.set_clip("kick_hind",KICK_SCALE,.12)
 	b.go("kick",KICK_LEN/KICK_SCALE)
 	return true
@@ -81,6 +80,12 @@ static func prelude(b,p:Vector2,d:float)->bool:
 		begin_intimidate(b)
 		return true
 	return false
+
+# Chosen with the charge: a bold bull postures first when the cooldown allows.
+static func mv_intimidate(b)->bool:
+	if busy(b) or b.mv.intim_cd>0.0 or b.ai.rng.randf()>=.15+.35*b.ai.aggression():return false
+	begin_intimidate(b)
+	return true
 
 static func begin_intimidate(b):
 	var total=0.0
@@ -116,7 +121,7 @@ static func tick(b,dt:float,p:Vector2):
 	match b.st:
 		"intimidate":
 			b.mv.et+=dt
-			b.spd=move_toward(b.spd,0.0,500.0*dt)
+			b.drive(0.0,dt)
 			b.b+=hh*b.spd*dt
 			b.face(b.ang_to(p),2.6,dt)
 			var acc=0.0
@@ -145,7 +150,7 @@ static func tick(b,dt:float,p:Vector2):
 			var tgt=p+Vector2(cos(lead),sin(lead))*CIRCLE_R
 			tgt=Vector2(clampf(tgt.x,BullBrain.GATE_X,BullBrain.RING_X-40.0),clampf(tgt.y,BullBrain.Y_MIN+20.0,BullBrain.Y_MAX-20.0))
 			b.face((tgt-b.b).angle(),3.6,dt)
-			b.spd=move_toward(b.spd,lerpf(190.0,260.0,ag)*b.speed_mult,420.0*dt)
+			b.drive(lerpf(190.0,260.0,ag)*b.speed_mult,dt)
 			b.b+=hh*b.spd*dt
 			b.clamp_inside()
 			b.set_clip("trot",b.spd/150.0,.25)
@@ -156,7 +161,9 @@ static func tick(b,dt:float,p:Vector2):
 				b.go("windup",.55)
 		"kick":
 			b.mv.et+=dt
-			b.spd=0.0
+			b.drive(0.0,dt)
+			b.b+=hh*b.spd*dt
+			b.clamp_inside()
 			b.set_clip("kick_hind",KICK_SCALE,.12)
 			if not b.mv.told:
 				b.mv.told=true
@@ -170,7 +177,7 @@ static func tick(b,dt:float,p:Vector2):
 				b.mv.hit=false
 				b.go("stalk")
 		"toss":
-			b.spd=move_toward(b.spd,0.0,900.0*dt)
+			b.drive(0.0,dt)
 			b.b+=hh*b.spd*dt
 			b.clamp_inside()
 			b.set_clip("head_toss",1.0,.08)

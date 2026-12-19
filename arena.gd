@@ -1250,6 +1250,8 @@ func show_result():
  var rw=GameState.last_reward
  if not result_recorded:
   result_recorded=true
+  # Fold what the bull learned in this bout into its persistent profile before the save.
+  if brain!=null:BullProfile.store(GameState.assigned_bull(),brain,outcome)
   rw=GameState.record_match_result({
    "won":won,
    "reason":defeat_reason,
@@ -1299,7 +1301,7 @@ func draw_game(move):
    var progress=clampf((b.x+38.0)/(BullBrain.GATE_X+38.0),0,1)
    bull.position.y+=.22*4*progress*(1-progress)
   elif brain.st=="brake":
-   emph.compression=sin(PI*clampf((420.0/520.0-brain.t)/.31,0,1))
+   emph.compression=sin(PI*clampf((420.0/brain.tune.brake-brain.t)/.31,0,1))
  var h=brain.h if hunting else 0.0
  hvw=Vector3(cos(h),0,sin(h))
  var nw=Vector3(-sin(h),0,cos(h))

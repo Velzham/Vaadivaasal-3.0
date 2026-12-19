@@ -31,7 +31,7 @@ func _process(dt):
   return false
  var br=a.brain
  if br==null:return false
- if not trigger and br.st=="charge" and a.p.distance_to(a.b)<(110 if mode=="late" else 179):
+ if not trigger and br.st=="charge" and a.p.distance_to(a.b)<90.0+(.06 if mode=="late" else .26)*br.spd:
   trigger=true
   print("PRESS ",n," ",a.p.distance_to(a.b))
   if mode!="none":
