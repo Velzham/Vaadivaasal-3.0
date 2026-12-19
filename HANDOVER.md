@@ -1,3 +1,62 @@
+## Bull Engine review · feature/bull-engine · 20 December 2026
+Review of Phase A at 921eb16. Corrections in 56782fc. Not merged. Phase B not started. Evidence in build/review/bull-engine-review (git-ignored, keep a copy). "Before" clips are build/review/bull-engine/after (Phase A). "After" clips are build/review/bull-engine-review/clips.
+
+**Owner decisions applied.** Exit boundary stays data (exit_x). Acceleration-based locomotion stays. Calm bulls disengage by utility. Learning carry-over stays 50%, provisional. Hard limits are now safety stops only: the bout is forced to end at 1.75 x the bull's own time or charge limit (safety_factor). No safety stop fired in any review run.
+
+**Corrections made.**
+1. Hard time and charge limits no longer end the hunt. The utility model does.
+2. One helper (move_clip) chooses walk, trot or gallop for stalk, search, circle and evade, with overlapping bands and a 0.45 s hold. Shortest gait clip went from 0.08 s to 0.28 s.
+3. Review harness measures hoof slide per gait, gait dwell, braking distance and window draw state. Catch harness takes LEAN_DELAY.
+
+**Measured, headless 120 Hz, seed 42, same dummy.** Hoof slide = horizontal speed of a hoof within 3 cm of its ground level, after IK, m/s, mean / 95th percentile.
+| Bull | Baseline 1301169 moving | Now moving | Now walk | trot | gallop | brake |
+|---|---|---|---|---|---|---|
+| bold | 3.26 / 9.52 | 2.00 / 6.67 | 1.88 | 2.18 | 1.73 | 2.84 |
+| calm | 2.20 / 8.40 | 1.64 / 4.93 | 1.50 | 1.61 | 1.43 | 2.48 |
+Braking after a charge, measured against v2/(2a): 7.36 m/s stops in 3.03 m (formula 3.18), 6.39 in 2.38 (2.40), 8.95 in 4.67 (4.71). Baseline stopped from 9.37 m/s in 1.09 m. Peak drive 6.8 to 8.2 m/s2, braking 8.5, lateral 6.3 to 7.2, by profile.
+
+**Profiles, 60 s limit.**
+| Bull (udal,iyal,arivu,uravu) | First charge | Charges | Leaves at | Notable choices |
+|---|---|---|---|---|
+| fierce 55,90,45,20 | 7.3 s | 3 | 34 s | 3 pivots, 1 circle |
+| cunning 55,45,90,40 | 7.6 s | 2 | 27 s | feint, circle |
+| loyal 50,35,45,90 | none | 0 | 5 s | runs straight out (existing design) |
+| iron 92,55,45,35 | 7.3 s | 4 | 46 s | 2 circles, feint |
+| balanced 60,60,60,60 | 7.3 s | 2 | 28 s | observe, feint |
+| calm 45,20,85,70 | 12.6 s | 2 | 30 s | 4 observes |
+| bold 85,92,40,15 | 7.3 s | 4 | 42 s | 2 circles |
+Finding: calm and loyal are distinct. Fierce, cunning, iron and balanced open the same way (first charge 7.3 to 7.6 s) and differ mainly in count and length.
+
+**Grip difficulty** (tests/round_catch.gd, keyboard, default bull). Baseline and now are equal: lowest grip 0.53 at 0 s rider delay, 0.50 at 0.3 s, 0.49 at 0.5 s, 0.45 at 0.7 s, 0.42 at 0.9 s, all won with six moves. At 1.0 s delay or no lean the rider is thrown after two moves. Phase A did not change grip difficulty. The fight is a cliff: any lean inside 0.9 s wins. STYLE and UYIR did not take effect in this harness, so profiles were not compared in the grip.
+
+**Fairness of learning** (12 seeds per bull, brain level, hits per dodge).
+| Bull | Rider repeats one side | Next bout, 50% carry-over | Rider changes habit | Fresh bull, mixed dodges |
+|---|---|---|---|---|
+| keen 60,60,80,40 | 48% (worst bout 62%) | 38% | 7% | 0% |
+| bold | 14% | 8% | 4% | 9% |
+| calm | 2% | 5% | 2% | 0% |
+Largest learned value 0.209 of the 0.25 bound. Varying the dodge beats the learned aim. Only alert bulls punish a repeated habit.
+
+**Recording freeze: cause found.** Not a gameplay defect. In frozen captures DisplayServer.window_can_draw() was false for 233 and 327 of 360 frames; in good captures 0 to 14. macOS stops drawing a covered or off-Space window and Movie Maker repeats the stale frame while the simulation continues. Raising the window did not help and was removed. The harness now forces a draw on such frames in movie mode. That fix is NOT VERIFIED: the condition did not recur in the 17 captures after it. Every capture reports no_draw and forced_draws; reject a clip with no_draw above about 5% unless the picture changes.
+
+**Android.** Debug export PASS: 68.6 MB, archive test clean, arm64-v8a, engine files present. No device on ADB: install, real touch, frame pacing NOT RUN. Simulated touch catch PASS.
+
+**Regressions.** PASS 12 engine checks, grip both flanks, catch key and touch, six moves modes, evolution, arena_escape, scaffolding, cam.
+
+**NOT DONE.** A person did not play the arena in this review. All arena evidence is scripted runs, measurements and stills. Motion feel and expressiveness need the owner's eyes on the five clips.
+
+**Remaining defects.**
+1. Hoof slide is still 1.4 to 2.5 m/s mean while moving, 5 to 7 m/s at the 95th percentile. Better than baseline, not production quality. Worst: braking (2.5 to 3.0) and trot in circles. Astra.
+2. Gait hysteresis raised bold moving slide from 1.74 to 2.00 m/s (walk clip held while the circle accelerates). Trade against flicker. Astra to tune gait_band and gait_hold.
+3. Standing hooves creep 0.5 to 0.65 m/s mean, was 0.37 to 0.39. Displays and rest shift weight more. Astra.
+4. Charge plays the gallop clip from standstill at slow playback. No run-up blend.
+5. Four of seven profiles open alike. Entrance style and patience give most of the contrast. Tuning task, not a rebuild.
+6. Grip fight is a cliff (see above). Pre-existing. Belongs to Phase B.
+7. Harness GRIP=1 path reaches only two of six moves at every skill. Harness fault, use round_catch.gd.
+8. Forced-draw capture fix unverified.
+9. Bond, trust and familiarity are stored and unused in the arena.
+10. No device test of touch or performance.
+
 ## Bull Engine · Phase A · feature/bull-engine · 19 December 2026
 Branch feature/bull-engine from 1301169 (tag checkpoint/pre-bull-engine-1301169). Commit 447aa7c plus this record. Not merged. Stop here for owner approval before Phase B (Veeran Engine).
 
