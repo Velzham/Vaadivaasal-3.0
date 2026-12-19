@@ -72,6 +72,24 @@ extends Resource
 	"counter":{"cost":.06,"temper":{"iyal":.3,"conf":.3}},
 	"evade":{"cost":.05,"temper":{"iyal":-.5,"arivu":.4}}}
 
+@export_group("Temperament")
+## One decision model serves every bull. A temperament is a set of weights on that model, never a script.
+## bias: utility offset per action. patience: scale on the time before it is ready to commit.
+## wait: how far that readiness gates a charge (0 charges at once, 1 waits for the moment).
+## commit: scale on staying with a choice. thrift: scale on the stamina at which it rests.
+## gap: scale on the pause between charges. stay: scale on how much hunting it accepts before it leaves.
+## adapt: scale on learning rate. scout: may circle to study the rider before its first charge.
+@export var styles:={
+	"fierce":{"bias":{"charge":.10,"pursue":.10,"observe":-.10,"assess":-.06,"feint":-.08,"recover":-.12,"disengage":-.04},
+		"patience":.5,"wait":.2,"commit":1.6,"thrift":.6,"gap":.7,"stay":.85,"adapt":.6},
+	"cunning":{"bias":{"feint":.12,"circle":.10,"observe":.08,"assess":.05,"charge":-.06,"evade":.06},
+		"patience":1.6,"wait":.9,"commit":.7,"thrift":1.1,"gap":1.2,"stay":1.0,"adapt":1.35,"scout":1.0},
+	"loyal":{"bias":{"disengage":.14,"observe":.06,"charge":-.10,"pursue":-.10,"evade":.08},
+		"patience":1.5,"wait":.8,"commit":.8,"thrift":1.2,"gap":1.5,"stay":.5,"adapt":1.0},
+	"iron":{"bias":{"charge":.04,"recover":.12,"counter":.08,"observe":.04,"feint":-.12,"evade":-.10,"disengage":-.12,"circle":-.06},
+		"patience":1.0,"wait":.5,"commit":1.3,"thrift":1.3,"gap":1.3,"stay":1.8,"adapt":.8},
+	"balanced":{}}
+
 @export_group("Learning")
 @export var learn_rate:=.30         ## EWMA rate, scaled by adaptability
 @export var pref_max:=.25           ## bound on any learned preference L_a

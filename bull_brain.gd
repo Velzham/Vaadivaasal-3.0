@@ -102,6 +102,7 @@ var scores={}          # diagnostics: last utility scores
 var last_react=""
 var react_age=0.0
 var after_display="windup"
+var style={}             # temperament weights from BullTuning.styles
 var force_feint=false
 var hit_flag=false
 var fight_noted=false
@@ -122,6 +123,7 @@ func configure(rec:Dictionary):
 	agility=(.91+.18*ai.cunning())/build
 	confidence=clampf(.65*ai.aggression()+.35*ai.stubborn()+.03*minf(rec.get("bull_victories",0),5),0,1)
 	reaction=lerpf(.82,.31,ai.cunning())/agility
+	style=tune.styles.get(rec.personality,{})
 	entrance={"fierce":"burst","cunning":"hidden","loyal":"run","iron":"stand"}.get(rec.personality,["stand","burst","hidden","run"][int(rec.id)%4])
 	t=.24+(.65+reaction if entrance=="hidden" else 0.0)
 	# The arena passes Uyir through BullAI. Fill the record so the profile matches.
@@ -778,7 +780,7 @@ func on_gore():
 	learn("charge" if st=="charge" else "hook",1.0)
 	confidence=minf(1.0,confidence+.08)
 	stress=maxf(0.0,stress-.2)
-	charge_cd=tune.charge_gap*(1.0+tune.charge_gap_tired*tired())
+	charge_cd=tune.charge_gap*sty("gap")*(1.0+tune.charge_gap_tired*tired())
 	if st=="charge":BullMoves.begin_toss(self)
 
 func begin_hook():
@@ -799,7 +801,7 @@ func end_charge():
 		model.n+=1
 	learn("charge",-.6)
 	confidence=maxf(0.0,confidence-.03)
-	charge_cd=tune.charge_gap*(1.0+tune.charge_gap_tired*tired())
+	charge_cd=tune.charge_gap*sty("gap")*(1.0+tune.charge_gap_tired*tired())
 	after_skid=true
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
 	events.append("skid")
@@ -814,6 +816,10 @@ func clamp_inside():
 	b.x=maxf(b.x,GATE_X-40.0) if st!="emerge" else b.x
 
 # --- Decision model. U_a = sum(w_i f_i) - C_a - R_a + L_a, plus hysteresis and a small minimum variation.
+# Temperament weight from the bull's style. Missing entries leave the shared model unchanged.
+func sty(k:String,d:float=1.0)->float:
+	return float(style.get(k,d))
+
 func trait_v(k:String)->float:
 	match k:
 		"iyal":return ai.aggression()
@@ -828,8 +834,8 @@ func utility(a:String,f:Array)->float:
 	for k in def.get("temper",{}):temper+=float(def.temper[k])*(trait_v(k)-.5)
 	var u=tune.w_effect*clampf(f[0],0,1)+tune.w_feasible*clampf(f[1],0,1)+tune.w_temper*clampf(temper,0,1)+tune.w_physio*clampf(f[2],0,1)
 	u-=float(def.get("cost",0.0))*(.5+tired())+.3*clampf(f[3],0,1)
-	u+=float(pref.get(a,0.0))
-	if a==act and act_t>=0.0:u+=tune.hysteresis
+	u+=float(pref.get(a,0.0))+float(style.get("bias",{}).get(a,0.0))
+	if a==act and act_t>=0.0:u+=tune.hysteresis*sty("commit")
 	u+=ai.rng.randf()*(tune.min_variation+.05*(1.0-ai.cunning()))
 	scores[a]=snappedf(u,.001)
 	return u
@@ -844,7 +850,8 @@ func decide(p:Vector2,d:float,dp:float,a:float)->String:
 	var away=rider_v.dot((p-b).normalized()) if dp>1.0 else 0.0
 	var miss=clampf(float(log.get("miss",0))-float(log.get("gore",0)),0,3)/3.0
 	# Patience is temperament: a bold bull commits within seconds, a calm bull watches first.
-	var urge=clampf(idle_t/lerpf(tune.patience_calm,tune.patience_bold,ag),0,1)
+	var urge=clampf(idle_t/(lerpf(tune.patience_calm,tune.patience_bold,ag)*sty("patience")),0,1)
+	var wait=sty("wait",.5)
 	var bored=.15*looks
 	var in_range=d<250.0+90.0*ag and diff<.6
 	var o={}
@@ -856,13 +863,13 @@ func decide(p:Vector2,d:float,dp:float,a:float)->String:
 		# Room to stop beyond the rider: braking distance from charge speed.
 		var need=pow(310.0*speed_mult,2)/(2.0*tune.brake)
 		var room=ray_wall(p,(p-b).normalized(),false) if dp>1.0 else need
-		o["charge"]=[clampf(1.0-absf(d-240.0)/260.0,0,1)*(1.0-clampf(rider_v.length()/400.0,0,.4))*(.5+.5*urge),1.0-diff/.6*.5,stamina*(1.0-.5*tr),clampf(1.0-room/need,0,1)]
+		o["charge"]=[clampf(1.0-absf(d-240.0)/260.0,0,1)*(1.0-clampf(rider_v.length()/400.0,0,.4))*(1.0-wait+wait*urge),1.0-diff/.6*.5,stamina*(1.0-.5*tr),clampf(1.0-room/need,0,1)]
 		o["feint"]=[.25+.45*model.repeat+.2*miss-.2*feints,1.0,stamina,0.0]
 	if in_range and displays<1:o["assess"]=[.3+.25*float(model.n<2)+.2*stress-.2*urge-bored,1.0,1.0,clampf(1.0-dp/140.0,0,1)]
-	if mv.circ_cd<=0.0 and d>150.0 and d<420.0 and stamina>.35 and charges>=1:o["circle"]=[.3+.45*miss+.15*model.repeat,1.0,stamina,0.0]
+	if mv.circ_cd<=0.0 and d>150.0 and d<420.0 and stamina>.35 and (charges>=1 or (sty("scout",0.0)>0.0 and looks>=1)):o["circle"]=[.3+.45*miss+.15*model.repeat,1.0,stamina,0.0]
 	if hook_cd<=0.0 and ((dp<124.0*reach and fd>.78 and fd<1.5) or (dp<85.0 and fd<.9)):o["hook"]=[1.0-dp/(124.0*reach)*.4,1.0-fd/1.5*.5,1.0-.4*tr,0.0]
-	if stamina<tune.rest_target or fatigue>.45:o["recover"]=[clampf(tr*tr*1.2+(1.0-stamina)*.7,0,1),1.0,1.0,clampf(1.0-dp/200.0,0,1)]
-	var spent=maxf(hunt_t/hunt_limit,float(charges)/max_charges)
+	if stamina<minf(.95,tune.rest_target*sty("thrift")) or fatigue>.45/sty("thrift"):o["recover"]=[clampf(tr*tr*1.2+(1.0-stamina)*.7,0,1),1.0,1.0,clampf(1.0-dp/200.0,0,1)]
+	var spent=maxf(hunt_t/hunt_limit,float(charges)/max_charges)/sty("stay")
 	if hunt_t>3.0:o["disengage"]=[clampf(spent*spent*.8+tr*.3+stress*(1.0-grit)*.4-confidence*.15,0,1),1.0,maxf(tr,spent),0.0]
 	var best="approach"
 	var bu=-INF
@@ -943,7 +950,7 @@ func react_blind(p:Vector2):
 
 # --- Learning. Bounded EWMA updates from outcomes the bull can observe.
 func lr()->float:
-	return tune.learn_rate*(.5+adapt)
+	return tune.learn_rate*(.5+adapt)*sty("adapt")
 
 func learn(a:String,reward:float):
 	var v=float(pref.get(a,0.0))
