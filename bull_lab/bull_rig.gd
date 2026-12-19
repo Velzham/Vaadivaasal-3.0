@@ -88,7 +88,6 @@ var _bend:=0.0
 var _brace:=0.0
 var _pitch:=0.0
 var _bob:=[0.0,0.0]
-var _bob_w:=0.0
 var _hold_h:=[0.0,0.0]
 var _sway_seed:=Vector3.ZERO
 
@@ -508,10 +507,9 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 		# Measured shoulder (k=0) and hip (k=1) rise and fall. Applied directly: the body spring is slower
 		# than a 0.47 s stride and would delay and flatten it. Phase 0 = LH touchdown.
 		_bob[k]=0.0
-		if _curves.has("gallop") and stepping:
+		if wg>0.0 and stepping and _curves.has("gallop"):
 			var m=_table(_curves.gallop["shoulder_bob_body" if k==0 else "hip_bob_body"],phase+P.curve_phase,true)*_body_len*P.curve_bob_gain
-			_bob_w=move_toward(_bob_w,wg*move_w*P.curve_weight,dt*2.0)
-			_bob[k]=m*_bob_w
+			_bob[k]=m*wg*move_w*P.curve_weight
 		# Never ask a planted leg for more length than it has.
 		_h[k]=minf(_h[k],_reach_limit(k,X))
 		_hold_h[k]=minf(_h[k]+_bob[k],_reach_limit(k,X))
@@ -611,12 +609,12 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	var pitch=_gz.y+P.alert_head_up*arousal*(1.0-threat)-P.threat_head_low*threat-0.12*fatigue
 	pitch-=P.head_stabilise*body.pitch
 	# Hold the head level in space: the neck counter-rotates against the shoulder's rise and fall.
-	pitch-=atan(_bob[0]/0.55)*P.head_stabilise
+	if body.wg>0.0:pitch-=atan(_bob[0]/0.55)*P.head_stabilise
 	var roll=0.0
 	# Locomotion: a nod per fore step at walk, a pump per stride at gallop. Trot holds the head steady.
 	pitch+=P.nod_walk*body.ww*body.move_w*sin(TAU*2.0*(phase+_off[0]-0.1))
 	var pump=P.neck_pump_gallop*sin(TAU*(phase-0.45))
-	if _curves.has("gallop"):pump=lerpf(pump,deg_to_rad(_table(_curves.gallop.neck_deg,phase+P.curve_phase,true)),P.curve_weight)
+	if body.wg>0.0 and _curves.has("gallop"):pump=lerpf(pump,deg_to_rad(_table(_curves.gallop.neck_deg,phase+P.curve_phase,true)),P.curve_weight)
 	pitch+=pump*body.wg*body.move_w-P.gallop_head_low*body.wg*body.move_w
 	var g=_gesture_head(dt)
 	yaw+=g.x
@@ -728,7 +726,7 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 			var horiz=Vector2(hp.x,hp.z).length()
 			if horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
 	else:
-		var hf=P.hind_fold*swing
+		var hf=P.hind_fold*swing*clampf(gait-1.0,0,1)
 		var w2=Vector2(L[0]+L[2]*cos(g.delta-hf),L[2]*sin(g.delta-hf))
 		a1=w2.length()
 		eps=-atan2(w2.y,w2.x)
