@@ -13,7 +13,7 @@ extends Resource
 
 @export_group("Stride")
 @export_range(0.6, 2.0, 0.01) var walk_period_slow := 1.38   ## s per stride at 0.5 m/s
-@export_range(0.5, 1.6, 0.01) var walk_period_fast := 1.02   ## s per stride at 1.9 m/s
+@export_range(0.5, 1.6, 0.01) var walk_period_fast := 1.20   ## s per stride at 1.9 m/s
 @export_range(0.4, 1.2, 0.01) var trot_period_slow := 0.80   ## s at 1.5 m/s
 @export_range(0.3, 1.0, 0.01) var trot_period_fast := 0.62   ## s at 4.5 m/s
 @export_range(0.3, 0.8, 0.01) var gallop_period_slow := 0.52 ## s at 3.5 m/s (reference canter 0.43 to 0.50)
@@ -22,7 +22,7 @@ extends Resource
 @export_range(0.25, 0.7, 0.01) var duty_trot := 0.46
 @export_range(0.2, 0.6, 0.01) var duty_gallop := 0.40         ## at 4 m/s
 @export_range(0.15, 0.6, 0.01) var duty_gallop_fast := 0.28    ## at 9 m/s: stance shortens with speed
-@export_range(0.0, 0.3, 0.005) var lift_walk := 0.075        ## m hoof clearance
+@export_range(0.0, 0.3, 0.005) var lift_walk := 0.105        ## m hoof clearance
 @export_range(0.0, 0.4, 0.005) var lift_trot := 0.13
 @export_range(0.0, 0.5, 0.005) var lift_gallop := 0.20
 @export_range(0.0, 1.5, 0.05) var hind_lift_scale := 0.8     ## hind clearance relative to fore
@@ -37,7 +37,7 @@ extends Resource
 
 @export_group("Reference curves")
 @export_file("*.json") var gallop_curves := "res://data/gait_curves/gallop_C16515.json"  ## RTMPose AP-10K, tools/motion
-@export_range(0.0, 1.0, 0.05) var curve_weight := 1.0        ## 0 = hand-tuned shapes, 1 = measured shapes
+@export_range(0.0, 1.0, 0.05) var curve_weight := 0.0        ## 0 = hand-tuned shapes, 1 = measured shapes
 @export_range(0.0, 2.0, 0.05) var curve_bob_gain := 1.0
 @export_range(-0.5, 0.5, 0.01) var curve_phase := -0.13      ## cycles: reference phase 0 is hoof-most-forward, rig phase 0 is touchdown. Calibrated by re-measuring the Lab with RTMPose.      ## scale of measured shoulder and hip rise and fall
 

@@ -118,6 +118,9 @@ var _flick_next:=4.0
 var _flick_side:=1.0
 var _dew:=Vector3.ZERO
 var _dewv:=Vector3.ZERO
+var _flank:=0.0
+var _flank_v:=0.0
+var _sink:=0.0
 var _hump:=0.0
 var _humpv:=0.0
 var _breath:=0.0
@@ -197,7 +200,7 @@ func _setup(sk:Skeleton3D):
 
 func _load_curves():
 	_curves.clear()
-	if P!=null and P.gallop_curves!="" and FileAccess.file_exists(P.gallop_curves):
+	if P!=null and P.curve_weight>0.0 and P.gallop_curves!="" and FileAccess.file_exists(P.gallop_curves):
 		_curves["gallop"]=JSON.parse_string(FileAccess.get_file_as_string(P.gallop_curves))
 
 # Sample a measured table. Cyclic tables wrap (phase), swing tables clamp (0..1).
@@ -277,6 +280,7 @@ func _process_modification():
 	_locomote(X,flat_x,v,v_long,a_long,dt)
 	var body=_body(sk,X,v,v_long,a_long,dt)
 	_spine(sk,body,v_long,dt)
+	_support_height(sk,X,dt)
 	_head(sk,X,body,v_long,dt)
 	for j in 4:_solve_leg(sk,X,j)
 	_tail(sk,basis,v,dt)
@@ -380,6 +384,9 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 				planted[j]=true
 				_armed[j]=false
 				foot[j]=_swing_to[j]
+				# Impact travels through the shoulder and softer flank at different rates.
+				_humpv+=1.25 if j<2 else 0.45
+				_flank_v+=1.8 if j>=2 else 1.1
 				footfall.emit(j,foot[j],speed)
 	_settle(X,dt)
 	_paw(X,dt)
@@ -462,6 +469,13 @@ func _paw(X:Transform3D,dt:float):
 
 # ---------------------------------------------------------------- body
 
+# Front contact, compression, passing and push-off. Gallop bunches the two
+# fore contacts into one transfer of weight, with a second nod on the lead.
+func _rock(t:float,wg:float)->float:
+	var step=-cos(TAU*2.0*(t+_off[0]-0.10))
+	var bound=-cos(TAU*(t+_off[0]-0.055))
+	return lerpf(step,bound,wg)
+
 func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:float)->Dictionary:
 	var duty=_duty(maxf(v.length(),absf(yaw_rate)*0.55))
 	var ww=clampf(1.0-gait,0,1)
@@ -475,6 +489,9 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 			load[j]=sin(PI*clampf(p,0,1))
 	var basis=X.basis.orthonormalized()
 	var targets=[0.0,0.0]
+	var span=(_legs[0].top_rest.z-_legs[2].top_rest.z)*_s
+	var rock=_rock(phase,wg)*move_w
+	var rise=0.5*span*tan(deg_to_rad(4.0))*rock
 	for k in 2:
 		var a=load[k*2]
 		var b=load[k*2+1]
@@ -482,7 +499,7 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 		var spring_t=-P.bob_trot*(a+b-0.55)
 		var spring_g=-P.bob_gallop*(a+b-0.45)
 		if _curves.has("gallop"):spring_g*=1.0-P.curve_weight   # measured bob is added after the spring
-		var h=(ww*vault+wt*spring_t+wg*spring_g)*move_w
+		var h=(ww*vault+wt*spring_t+wg*spring_g*0.35-0.035)*move_w
 		# Follow the ground under this girdle's hooves.
 		var gy=0.0
 		for j in [k*2,k*2+1]:
@@ -510,10 +527,7 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 		if wg>0.0 and stepping and _curves.has("gallop"):
 			var m=_table(_curves.gallop["shoulder_bob_body" if k==0 else "hip_bob_body"],phase+P.curve_phase,true)*_body_len*P.curve_bob_gain
 			_bob[k]=m*wg*move_w*P.curve_weight
-		# Never ask a planted leg for more length than it has.
-		_h[k]=minf(_h[k],_reach_limit(k,X))
-		_hold_h[k]=minf(_h[k]+_bob[k],_reach_limit(k,X))
-	var span=(_legs[0].top_rest.z-_legs[2].top_rest.z)*_s
+		_hold_h[k]=_h[k]+_bob[k]+(rise if k==0 else -rise)
 	var pitch=atan2(_hold_h[0]-_hold_h[1],span)
 	# Roll: hips drop on the swinging side at walk; lean into turns at pace.
 	var side_load=(load[2]-load[3])*ww*move_w+(load[0]-load[1])*0.4*ww*move_w
@@ -539,18 +553,29 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	sk.set_bone_global_pose(com,pose)
 	return {"pitch":pitch,"move_w":move_w,"ww":ww,"wt":wt,"wg":wg,"load":load,"duty":duty}
 
-func _reach_limit(k:int,X:Transform3D)->float:
-	var lim=INF
-	for j in [k*2,k*2+1]:
-		if not planted[j]:continue
+# Lower both girdles together to preserve pitch. Use the actual shoulder
+# after scapular rotation and the fetlock target rather than rest heights.
+func _support_height(sk:Skeleton3D,X:Transform3D,dt:float):
+	var inv=X.affine_inverse()
+	var drop=0.0
+	for j in 4:
 		var g=_legs[j]
-		var top=X*g.top_rest
-		var dx=Vector2(top.x-foot[j].x,top.z-foot[j].z).length()
-		var max_len=g.max_len*_s
-		var rest_v=(g.top_rest.y)*_s
-		var vert=sqrt(maxf(max_len*max_len-dx*dx,0.01))
-		lim=minf(lim,foot[j].y+vert-(X.origin.y+rest_v))
-	return lim
+		var target=inv*(foot[j]+Vector3.UP*g.hoof_h*_s)
+		if g.front:
+			var sc=sk.get_bone_global_pose(g.ids[0])
+			var ang=atan2(target.z-sc.origin.z,-(target.y-sc.origin.y))
+			sc.basis=Basis(Vector3.RIGHT,-(ang-g.scap_ang0)*P.scapula_follow)*sc.basis
+			sk.set_bone_global_pose(g.ids[0],sc)
+		if not planted[j]:continue
+		var top=sk.get_bone_global_pose(g.ids[1 if g.front else 0]).origin
+		var diff=top-(target-g.pastern)
+		var reach=g.max_len-g.pastern.length()
+		var vertical=sqrt(maxf(0.0,reach*reach-diff.x*diff.x-diff.z*diff.z))
+		drop=maxf(drop,diff.y-vertical)
+	_sink=maxf(drop,_sink*exp(-12.0*dt))
+	var com=sk.get_bone_global_pose(_id["com"])
+	com.origin.y-=_sink
+	sk.set_bone_global_pose(_id["com"],com)
 
 func _noise(t:float,seed:float)->float:
 	return (sin(t*TAU+seed)*0.6+sin(t*TAU*2.13+seed*1.7)*0.3+sin(t*TAU*0.47+seed*0.3)*0.4)/1.3
@@ -612,8 +637,13 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	if body.wg>0.0:pitch-=atan(_bob[0]/0.55)*P.head_stabilise
 	var roll=0.0
 	# Locomotion: a nod per fore step at walk, a pump per stride at gallop. Trot holds the head steady.
-	pitch+=P.nod_walk*body.ww*body.move_w*sin(TAU*2.0*(phase+_off[0]-0.1))
-	var pump=P.neck_pump_gallop*sin(TAU*(phase-0.45))
+	var lag=phase-(2.0/30.0)/_gait_period(gait,velocity.length())
+	var nod=_rock(lag,body.wg)
+	if body.wg>0.0:
+		var lead=fposmod(lag+_off[1]+0.5,1.0)-0.5
+		nod-=body.wg*0.7*exp(-lead*lead/0.005)
+	pitch+=1.4*P.nod_walk*body.move_w*nod
+	var pump=P.neck_pump_gallop*nod
 	if body.wg>0.0 and _curves.has("gallop"):pump=lerpf(pump,deg_to_rad(_table(_curves.gallop.neck_deg,phase+P.curve_phase,true)),P.curve_weight)
 	pitch+=pump*body.wg*body.move_w-P.gallop_head_low*body.wg*body.move_w
 	var g=_gesture_head(dt)
@@ -695,15 +725,7 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 		else:swing=_swing_shape(j,"swing_fold",clampf(_s_prog[j],0,1),sin(PI*clampf(_s_prog[j],0,1)))
 	var speed_f=clampf(velocity.length()/6.0,0.35,1.0)
 	var curl=P.pastern_curl*pow(swing,1.3)*(0.6+0.4*speed_f)
-	var k=0
-	if g.front:
-		k=1
-		# Shoulder blade follows part of the leg swing. Rotates about its top.
-		var sc=sk.get_bone_global_pose(ids[0])
-		var ang=atan2(target.z-sc.origin.z,-(target.y-sc.origin.y))
-		var rot=-(ang-g.scap_ang0)*P.scapula_follow
-		sc.basis=Basis(Vector3.RIGHT,rot)*sc.basis
-		sk.set_bone_global_pose(ids[0],sc)
+	var k=1 if g.front else 0
 	var top=sk.get_bone_global_pose(ids[k]).origin
 	var pastern=Basis(Vector3.RIGHT,curl)*g.pastern
 	var fet=target-pastern
@@ -868,13 +890,16 @@ func _dewlap(sk:Skeleton3D,basis:Basis,dt:float):
 	_rot_bone(sk,"hump",Vector3.RIGHT,_hump)
 
 func _breathe(dt:float,speed:float):
+	var bounce=_spring(_flank,_flank_v,0.0,2.5,0.42,dt)
+	_flank=bounce.x
+	_flank_v=bounce.y
 	var want=lerpf(P.breath_rest,P.breath_max,clampf(maxf(fatigue,arousal*0.45)+speed/12.0,0,1))
 	_breath_rate=lerpf(_breath_rate,want,1.0-exp(-0.8*dt))
 	_breath=fposmod(_breath+dt*TAU*_breath_rate,TAU)
 	if _mesh==null:return
 	# In-breath is quicker than the out-breath.
 	var b=0.5+0.5*sin(_breath-0.4*cos(_breath))
-	if _shape.has("Flank expansion"):_mesh.set_blend_shape_value(_shape["Flank expansion"],P.breath_depth*b*(0.6+0.6*fatigue))
+	if _shape.has("Flank expansion"):_mesh.set_blend_shape_value(_shape["Flank expansion"],clampf(P.breath_depth*b*(0.6+0.6*fatigue)+_flank,0.0,1.0))
 	for e in 2:
 		var key="Triceps bearing N" if e==0 else "Triceps bearing F"
 		if _shape.has(key):
