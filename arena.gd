@@ -1389,7 +1389,7 @@ func draw_game(move):
   var gait_speed=brain.spd*.02
   bull_rig.velocity=Vector3(cos(h),0,sin(h))*gait_speed
   bull_rig.yaw_rate=omega
-  bull_rig.accel=Vector3(cos(h),0,sin(h))*accel*.02
+  bull_rig.accel=Vector3(cos(h),0,sin(h))*accel
   bull_rig.arousal=brain.arousal
   bull_rig.fatigue=brain.fatigue
  else:
