@@ -171,6 +171,7 @@ var pivot_rate=0.0
 var phase=0.0
 var plant_weight=0.0
 var anchors=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+var goals=anchors.duplicate()
 var swinging=[false,false,false,false]
 
 func update_legs(sk:Skeleton3D):
@@ -179,12 +180,14 @@ func update_legs(sk:Skeleton3D):
 	var stepping=absf(pivot_rate)>.55
 	var start=plant_weight==0.0
 	plant_weight=move_toward(plant_weight,1.0 if stepping else 0.0,dt*9)
-	var rate=clampf(absf(pivot_rate)*.84,2.1,4.6)
-	phase=fmod(phase+dt*rate,1.0)
+	var rate=clampf(absf(pivot_rate)*1.02,2.1,4.6)
+	# One shared diagonal cycle per ~1.2 radians of root rotation.
+	if start and stepping:phase=0.0
+	if stepping:phase=fmod(phase+dt*rate,1.0)
 	if plant_weight>0 or compression>0:
 		var com=sk.find_bone("com")
 		var pose=sk.get_bone_global_pose(com)
-		pose.origin.y-=.062*plant_weight+.068*compression
+		pose.origin.y-=.09*plant_weight+.068*compression
 		sk.set_bone_global_pose(com,pose)
 	var frame=sk.global_transform
 	var inv=frame.affine_inverse()
@@ -198,18 +201,25 @@ func update_legs(sk:Skeleton3D):
 			if start:
 				anchors[j]=frame*target
 				swinging[j]=false
-			var planted=inv*anchors[j]
+			# Freeze the predicted touchdown at lift. Never recompute it on
+			# contact, even when steering changes during swing.
+			var point:Vector3=anchors[j]
 			if t<.5:
-				var home=Vector3(.13 if j%2==0 else -.13,.085,.37 if j<2 else -.46)
-				var landing=home.rotated(Vector3.UP,-pivot_rate*.22/rate)
+				if not swinging[j]:
+					var home=Vector3(.13 if j%2==0 else -.13,.085,.37 if j<2 else -.46)
+					var ahead=(.79-t)/rate
+					var landing=home.rotated(Vector3.UP,-pivot_rate*ahead)
+					goals[j]=frame*landing+frame.basis.z.normalized()*speed*ahead
+					goals[j].y=.126
+					swinging[j]=true
 				var u=t*2.0
-				planted=planted.lerp(landing,smoothstep(0,1,u))
-				planted.y+=sin(PI*u)*.085
-				swinging[j]=true
+				point=point.lerp(goals[j],smoothstep(0,1,u))
+				point.y+=.135*sin(PI*u)
 			elif swinging[j]:
-				anchors[j]=frame*Vector3(.13 if j%2==0 else -.13,.085,.37 if j<2 else -.46).rotated(Vector3.UP,-pivot_rate*.22/rate)
-				planted=inv*anchors[j]
+				anchors[j]=goals[j]
+				point=anchors[j]
 				swinging[j]=false
+			var planted=inv*point
 			target=target.lerp(planted,smoothstep(0,1,plant_weight))
 		target.y+=.068*compression
 		solve(sk,ids,j<2,target)

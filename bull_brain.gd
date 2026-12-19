@@ -482,7 +482,11 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 						set_clip("horn_sweep",1.1,.1)
 					"spin":
 						spd=move_toward(spd,45.0*speed_mult,300.0*dt)
-						if ev_t>=TELE*.6:h+=turn_dir*(5.5 if act else 2.0)*dt
+						if ev_t>=TELE*.6:
+							# Load the supporting diagonal before swinging the hindquarters.
+							var drive=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))
+							h+=turn_dir*4.25*agility*drive*dt
+							spd=move_toward(spd,0.0,530.0*drive*dt)
 						set_clip("buck",1.2,.1)
 					"stop":
 						spd=move_toward(spd,0.0,(900.0 if ev_t>=TELE else 150.0)*dt)
