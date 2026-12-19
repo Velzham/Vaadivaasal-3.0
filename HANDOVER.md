@@ -1,3 +1,8 @@
+## Contact review · 837fd5a → 89776e3
+Five matching scripted replays and measurements in /tmp/vvfix837/Vaadi-compare.zip (temporary, keep a copy). Open index.html after extraction. Seeds 42 except iron 13, cunning 7 and balanced 19. Same cameras, 30 fps and state-driven input. No save changes.
+Use Skeleton3D.skeleton_updated for final joint positions. The earlier 89 cm was pre-IK travel across two lifts. Near-ground front hoof peak step fell from 12.2 to 1.86 cm during the first fierce pivot. Worst rear transition remains 9.66 cm. Iron still has 9/284 non-buck grip frames with both ankles high and 14 centreline proximity flags during twist. Check against moving ribs before further tuning.
+Both flank tests, five replays and gameplay regressions passed. Check GLES3 particle shader cleanup at exit. Device QA and visual approval pending.
+
 ## Arena evolution · feature/arena-evolution · 19 December 2026
 Continue here from Agy’s 558c971. The least-played bull is assigned with ID breaking ties. Changing the management selection leaves the bout intact. Next bout returns through pre-match. Bull reputation gains 3 for escape and 1 for being held. Legacy wins still count Veeran wins. No main merge.
 Gate timing, grip, flight and career checks passed. Use VV_NO_SAVE=1 godot --headless --path . --fixed-fps 120 -s tests/arena_escape.gd and tests/evolution.gd. Run tests/grip.gd at 30 fps for SIDE=1 and -1. The pose harness supplies taps. tests/round_catch.gd exercises input separately with MODE=key or touch. Use an isolated VV_SAVE_PATH for save_persistence.gd.
