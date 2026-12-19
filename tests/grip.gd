@@ -28,6 +28,7 @@ func _process(_dt):
   return false
  var br=a.brain
  if br==null:return false
+ if a.caught:a.taps=a.taps_per_move
  if frame==4:
   br.b=Vector2(420,245)
   br.h=0

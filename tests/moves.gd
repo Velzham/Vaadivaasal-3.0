@@ -40,6 +40,7 @@ func _physics_process(dt):
 	if ending>=0:
 		if t>=ending:quit(1 if fails.size() else 0)
 		return false
+	if mode in ["toss","kick"] and a.aaa_moves:measure_flight(br)
 	match mode:
 		"toss":run_toss(br)
 		"kick","kick_dodge":run_kick(br)
@@ -72,6 +73,7 @@ func run_toss(br):
 	if marks.has("stand") and br.st in ["windup","charge","hook","kick"] and not marks.has("attack"):
 		marks.attack=t
 		var gap=t-marks.stand
+		if a.aaa_moves:check("full flight sampled",flight_done)
 		check("grace >= 0.7 s before next attack",gap>=.7,"%.2f s"%gap)
 		print("SEQ ",seq)
 		finish()
@@ -105,7 +107,8 @@ func run_kick(br):
 		if mode=="kick_dodge":check("sidestep avoids the kick",not marks.has("hit"))
 		else:check("kick lands on a rider who stays",marks.has("hit"))
 		check("kick cooldown set",br.mv.kick_cd>3.0,"%.1f"%br.mv.kick_cd)
-		finish()
+		if mode=="kick_dodge" or not a.aaa_moves:finish()
+	if mode=="kick" and flight_done:finish()
 	if not marks.has("kick") and t-marks.t0>4.0:
 		check("rear rider is kicked",false,"no kick in 4 s: "+str(seq))
 		finish()
@@ -192,3 +195,55 @@ func run_power(br):
 		check("slow motion ended",Engine.time_scale==1.0)
 		check("idle glow stays at level 1",absf(pwr.aura.get_shader_parameter("intensity")-.16)<.2)
 		finish()
+
+# Baseline is measured in 120 Hz wall ticks, including the original slow-motion interval.
+var contact=-1
+var land=-1
+var rise=-1
+var flight_done=false
+var min_y=INF
+var margin=INF
+var cameras=[]
+func measure_flight(br):
+	if flight_done:return
+	if contact<0:
+		if a.launch_t<=0:return
+		contact=n
+		for width in [1280,1560]:
+			var vp=SubViewport.new()
+			vp.size=Vector2i(width,720)
+			vp.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			root.add_child(vp)
+			var cam=Camera3D.new()
+			vp.add_child(cam)
+			cam.keep_aspect=Camera3D.KEEP_WIDTH
+			cameras.append(cam)
+	var gore=mode=="toss"
+	var f=a.flight
+	min_y=minf(min_y,minf(f.point(0).y,f.point(1).y))
+	if land<0:
+		for cam in cameras:
+			cam.global_transform=a.camera.global_transform
+			cam.fov=a.camera.fov
+			var size=cam.get_viewport().get_visible_rect().size
+			for i in 6:
+				var pt=f.point(i)
+				var uv=cam.unproject_position(pt)/size
+				if cam.is_position_behind(pt):margin=-1.0
+				margin=minf(margin,minf(minf(uv.x,uv.y),minf(1-uv.x,1-uv.y)))
+		if a.launch_t<=0:
+			land=n
+			var target=Vector3(4.407694,0,0) if gore else Vector3(-3.2,0,0)
+			check("flight ticks",absi(land-contact-(151 if gore else 91))<=2,str(land-contact))
+			check("game landing",a.world(a.p).distance_to(target)<=.3,str(a.world(a.p)))
+			var pelvis=f.point(0)
+			pelvis.y=0
+			check("pelvis landing",pelvis.distance_to(target)<=.3,str(pelvis))
+			check("16:9 and 19.5:9 all six landmarks",margin>=.05,str(margin))
+	if rise<0 and a.getup_t>0:rise=n
+	if rise>=0 and a.getup_t<=0:
+		check("head and pelvis above sand",min_y>=0,str(min_y))
+		check("lie ticks",absi(rise-land-(35 if gore else 59))<=6,str(rise-land))
+		check("actionable by baseline",n-contact<=(270 if gore else 234),str(n-contact))
+		check("grace remaining",br.mv.recovery>=(.95458 if gore else .69999),str(br.mv.recovery))
+		flight_done=true

@@ -180,3 +180,30 @@ func update(dt:float,s:Dictionary):
 		cam.fov=clampf(fov-punch,minf(safe,75.0),75.0)
 	cam.rotate_object_local(Vector3.RIGHT,jitter.y)
 	cam.rotate_object_local(Vector3.UP,jitter.x)
+
+var flight_fov=55.0
+func flight_angle(flight,hv:Vector3):
+	flight_fov=55.0
+	var centre=flight.origin+flight.travel*.45
+	var normal=Vector3(-hv.z,0,hv.x).normalized()
+	if normal.z<0:normal=-normal
+	if centre.z>1.5:normal=-normal
+	var pos=centre+normal*7.0+Vector3.UP*6.6-hv*.85
+	pos.x=clampf(pos.x,Gallery.X0+.6,Gallery.X1-.6)
+	pos.z=clampf(pos.z,-Gallery.RAIL_Z+.7,Gallery.RAIL_Z-.7)
+	if pos.distance_to(centre)>5.7:cut_pos=pos
+	cut_look=centre+Vector3.UP*1.45
+
+# Follow the rendered pelvis, including the horn clearance and the skid.
+func frame_flight(flight,bull:Vector3,heading:Vector3):
+	if shot!="iso":return
+	var target=bull.lerp(flight.point(0),.58)+Vector3.UP*.51
+	var pts=[bull-heading*1.3,bull+heading*1.3,bull+Vector3.UP*2.0]
+	for i in flight.points.size():pts.append(flight.point(i))
+	var aspect=cam.get_viewport().get_visible_rect().size.aspect()
+	var need=fit_fov(cut_pos,target,pts,maxf(aspect,19.5/9.0))
+	cam.look_at(target)
+	var lens=maxf(55.0,need+4.0)
+	flight_fov=maxf(need,lerpf(flight_fov,lens,.075))
+	cam.fov=clampf(flight_fov,50,105)
+	cam.rotate_object_local(Vector3.RIGHT,sin(clock*91.0)*shake*.038)

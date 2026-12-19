@@ -82,7 +82,7 @@ func configure(profile:Dictionary):
 	build*=.94+.12*ai.stamina()
 	reach=build*(1.05 if profile.appearance.get("horns")=="Broad Crown" else 1.0)
 	agility=(.91+.18*ai.cunning())/build
-	confidence=clampf(.65*ai.aggression()+.35*ai.stubborn()+.03*minf(profile.get("wins",0),5),0,1)
+	confidence=clampf(.65*ai.aggression()+.35*ai.stubborn()+.03*minf(profile.get("bull_victories",0),5),0,1)
 	reaction=lerpf(.82,.31,ai.cunning())/agility
 	entrance={"fierce":"burst","cunning":"hidden","loyal":"run","iron":"stand"}.get(profile.personality,["stand","burst","hidden","run"][int(profile.id)%4])
 	if entrance=="hidden":t=.65+reaction
@@ -308,6 +308,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if resting:spd_t=BullMoves.hold_speed(self,d,spd_t)
 			var aim=a+approach_off
 			var diff=absf(wrap_a(aim-h))
+			if not resting and dp<124*reach and diff>.78 and diff<1.5 and hook_cd<=0:
+				begin_hook()
+				turn_dir=signf(wrap_a(ang_to(p)-h))
+				return
 			if diff>1.25:
 				# Too far off: turn on the spot first.
 				if BullMoves.try_kick(self,p):return
@@ -382,7 +386,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			var lunge=t>.3
 			spd=70.0 if lunge else 0.0
 			b+=hv()*spd*dt
-			face(a,3.5,dt)
+			face(ang_to(p),3.5,dt)
 			gore_open=t<.42 and t>.1
 			yaw_bump=(.5*sin(PI*(1.0-t/.55)))*turn_dir
 			set_clip("horn_sweep",1.0,.1)

@@ -158,6 +158,7 @@ func solve(sk:Skeleton3D,ids:Array,front:bool,hoof:Vector3):
 	end.origin=a.origin+axis*d
 	sk.set_bone_global_pose(ids[3],end)
 
+var compression=0.0
 var look=0.0
 var turn=0.0
 var pivot_rate=0.0
@@ -174,14 +175,14 @@ func update_legs(sk:Skeleton3D):
 	plant_weight=move_toward(plant_weight,1.0 if stepping else 0.0,dt*9)
 	var rate=clampf(absf(pivot_rate)*.84,2.1,4.6)
 	phase=fmod(phase+dt*rate,1.0)
-	if plant_weight>0:
+	if plant_weight>0 or compression>0:
 		var com=sk.find_bone("com")
 		var pose=sk.get_bone_global_pose(com)
-		pose.origin.y-=.062*plant_weight
+		pose.origin.y-=.062*plant_weight+.068*compression
 		sk.set_bone_global_pose(com,pose)
 	var frame=sk.global_transform
 	var inv=frame.affine_inverse()
-	for j in (4 if plant_weight>0 else 2):
+	for j in (4 if plant_weight>0 or compression>0 else 2):
 		var ids=legs[j]
 		var target=sk.get_bone_global_pose(ids[4]).origin
 		if plant_weight>0:
@@ -204,4 +205,5 @@ func update_legs(sk:Skeleton3D):
 				planted=inv*anchors[j]
 				swinging[j]=false
 			target=target.lerp(planted,smoothstep(0,1,plant_weight))
+		target.y+=.068*compression
 		solve(sk,ids,j<2,target)

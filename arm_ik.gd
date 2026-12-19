@@ -10,6 +10,7 @@ var along=Vector3.RIGHT
 var power=0.0
 var hump=Transform3D.IDENTITY
 var side=1.0
+var strain=0.0
 var clasp=0.0
 var previous={}
 var arms=[]   # {a,b,c,target:Node3D,pole:Vector3 (model-space hint)}
@@ -68,6 +69,17 @@ func support(sk:Skeleton3D,local:Transform3D):
 	var pose=sk.get_bone_global_pose(pelvis)
 	pose.origin+=(anchor-shoulders).limit_length(.56)*clasp
 	sk.set_bone_global_pose(pelvis,pose)
+	# Fold the trailing knee as the grip loads, leaving the support leg extended.
+	for suffix in ["_l","_r"]:
+		var trailing=(suffix=="_l")==(side>0)
+		var flex=strain*clasp*(1.0 if trailing else .35)
+		for joint in ["thigh","calf","foot"]:
+			var id=sk.find_bone(joint+suffix)
+			if id<0:continue
+			var leg=sk.get_bone_global_pose(id)
+			var angle=.32 if joint=="calf" else -.16
+			leg.basis=leg.basis.rotated(Vector3.RIGHT,angle*flex)
+			sk.set_bone_global_pose(id,leg)
 	# Look down the line of travel with the cheek beside the hump.
 	for part in ["neck_01","Head"]:
 		var bone=sk.find_bone(part)

@@ -8,6 +8,9 @@ var man_motion:AnimationNodeStateMachinePlayback
 var bull_state="breathe"
 var man_state="loco"
 var man_tree:AnimationTree
+var aaa_moves=OS.get_environment("VV_AAA_MOVES")!="0"
+var flight
+signal flight_cue(beat:String,at:Vector3)
 var vis_v=0.0
 var hand_ik:ArmIK
 var hand_mark=[]
@@ -641,6 +644,7 @@ func _ready():
  veeran.rotation.y=-PI/2
  skin_fix()
  make_ik()
+ flight=preload("res://rider_flight.gd").new(veeran)
  make_dust()
  power=BullPower.new()
  add_child(power)
@@ -733,7 +737,7 @@ func grip_ik(dt:float):
   grip_w=move_toward(grip_w,0.0,dt/.14)
  ready_w=move_toward(ready_w,1.0 if prepare else 0.0,dt/(.13 if prepare else .14))
  var any=minf(1.0,grip_w+ready_w)
- hand_ik.active=any>.001
+ hand_ik.active=any>.001 and not flight.active
  hand_ik.influence=1.0 if catching and grip_w>.001 else smoothstep(0,1,any)
  hand_ik.lead=ready_hand
  hand_ik.prepare=1.0-grip_w
@@ -1030,7 +1034,12 @@ func _physics_process(dt):
  # --- bull
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
  var resisting=brain.ev_kind!=""
+ var incoming=brain.hv()*brain.spd
  brain.tick(dt,p,down,noise_r,move)
+ var impulse=(brain.hv()*brain.spd-incoming).length()/maxf(dt,.001)
+ var brace=clampf(move.dot(brain.threat_vec),0,1) if brain.threat>0 else 0.0
+ var strain=clampf(impulse/760.0+brain.threat*.45,0,1)*(1.0-.75*brace)
+ imbalance=move_toward(imbalance,strain if caught else 0.0,dt*3.4)
  if caught and resisting and brain.ev_kind=="":
   # Resolve the final beat before awarding a win. The player can re-hold
   # after the last upstroke without dropping between events.
@@ -1071,7 +1080,7 @@ func _physics_process(dt):
    if brain.survived>prev_brain_survived:
     moves_survived_total+=brain.survived-prev_brain_survived
     prev_brain_survived=brain.survived
-   stamina-=GRIP_DRAIN*dt
+   stamina-=(GRIP_DRAIN+.034*imbalance)*dt
    if brain.survived>=HOLD_EVENTS and stamina>0:
     caught=false
     score=1
@@ -1083,7 +1092,7 @@ func _physics_process(dt):
     # Release along the last impulse and carry momentum into the fall.
     var outward=Vector2(-hvp.y,hvp.x)*side_lock
     p=(b+outward*27.5).clamp(Vector2(30,30),Vector2(830,460))
-    vel=outward*260.0+hvp*minf(brain.spd,90.0)
+    vel=outward*138.0+hvp*minf(brain.spd,90.0)
     jump_t=0.0
     missed=true
     caught=false
@@ -1093,6 +1102,11 @@ func _physics_process(dt):
   else:
    missed=true
    caught=false
+   var clear=Vector2(-hvp.y,hvp.x)*side_lock
+   p=(b+clear*40).clamp(Vector2(30,30),Vector2(830,460))
+   vel=hvp*minf(115,brain.spd*.65)+clear*60
+   cooldown=maxf(cooldown,.24+.3*imbalance)
+   if imbalance>.65:fall_t=.32
    brain.release()
   if brain.escaped and outcome=="":outcome="escaped"
  else:
@@ -1136,6 +1150,8 @@ func _physics_process(dt):
   passes=maxi(1,brain.charges)
   over_t=0.0
  draw_game(move)
+
+var imbalance=0.0
 
 func begin_emerge():
  brain=BullBrain.new(ai,speed_mult)
@@ -1204,6 +1220,13 @@ func draw_game(move):
   "caught":caught,"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
  bull.position=world(b)
  bull.visible=hunting and not (brain.st=="emerge" and brain.t>0)
+ emph.compression=0.0
+ if hunting and brain.entrance=="burst":
+  if brain.st=="emerge":
+   var progress=clampf((b.x+38.0)/(BullBrain.GATE_X+38.0),0,1)
+   bull.position.y+=.22*4*progress*(1-progress)
+  elif brain.st=="brake":
+   emph.compression=sin(PI*clampf((420.0/520.0-brain.t)/.31,0,1))
  var h=brain.h if hunting else 0.0
  hvw=Vector3(cos(h),0,sin(h))
  var nw=Vector3(-sin(h),0,cos(h))
@@ -1233,6 +1256,7 @@ func draw_game(move):
   var elapsed=BullMoves.TOSS_LEN-brain.t
   nod=.045-.135*smoothstep(.02,.23,elapsed)+.09*smoothstep(.23,.68,elapsed)
  elif st=="intimidate":nod=.065*sin(PI*brain.mv.et/brain.mv.total)
+ if hunting and brain.clip=="head_lower_raise":nod+=.024*sin(match_time*14.0)
  bull.rotation=Vector3(pitch+nod,PI/2-h+yaw_off+body_lag,bank)
  emph.sway=bank
  emph.load_shift=pitch
@@ -1247,6 +1271,7 @@ func draw_game(move):
  if hunting and not ready_to_start:
   bk=brain.clip
   bs=brain.cscale
+  if bk in ["snort","weight_shift","breathe"]:bs*=1.0+.36*brain.fatigue
   bf=brain.cfade
   # Median stance velocities measured on Stride03 at the arena scale.
   if bk=="carry":bk="dash" if speed>4.1 else ("walk" if speed<2.05 else "trot")
@@ -1277,7 +1302,10 @@ func draw_game(move):
   var rise=.105*effort if brain.ev_kind=="buck" else 0.0
   var slip=.12*effort if brain.ev_kind=="stop" else 0.0
   var recoil=brain.yaw_bump if brain.ev_kind in ["hook","twist","shake"] else 0.0
-  slip-=recoil*.06
+  hand_ik.strain=imbalance
+  var slide=clampf(imbalance*.6+maxf(0,.45-stamina),0,1)
+  slip-=recoil*.06+slide*.24
+  rise-=slide*.065
   rise+=absf(recoil)*.08
   # Trail the hips outside while the chest leans against the shoulder.
   veeran.position=bull.position+hvw*(.02+slip*.45)+nw*side*.65+Vector3(0,.072+rise,0)
@@ -1325,6 +1353,11 @@ func draw_game(move):
   getup_t-=1.0/120.0
   action="getup"
   aim=Vector2(-hvw.x,-hvw.z)
+  if flight.recovering:
+   aim=-Vector2(flight.direction.x,flight.direction.z)
+   if getup_t<=0:
+    flight.recovering=false
+    man_tree.set("parameters/getup/speed/scale",2.4)
  if round_done() and over_t>.4 and not caught:
   action="celebrate" if outcome=="won" else "loco"
   aim=Vector2(0,1)
@@ -1359,7 +1392,10 @@ func draw_game(move):
  var lean=.235 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  if focusing:lean=.13 if cut_t<=0 else .21
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
- if launch_t>0:
+ if flight.active:
+  flight.update(self)
+  rig.frame_flight(flight,bull.position,hvw)
+ elif launch_t>0:
   veeran.rotation.x=launch_pitch()
   if launch_kind=="toss":
    # Keep the fall clip clear of the horns without moving the gameplay target.
@@ -1370,7 +1406,9 @@ func draw_game(move):
  bull_dust.process_material.direction=Vector3(-hvw.x*.8,.7,-hvw.z*.8)
  bull_dust.emitting=hunting and st in ["charge","escape"] and not ready_to_start
  man_dust.global_position=veeran.position+Vector3(0,.16,0)
- man_dust.emitting=(dash>0 or caught) and not paused
+ var sliding=flight.active and flight.ground>4 and flight.ground<flight.skid*120+4
+ if sliding:man_dust.global_position=flight.point(0)
+ man_dust.emitting=(dash>0 or caught or sliding) and not paused
  if caught and not was_caught:
   shake=.075
   side_lock=signf((p-b).x*-sin(h)+(p-b).y*cos(h))
@@ -1470,7 +1508,10 @@ func launch_rider(kind:String):
  vel=Vector2.ZERO
  shake=.09 if kind=="toss" else .06
  BullMoves.rider_down(brain,fall_t+.7)
- kick(burst,veeran.position+Vector3(0,.1,0))
+ if aaa_moves and kind in ["toss","kick"]:
+  flight.begin(self,Vector3(hv.x,0,hv.y))
+  flight_cue.emit("contact",flight.position_at(0))
+ kick(burst,(world(p) if flight.active else veeran.position)+Vector3(0,.1,0))
 func launch_step(dt:float):
  launch_t=maxf(0.0,launch_t-dt)
  var u=1.0-launch_t/launch_dur
@@ -1478,7 +1519,8 @@ func launch_step(dt:float):
  air_h=LAUNCH[launch_kind].height*4.0*u*(1.0-u)
  if launch_t<=0:
   air_h=0.0
-  kick(puff,veeran.position+Vector3(0,.05,0))
+  if flight.active:flight_cue.emit("landing",world(p))
+  kick(puff,(world(p) if flight.active else veeran.position)+Vector3(0,.05,0))
   shake=maxf(shake,.04)
 func launch_pitch()->float:
  var u=1.0-launch_t/launch_dur
@@ -1528,6 +1570,7 @@ func make_broadcast_ui():
 func moment(kind:String):
  var hv=Vector3(cos(brain.h),0,sin(brain.h))
  rig.cut(world(b),world(p),hv,1.5 if kind!="kick" else 1.2)
+ if flight.active:rig.flight_angle(flight,hv)
  banner_lbl.text=MOMENTS[kind][0]+"\n"+MOMENTS[kind][1]
  banner_bar.position.y=122 if touch.visible else 566
  banner_t=2.2
