@@ -89,6 +89,8 @@ var act_t=0.0
 var think_t=0.0
 var charge_cd=0.0
 var idle_t=0.0         # hunting time since the last attack: the urge to commit grows with it
+var gait="walk"
+var gait_t=0.0
 var looks=0            # observe or assess choices since the last attack
 var last_dodge=0.0
 var rider=Vector2(560,245)
@@ -135,6 +137,19 @@ func configure(rec:Dictionary):
 	model.grip=float(profile.arivu.model.get("grip",0.0))
 
 # --- Locomotion. Speed changes only through drive(), heading only through face().
+# One place chooses walk, trot or gallop from speed. Gait bands overlap and a gait holds for a minimum
+# time, so clips do not flicker at a threshold. Playback rate follows ground speed.
+func move_clip():
+	var want="walk"
+	if spd>tune.gallop_speed*(1.0 if gait!="dash" else tune.gait_band):want="dash"
+	elif spd>tune.trot_speed*(1.0 if gait=="walk" else tune.gait_band):want="trot"
+	if want!=gait and gait_t>=tune.gait_hold:
+		gait=want
+		gait_t=0.0
+	if gait=="dash":set_clip("dash",spd*.02/7.4,.2)
+	elif gait=="trot":set_clip("trot",maxf(spd,60.0)/150.0,.25)
+	else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
+
 func tired()->float:
 	return clampf(.6*fatigue+.5*(1.0-stamina),0,1)
 
@@ -342,6 +357,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	fatigue=minf(1.0,fatigue+dt*work/(.65+ai.stamina()))
 	hook_cd=maxf(0.0,hook_cd-dt)
 	charge_cd=maxf(0.0,charge_cd-dt)
+	gait_t+=dt
 	gore_open=false
 	rider=p
 	if not _faced:omega=move_toward(omega,0.0,tune.ang_accel*dt)
@@ -431,6 +447,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				focus=0.0
 				go("stalk")
 		"search":
+			# A bull that has lost the rider and had enough walks out.
 			if hunt_t>hunt_limit:return begin_escape()
 			if alert>=.5:
 				go("stalk")
@@ -439,7 +456,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				face(ang_to(known),1.5,dt)
 				drive(70.0,dt)
 				b+=hv()*spd*dt
-				set_clip("walk",maxf(spd,30.0)/55.0,.3)
+				move_clip()
 				clamp_inside()
 			else:
 				# At the last known spot: look left and right.
@@ -461,7 +478,9 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					return begin_hook()
 				go("stalk")
 		"stalk":
-			if hunt_t>hunt_limit or charges>=max_charges:
+			# Owner decision: hard limits are safety stops only. The utility model decides when the bull leaves.
+			if hunt_t>hunt_limit*tune.safety_factor or charges>=max_charges*tune.safety_factor:
+				note("safety_stop")
 				return begin_escape()
 			if alert<.5:
 				scan_t=0.0
@@ -484,9 +503,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if act=="approach":spd_t*=clampf((d-tune.standoff)/80.0,0,1)
 			drive(spd_t*(1.0-diff*.35),dt)
 			b+=hv()*spd*dt
-			if spd>tune.gallop_speed:set_clip("dash",spd*.02/7.4,.2)
-			elif spd>tune.trot_speed:set_clip("trot",spd/150.0,.25)
-			else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
+			move_clip()
 			clamp_inside()
 		"rest":
 			# Recover: stand, breathe and keep watching. Duration grows with tiredness.
@@ -505,7 +522,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			face((b-p).angle(),2.5,dt)
 			b+=hv()*spd*dt
 			clamp_inside()
-			set_clip("trot",maxf(spd,60.0)/150.0,.2)
+			move_clip()
 			if t<=0 or wall_dist()<50.0:
 				turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
 				go("pivot",.9)

@@ -105,7 +105,7 @@ static func begin_circle(b,p:Vector2):
 	b.mv.sweep=0.0
 	b.mv.dir=1.0 if b.ai.rng.randf()<.5 else -1.0
 	b.mv.circ_cd=14.0
-	b.set_clip("trot",b.spd/150.0,.25)
+	b.move_clip()
 	b.go("circle",CIRCLE_MAX)
 
 # Horns connected. Brake and toss the head. The arena launches the rider.
@@ -153,7 +153,7 @@ static func tick(b,dt:float,p:Vector2):
 			b.drive(lerpf(190.0,260.0,ag)*b.speed_mult,dt)
 			b.b+=hh*b.spd*dt
 			b.clamp_inside()
-			b.set_clip("trot",b.spd/150.0,.25)
+			b.move_clip()
 			if rel.length()>CIRCLE_R*1.9:
 				b.go("stalk")
 			elif b.mv.sweep>=CIRCLE_SWEEP or b.t<=0.0:

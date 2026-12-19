@@ -8,6 +8,8 @@ extends Resource
 @export var v_max:=450.0            ## 9.0 m/s gallop ceiling before fatigue
 @export var trot_speed:=105.0       ## gait thresholds used for clip choice
 @export var gallop_speed:=240.0
+@export var gait_band:=.85          ## a gait is kept down to this share of its entry speed
+@export var gait_hold:=.45          ## s a gait is held before it may change
 @export var accel:=350.0            ## 7.0 m/s2 drive, a = dv/dt
 @export var brake:=425.0            ## 8.5 m/s2, braking distance d = v2 / (2 a)
 @export var a_lat:=350.0            ## 7.0 m/s2, minimum turn radius r = v2 / a_lat
@@ -76,6 +78,7 @@ extends Resource
 @export_group("Arena rule (needs owner approval)")
 @export var exit_x:=850.0           ## crossing this without a qualifying hold ends the bout for the bull
 @export var exit_rule:="bull_wins_without_hold"
+@export var safety_factor:=1.75      ## hard stop at this multiple of the bull's own time and charge limits
 
 static var _shared:BullTuning
 static func shared()->BullTuning:
