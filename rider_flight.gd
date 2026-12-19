@@ -88,7 +88,7 @@ func position_at(u:float):
  var t=u*duration
  var distance=(1.0-exp(-DRAG*t))/(1.0-exp(-DRAG*duration))
  var lift=impulse*t-.5*gravity*t*t
- var reach=0.0 if kick else 1.02
+ var reach=0.0 # launch_from already lies on the horn envelope
  var offset=lerpf(reach,.29,distance)
  var height=lerpf(.97,.15,u*u)+lift
  var flank=Vector3(-direction.z,0,direction.x)*(.0 if kick else .26)*(1.0-distance)

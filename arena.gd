@@ -1080,8 +1080,8 @@ func _physics_process(dt):
   door_open(-1,0)
  var hvp=brain.hv()
  var rel=p-b
- var fwd=rel.dot(hvp)
- var lat=absf(rel.x*hvp.y-rel.y*hvp.x)
+ var contact=separate_body(hvp) if not caught and launch_t<=0 else false
+ rel=p-b
  if caught:
   p=b
   if grip or brain.ev_kind!="" or grip_grace>0 or horn_left>0:
@@ -1094,6 +1094,7 @@ func _physics_process(dt):
    stamina-=(GRIP_DRAIN+.034*imbalance)*dt
    if brain.survived>=HOLD_EVENTS and stamina>0:
     caught=false
+    p=b+Vector2(-hvp.y,hvp.x)*side_lock*40
     score=1
     outcome="won"
     brain.start_calm()
@@ -1127,6 +1128,7 @@ func _physics_process(dt):
    caught=true
    horn_tried=false
    var flank=1 if rel.dot(Vector2(-hvp.y,hvp.x))>=0 else -1
+   side_lock=flank
    horn_bone=bull_skel.find_bone("horn_R" if flank>0 else "horn_L")
    var shaft=Vector3(-.108,1.156,.663) if flank>0 else Vector3(.097,1.156,.63)
    horn_local=bull_skel.get_bone_global_rest(horn_bone).affine_inverse()*shaft
@@ -1144,7 +1146,7 @@ func _physics_process(dt):
    jump_t=jump_duration
    jump_from=man_prev
    brain.grab()
-  elif brain.gore_open and not down and not dodge_inv and rel.length()<30.0*brain.reach:
+  elif brain.gore_open and not down and not dodge_inv and contact and brain.st in ["charge","hook"]:
    # Gored: the charge tosses him, a hook flicks him. The bull keeps hunting after a grace period.
    var gore_kind="toss" if brain.st=="charge" else "flick"
    brain.on_gore()
@@ -1161,6 +1163,34 @@ func _physics_process(dt):
   passes=brain.charges
   over_t=0.0
  draw_game(move)
+
+# Rounded trunk and tapered neck in the moving bull frame. Radii include
+# Veeran’s hips. Horn tips span the head perpendicular to the spine.
+func separate_body(forward:Vector2)->bool:
+ var axis=forward.rotated(-yaw_off-body_lag)
+ var across=Vector2(-axis.y,axis.x)
+ var gap=p-b
+ var local=Vector2(gap.dot(axis),gap.dot(across))
+ var reach=brain.reach
+ var tip=Vector2(52*reach,clampf(local.y,-13*reach,13*reach))
+ var hit=local.distance_to(tip)<23 and local.x>35
+ for i in 2:
+  for shape in [Vector3(-34,15,32),Vector3(15,48,25),Vector3(52,52,15)]:
+   var center=Vector2(clampf(local.x,shape.x*reach,shape.y*reach),0)
+   if shape.x==52:center=Vector2(tip.x,clampf(local.y,-13*reach,13*reach))
+   var delta=local-center
+   if delta.length()>=shape.z:continue
+   var normal=delta.normalized() if delta.length()>.001 else Vector2.DOWN
+   local=center+normal*shape.z
+   var out=axis*normal.x+across*normal.y
+   vel-=out*minf(0,vel.dot(out))
+ # A passing animal deflects the runner across the lane, never carries him
+ # down the centre line on its horns.
+ if hit and brain.st=="escape":
+  var sign_y=-1.0 if gap.dot(across)<0 else 1.0
+  vel+=across*sign_y*maxf(0,minf(175,brain.spd*.55)-sign_y*vel.dot(across))
+ p=(b+axis*local.x+across*local.y).clamp(Vector2(30,30),Vector2(830,460))
+ return hit
 
 var imbalance=0.0
 
@@ -1426,8 +1456,6 @@ func draw_game(move):
  man_dust.emitting=(dash>0 or caught or sliding) and not paused
  if caught and not was_caught:
   shake=.075
-  side_lock=signf((p-b).x*-sin(h)+(p-b).y*cos(h))
-  if side_lock==0:side_lock=1.0
   kick(burst,bull.position+hvw*.1+nw*side_lock*.55+Vector3(0,.2,0))
  if dash>0 and not was_dash:kick(puff,veeran.position+Vector3(0,.05,0))
  if caught and brain!=null:shake=maxf(shake,.012+.02*float(brain.survived)/HOLD_EVENTS)
