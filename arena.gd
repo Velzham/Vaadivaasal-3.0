@@ -1112,6 +1112,7 @@ func _physics_process(dt):
     outcome="won"
     brain.start_calm()
    elif stamina<=0:
+    announce("GRIP LOST","Veeran falls clear")
     thrown=true
     thrown_count+=1
     # Release along the last impulse and carry momentum into the fall.
@@ -1128,6 +1129,7 @@ func _physics_process(dt):
   else:
    missed=true
    caught=false
+   announce("RELEASE","Veeran lets go")
    var clear=Vector2(-hvp.y,hvp.x)*side_lock
    p=(b+clear*40).clamp(Vector2(30,30),Vector2(830,460))
    vel=hvp*minf(115,brain.spd*.72)+clear*(sqrt(630.0*54.0*brain.reach)+25*imbalance)
@@ -1210,11 +1212,14 @@ func separate_body(forward:Vector2)->bool:
  # A passing animal deflects the runner across the lane, never carries him
  # down the centre line on its horns.
  if hit and brain.st=="escape":
+  if not brushed:announce("GLANCING CONTACT","The bull runs past")
+  brushed=true
   var sign_y=-1.0 if gap.dot(across)<0 else 1.0
   vel+=across*sign_y*maxf(0,minf(175,brain.spd*.55)-sign_y*vel.dot(across))
  p=(b+axis*local.x+across*local.y).clamp(Vector2(30,30),Vector2(830,460))
  return hit
 
+var brushed=false
 var imbalance=0.0
 
 func begin_emerge():
@@ -1241,7 +1246,7 @@ func show_result():
  elif grips>0:
   defeat_reason="Lost grip on the hump and the bull broke away."
  else:
-  defeat_reason="Bull ran straight out of the gate." if passes==0 else "Bull escaped after %d charges without a catch." % passes
+  defeat_reason="Bull escaped without charging." if passes==0 else "Bull escaped after %d charges without a catch." % passes
  var rw=GameState.last_reward
  if not result_recorded:
   result_recorded=true
@@ -1635,12 +1640,16 @@ func make_broadcast_ui():
  banner_lbl.add_theme_font_size_override("font_size",25)
  banner_lbl.add_theme_color_override("font_color",Color(GOLD))
  banner_bar.add_child(banner_lbl)
+func announce(title:String,detail:String):
+ banner_lbl.text=title+"\n"+detail
+ banner_bar.position.y=122 if touch.visible else 566
+ banner_t=1.55
+
 func moment(kind:String):
  var hv=Vector3(cos(brain.h),0,sin(brain.h))
  rig.cut(world(b),world(p),hv,1.5 if kind!="kick" else 1.2)
  if flight.active:rig.flight_angle(flight,hv)
- banner_lbl.text=MOMENTS[kind][0]+"\n"+MOMENTS[kind][1]
- banner_bar.position.y=122 if touch.visible else 566
+ announce(MOMENTS[kind][0],MOMENTS[kind][1])
  banner_t=2.2
  if kind!="kick":
   Engine.time_scale=.35
@@ -1654,9 +1663,7 @@ func broadcast_tick(dt:float):
    cheer=1.0 if call in ["carry","won","escaped"] else .65
    Audio.arena_sound(bull,call in ["emerge","carry"])
    if call in ["emerge","escaped","won"]:
-    banner_lbl.text=active_bull_name+"\n"+{"emerge":"At the gate","escaped":"Bull victory","won":"Veeran victory"}[call]
-    banner_bar.position.y=122 if touch.visible else 566
-    banner_t=1.55
+    announce(active_bull_name,{"emerge":"At the gate","escaped":"Bull victory","won":"Veeran victory"}[call])
  cheer=move_toward(cheer,0.0,dt*.64)
  crowd_material.set_shader_parameter("cheer",cheer)
  if slow_ticks>0:
