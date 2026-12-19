@@ -118,10 +118,12 @@ var round_hint=""
 var ai:BullAI
 var bull_tree:AnimationTree
 var bull_rig:BullRig
+var ai_debug:BullAIDebug
 var arena_take=""
 var take_clock=0.0
 var take_duration=1.0
 var bull_rig_active=false
+var rig_last_yaw=INF
 var bull_trans:AnimationNodeTransition
 var bull_key=""
 var bull_scale=1.0
@@ -523,7 +525,8 @@ func acting_for(st:String,key:String)->String:
  match st:
   "display","intimidate":return DISPLAY_TAKES.get(key,"")
   "rest":return "sniff"
-  "toss":return "toss"
+  # Brake on the legs out of the charge first. A take pins the hooves, so it would skate them at speed.
+  "toss":return "toss" if brain.spd*.02<1.5 else ""
   "kick":
    # Keep the chosen leg even if the rider dodges across the centre line.
    if arena_take in ["kick","kick_right"]:return arena_take
@@ -537,14 +540,19 @@ func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->b
  var live=brain!=null and not ready_to_start
  var take=acting_for(st,key) if live else ""
  if take!="" and not bull_rig.has_take(take):take=""
- var gait=live and not caught and key in ["walk","trot","dash"] and bull.position.y<.01
+ # The procedural rig owns the bull on the ground: travel, turns on the spot, standing and displays.
+ # Clips remain only for the carry and the airborne gate hop. Handing over re-seats the hooves, so it is rare.
+ var gait=live and not caught and bull.position.y<.01
  var enabled=gait or take!=""
- if enabled!=bull_rig_active or take!=arena_take:
-  bull_rig.reset_contacts()
+ if enabled!=bull_rig_active:
+  if enabled:bull_rig.reset_contacts()
   bull_rig_active=enabled
   bull_rig.active=enabled
   bull_tree.active=not enabled
   emph.active=not enabled
+  arena_take=""
+ if take!=arena_take:
+  if enabled:bull_rig.switch_take(take)
   arena_take=take
   take_clock=0.0
   if take!="":
@@ -552,12 +560,27 @@ func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->b
    if st=="intimidate":take_duration=BullMoves.INTIMIDATE[brain.mv.step][1]
    elif st=="carry":take_duration=BullBrain.TELE+BullBrain.ACT
    elif st=="kick":take_duration=BullMoves.KICK_LEN/BullMoves.KICK_SCALE
+ var dt=get_physics_process_delta_time()
+ # Feed the body's real motion. The rendered yaw adds lean lag and the hook bump to the brain heading,
+ # and hoof landings are predicted from this rate.
+ var real_w=wrapf(bull.rotation.y-rig_last_yaw,-PI,PI)/dt if rig_last_yaw!=INF else -omega
+ rig_last_yaw=bull.rotation.y
  if not enabled:return false
  bull_rig.velocity=hvw*speed
- bull_rig.yaw_rate=-omega
+ bull_rig.yaw_rate=real_w
  bull_rig.accel=hvw*accel
  bull_rig.arousal=brain.alert
  bull_rig.fatigue=brain.fatigue
+ # Head carriage is the readable tell: eyes on the player, head low before and during an attack.
+ bull_rig.gaze_target=veeran.position+Vector3(0,1.2,0)
+ bull_rig.attention=clampf(brain.alert,0,1) if st!="escape" else 0.0
+ var low=0.0
+ match st:
+  "windup","intimidate":low=1.0
+  "display":low=.75 if brain.after_display=="windup" else .35
+  "charge":low=.8
+  "stalk","circle":low=.3*brain.alert
+ bull_rig.threat=move_toward(bull_rig.threat,low,dt*4.0)
  if take!="":
   take_clock+=get_physics_process_delta_time()
   if st=="carry":take_clock=brain.ev_t
@@ -726,6 +749,9 @@ func _ready():
  make_dust()
  power=BullPower.new()
  add_child(power)
+ BullMoveset.reload()
+ ai_debug=BullAIDebug.new()
+ add_child(ai_debug)
  power.rig=rig
  power.setup(bull,dust_tex)
  make_cone()
@@ -1126,7 +1152,12 @@ func _physics_process(dt):
   brain.grip_side=side_lock
   brain.balance_loss=maxf(imbalance,1.0-stamina)
   brain.horn_grip=horn_weight>.5
+ # The bull reads the player's action through its reaction delay (bull_tactics.gd).
+ brain.player_action=BullMoveset.classify(brain,p,move,vel,dash>0,dodge_dir,grip and not caught,caught)
  brain.tick(dt,p,down,noise_r,move)
+ if ai_debug.visible:
+  ai_debug.note_action(brain.player_action)
+  ai_debug.refresh(brain,caught)
  var impulse=(brain.hv()*brain.spd-incoming).length()/maxf(dt,.001)
  var brace=clampf(move.dot(brain.threat_vec),0,1) if brain.threat>0 else 0.0
  var strain=clampf(impulse/760.0+brain.threat*.45,0,1)*(1.0-.75*brace)

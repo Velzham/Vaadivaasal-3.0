@@ -74,9 +74,18 @@ func run():
    if i==1:
     for foot in rig.foot:check(foot.distance_to(a.bull.position)<3,"stale hoof")
   check(rig.gait_name==("gallop" if row[0]=="dash" else row[0]),row[0]+" got "+rig.gait_name)
+ # The rig owns the bull on the ground, standing included. Clips take over only for the carry.
  br.clip="load"
+ br.spd=0
  a.draw_game(Vector2.ZERO)
  await process_frame
- check(a.bull_tree.active and a.emph.active and not rig.active,"clip return")
+ check(rig.active and not a.bull_tree.active,"rig keeps the standing bull")
+ a.caught=true
+ br.go("carry")
+ br.clip="carry"
+ br.ev_kind=""
+ a.draw_game(Vector2.ZERO)
+ await process_frame
+ check(a.bull_tree.active and a.emph.active and not rig.active,"clip return for the carry")
  print("RESULT ","PASS" if failures.is_empty() else failures)
  quit(0 if failures.is_empty() else 1)

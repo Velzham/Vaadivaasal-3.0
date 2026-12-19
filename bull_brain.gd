@@ -99,6 +99,10 @@ var seen=Vector2(560,245)
 var see_t=0.0
 var rider_v=Vector2.ZERO   # perceived from sensed positions only
 var scores={}          # diagnostics: last utility scores
+var last_pick=""       # diagnostics: last option chosen by decide(), react_blind() or start_fight()
+var tactics:=BullTactics.new()
+var player_action:="idle"  # set by the arena each tick, read through the tactics reaction delay
+var _cur_move:=""
 var last_react=""
 var react_age=0.0
 var after_display="windup"
@@ -136,6 +140,7 @@ func configure(rec:Dictionary):
 	adapt=profile.arivu.adaptability
 	grit=profile.iyalbu.courage
 	pref=profile.arivu.pref.duplicate()
+	tactics.setup(ai.uyir,ai.rng.randi())
 	model.dodge=float(profile.arivu.model.get("dodge",0.0))
 	model.grip=float(profile.arivu.model.get("grip",0.0))
 
@@ -284,17 +289,28 @@ func start_fight():
 		"shake":fatigue+(.32 if last_countered and earlier_move=="hook" else .0)+ai.stubborn()*.53+(.65 if horn_grip else .0)
 	}
 	var best=-INF
-	for kind in scores:
-		if kind==previous_move:continue
-		var score=float(scores[kind])-.17*float(log.get("fight_"+kind,0))-(.55 if kind==earlier_move else .0)+2.0*float(pref.get("f_"+kind,0.0))
-		if score>best:
-			best=score
-			ev_kind=kind
+	var aim=0.0
+	if tactics.enabled():
+		# Anticipation: expected payoff against the rider's predicted lean, with traits, mood and repetition.
+		var sides={}
+		for k in scores:sides[k]=[1.0,-1.0] if room else [grip_side]
+		var pick=tactics.pick("hump",scores.keys(),sides)
+		ev_kind=pick.id
+		aim=pick.side
+	else:
+		for kind in scores:
+			if kind==previous_move:continue
+			var score=float(scores[kind])-.17*float(log.get("fight_"+kind,0))-(.55 if kind==earlier_move else .0)+2.0*float(pref.get("f_"+kind,0.0))
+			if score>best:
+				best=score
+				ev_kind=kind
 	earlier_move=previous_move
 	previous_move=ev_kind
+	self.scores=scores
+	last_pick=ev_kind
 	ev_t=0.0
 	lean_ok=0.0
-	turn_dir=-grip_side if room else grip_side
+	turn_dir=aim if aim!=0.0 else (-grip_side if room else grip_side)
 	var side=Vector2(-sin(h),cos(h))
 	# He is thrown sideways (buck, hook, spin) or forward (sudden stop). Lean into it.
 	threat_vec=(hv() if ev_kind=="stop" else side*turn_dir)
@@ -307,6 +323,7 @@ func end_fight():
 	learn("f_"+ev_kind,-.5 if ok else .8)
 	confidence=clampf(confidence+(-.04 if ok else .05),0,1)
 	if ok:
+		tactics.event("counter")
 		countered+=1
 		events.append("counter_ok")
 	else:
@@ -318,6 +335,7 @@ func end_fight():
 	ev_gap=lerpf(.7,.3,ai.aggression())
 
 func grab():
+	tactics.event("grab")
 	if last_react!="":learn(last_react,-1.0)
 	last_react=""
 	if st=="charge":learn("charge",-.4)
@@ -412,6 +430,14 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		see_t=0.0
 		for k in pref:pref[k]*=1.0-tune.memory_decay*tune.decision_dt
 	BullMoves.timers(self,dt)
+	tactics.observe(dt,player_action,fatigue)
+	var cur:String=BullMoveset.current(self).id
+	if cur!=_cur_move:
+		if _cur_move!="":tactics.attack_ends()
+		if cur!="":
+			tactics.attack_begins("hump" if st=="carry" else "foot")
+			tactics.used(cur)
+		_cur_move=cur
 	if st in ["stalk","display","windup","charge","hook","recover","pivot","search","counter","intimidate","circle","kick","toss","rest","evade"]:
 		hunt_t+=dt
 		idle_t+=dt
@@ -663,7 +689,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					go("assess",reaction+.35*fatigue)
 					return
 				after_skid=true
-				if chain<2 and charges<max_charges and stamina>tune.charge_min_stamina and ai.rng.randf()<(.2+.65*ag)*(1.0-tired()):
+				if chain<2 and charges<max_charges and stamina>tune.charge_min_stamina and wants_chain(p,dp):
 					chain+=1
 					if dp<175.0 and front_diff(p)<1.2:
 						return begin_hook()
@@ -776,6 +802,7 @@ func enter_display(force:String=""):
 # Horns or body connected with the rider.
 func on_gore():
 	note("gore")
+	tactics.event("hit")
 	hit_flag=true
 	learn("charge" if st=="charge" else "hook",1.0)
 	confidence=minf(1.0,confidence+.08)
@@ -793,6 +820,7 @@ func begin_hook():
 func end_charge():
 	# A miss. The bull saw which side the rider ended on and remembers it.
 	note("miss")
+	tactics.event("miss")
 	var side=signf(hv().cross(rider-b))
 	if side!=0.0 and b.distance_to(rider)<260.0:
 		model.repeat=lerpf(model.repeat,1.0 if side==last_dodge else (.5 if last_dodge==0.0 else 0.0),lr())
@@ -873,10 +901,14 @@ func decide(p:Vector2,d:float,dp:float,a:float)->String:
 	if hunt_t>3.0:o["disengage"]=[clampf(spent*spent*.8+tr*.3+stress*(1.0-grit)*.4-confidence*.15,0,1),1.0,maxf(tr,spent),0.0]
 	var best="approach"
 	var bu=-INF
+	var tac=foot_tactics(o.keys(),p)
 	for k in o:
 		# Commitment window: keep the current movement action for a minimum time.
 		if act_t<tune.min_commit and k in ["approach","pursue"] and k!=act:continue
 		var u=utility(k,o[k])
+		if tac.has(k):
+			u+=tac[k]
+			scores[k]=snappedf(u,.001)
 		# No inertia for hovering in charge range: the bull has to settle on something.
 		if in_range and k=="approach" and act=="approach":u-=tune.hysteresis
 		if u>bu:
@@ -886,6 +918,7 @@ func decide(p:Vector2,d:float,dp:float,a:float)->String:
 
 # Start the chosen action. Returns true when the bull left the stalk state.
 func commit(pick:String,p:Vector2)->bool:
+	last_pick=pick
 	if pick!=act or not (pick in ["approach","pursue"]):note("act_"+pick)
 	match pick:
 		"approach","pursue":
@@ -933,12 +966,17 @@ func react_blind(p:Vector2):
 	if not BullMoves.busy(self) and mv.kick_cd<=0.0 and BullMoves.rear_zone(self,p):o["kick"]=[.8,1.0,1.0-.4*tired(),0.0]
 	var best="counter"
 	var bu=-INF
+	var tac=foot_tactics(o.keys(),p)
 	for k in o:
 		var u=utility(k,o[k])
+		if tac.has(k):
+			u+=tac[k]
+			scores[k]=snappedf(u,.001)
 		if u>bu:
 			bu=u
 			best=k
 	last_react=best
+	last_pick=best
 	react_age=0.0
 	note("act_"+best)
 	if best=="kick" and BullMoves.try_kick(self,p):return
@@ -961,3 +999,38 @@ func snapshot()->Dictionary:
 	return {"v":1,"b":b,"h":h,"spd":spd,"omega":omega,"st":st,"t":t,"act":act,"stamina":stamina,"fatigue":fatigue,
 		"stress":stress,"balance":balance,"confidence":confidence,"charges":charges,"hunt_t":hunt_t,"rng":ai.rng.state,
 		"pref":pref.duplicate(),"model":model.duplicate()}
+
+# --- Fight AI hooks (bull_tactics.gd). Option names in decide() and react_blind() map onto the ten moves.
+const FOOT_MOVES={"charge":"charge","feint":"feint","circle":"circle","hook":"hook","kick":"kick","counter":"hook"}
+
+# Tactical score for each available attack option, scaled by weights.foot_blend. Movement options get none.
+func foot_tactics(options:Array,p:Vector2)->Dictionary:
+	if not tactics.enabled():return {}
+	var ids=[]
+	var sides={}
+	var side=1.0 if wrap_a(ang_to(p)-h)>=0.0 else -1.0
+	for k in options:
+		if FOOT_MOVES.has(k) and not FOOT_MOVES[k] in ids:
+			ids.append(FOOT_MOVES[k])
+			# On foot the side is set by where the player stands.
+			sides[FOOT_MOVES[k]]=[side]
+	if ids.is_empty():return {}
+	tactics.pick("foot",ids,sides)
+	var w=float(tactics.T.get("weights",{}).get("foot_blend",.8))
+	var out={}
+	for r in tactics.last.rows:
+		for k in options:
+			if FOOT_MOVES.get(k,"")==r.id:out[k]=w*r.total
+	return out
+
+# After a charge: press on only when a follow-up scores well against what the player is expected to do.
+func wants_chain(p:Vector2,dp:float)->bool:
+	if not tactics.enabled():return ai.rng.randf()<(.2+.65*ai.aggression())*(1.0-tired())
+	var ids=["charge"]
+	if dp<175.0 and front_diff(p)<1.2:ids.append("hook")
+	var side=1.0 if wrap_a(ang_to(p)-h)>=0.0 else -1.0
+	var pick=tactics.pick("foot",ids,{"hook":[side]})
+	return pick.total>float(tactics.T.get("chain_threshold",.25))
+
+func predicted()->Dictionary:
+	return tactics.predict("hump" if st=="carry" else "foot")
