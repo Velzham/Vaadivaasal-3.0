@@ -1,4 +1,4 @@
-## Bull Engine review · feature/bull-engine · 20 December 2026
+## Bull Engine review · feature/bull-engine · 19 December 2026
 Review of Phase A at 921eb16. Corrections in 56782fc. Not merged. Phase B not started. Evidence in build/review/bull-engine-review (git-ignored, keep a copy). "Before" clips are build/review/bull-engine/after (Phase A). "After" clips are build/review/bull-engine-review/clips.
 
 **Owner decisions applied.** Exit boundary stays data (exit_x). Acceleration-based locomotion stays. Calm bulls disengage by utility. Learning carry-over stays 50%, provisional. Hard limits are now safety stops only: the bout is forced to end at 1.75 x the bull's own time or charge limit (safety_factor). No safety stop fired in any review run.

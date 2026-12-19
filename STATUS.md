@@ -1,4 +1,4 @@
-## Bull Engine review · feature/bull-engine · 20 December 2026
+## Bull Engine review · feature/bull-engine · 19 December 2026
 Hard limits made safety stops, gait hysteresis added, review harness extended. Hoof slide, braking, profiles, grip and learning fairness measured. Recording freeze traced to macOS not drawing a covered window. Android debug export PASS, no device. Manual play by a person NOT RUN. Ten remaining defects in HANDOVER.md. Not merged.
 
 ## Bull Engine Phase A · feature/bull-engine · 19 December 2026
