@@ -1,3 +1,6 @@
+## Arena M1 · feature/bull-engine-m1 · 20 December 2026
+Stride03 now performs all ten Lab actions in the playable arena. Fixed invalid alert input and rig ownership. PASS rendered and headless action checks, both grips, movement scenarios, engine, escape, winning round and debug APK data verification. Device NOT RUN. Visual approval pending before merge.
+
 ## Bull Engine M1 · feature/bull-engine-m1 · 19 December 2026
 Bull Lab on the Stride03 rig with procedural gaits, idle, gestures and a perception-driven encounter. RTMPose AP-10K analysis of C16515 turned into gallop curves used by the rig; baked gallop clip in Godot and Blender; side-by-side with the footage. Hind joint range matches the reference. Eight defects in HANDOVER.md, including turn contact error. Waiting for visual approval. Arena unchanged. Not merged.
 

@@ -215,7 +215,7 @@ func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
 	var clip=_acting.clips[_take]
 	var last=clip.frames.size()-1
 	var before=_frame
-	_frame=minf(last,_frame+dt*_acting.fps)
+	_frame=last*_arena_phase if _arena_action!="" else minf(last,_frame+dt*_acting.fps)
 	var a=clip.frames[int(_frame)]
 	var b=clip.frames[mini(int(_frame)+1,last)]
 	var t=_frame-int(_frame)
@@ -409,6 +409,33 @@ func _neutral_world(j:int,xf:Transform3D)->Vector3:
 
 # ---------------------------------------------------------------- frame
 
+# The arena clock owns the action phase. Lab playback keeps the source FPS.
+var _arena_action:=""
+var _arena_phase:=0.0
+var _arena_origin:=Vector3.ZERO
+
+func prepare_arena():
+	_setup(get_skeleton())
+
+func has_take(key:String)->bool:
+	return _acting.get("clips",{}).has(key)
+
+func reset_contacts():
+	_initialised=false
+	_tdir.clear()
+	_tvel.clear()
+	_anchors.clear()
+	_take=""
+	_arena_action=""
+	_entry.clear()
+	stepping=false
+	for key in ["Nostril flare","Muzzle tension"]:
+		if _shape.has(key):_mesh.set_blend_shape_value(_shape[key],0.0)
+
+func queue_arena_take(key:String,progress:float):
+	_arena_action=key
+	_arena_phase=progress
+
 func _process_modification():
 	var sk=get_skeleton()
 	if sk==null:return
@@ -429,6 +456,8 @@ func _process_modification():
 			_tdir.append(basis*(_tail_dir_rest(i)))
 			_tvel.append(Vector3.ZERO)
 		_initialised=true
+		_arena_origin=X.origin
+		if _arena_action!="":gesture(_arena_action)
 	var fwd=basis.z
 	var v=velocity
 	v.y=0.0
@@ -436,6 +465,15 @@ func _process_modification():
 	var a_long=accel.dot(fwd)
 	for k in _gestures.keys():_gestures[k]+=dt
 
+	if _arena_action!="":
+		# Follow a travelling resistance without stretching the legs back to its start.
+		var travel=X.origin-_arena_origin
+		for j in 4:
+			foot[j]+=travel
+			if _anchors.has(j):_anchors[j]+=travel
+		_arena_origin=X.origin
+		v=Vector3.ZERO
+		yaw_rate=0.0
 	if not _anchors.is_empty() and (v.length()>P.step_start or absf(yaw_rate)>0.1):
 		for key in ["Nostril flare","Muzzle tension"]:
 			if _shape.has(key):_mesh.set_blend_shape_value(_shape[key],0.0)

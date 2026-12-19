@@ -1,3 +1,8 @@
+## Arena M1 · 20 December 2026
+Run `VV_NO_SAVE=1 godot --path . res://arena.tscn` or start through the normal menu. In tests/arena_rig.gd use --fixed-fps 60. Optional CAPTURE_DIR must exist. Review /tmp/m1arena.dbDfBE for frames, manifest.sha256 and VaadiVaasal-M1.apk.
+- Display and intimidation use paw, snort, toss, hook and rear (restless step). Rest uses sniff. The rear attack chooses a leg once. Carry uses shake and buck. Original gameplay clocks drive the poses. Gait runs on free grounded walk, trot and dash. Other clips use AnimationTree.
+- Test both flanks on device and check transitions, especially sliding during moving resistance. The debug build includes local data/bull_m1.tres tuning left uncommitted. Headless exporter reported missing Blender configuration but signed and verified the APK. No device attached. Visual approval pending. No merge.
+
 ## Bull Engine M1 · Bull Lab and RTMPose gallop · feature/bull-engine-m1 · 19 December 2026
 Branch from feature/bull-engine 2863e73. Lab checkpoint 7dcf546. Arena, BullBrain and Phase A code unchanged. Not merged. WAITING FOR VISUAL APPROVAL.
 

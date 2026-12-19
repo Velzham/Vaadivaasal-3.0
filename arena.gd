@@ -117,7 +117,10 @@ var active_bull_name=""
 var round_hint=""
 var ai:BullAI
 var bull_tree:AnimationTree
-var bull_rig:SkeletonModifier3D
+var bull_rig:BullRig
+var arena_take=""
+var take_clock=0.0
+var take_duration=1.0
 var bull_rig_active=false
 var bull_trans:AnimationNodeTransition
 var bull_key=""
@@ -502,24 +505,65 @@ var rider_roll=0.0
 var hump_follow=Vector3.ZERO
 
 func setup_bull_locomotion():
- var script=load("res://bull_lab/bull_rig.gd")
- var params=load("res://data/bull_m1.tres")
- bull_rig=script.new()
- bull_rig.P=params.duplicate()
+ bull_rig=BullRig.new()
+ bull_rig.P=preload("res://data/bull_m1.tres").duplicate()
  bull_rig.name="ArenaBullRig"
+ bull_rig.active=false
  bull_skel.add_child(bull_rig)
- bull_rig_active=false
+ bull_rig.prepare_arena()
+ bull_rig.scrape.connect(func(pos):kick(hoofdust,pos))
+ bull_rig.snorted.connect(func(pos):kick(vapor,pos))
+ bull_rig.footfall.connect(func(_leg,pos,_speed):
+  if arena_take!="":kick(hoofdust,pos))
 
-func set_bull_locomotion(active:bool):
- if bull_rig_active==active:return
- bull_rig_active=active
- bull_rig.active=active
- bull_tree.active=not active
- if active:
-  bull_rig.velocity=Vector3.ZERO
-  bull_rig.accel=Vector3.ZERO
-  bull_rig.yaw_rate=0.0
-  bull_rig.hold=1.0
+const DISPLAY_TAKES={"paw_ground":"paw","scrape_ground":"paw","snort":"snort",
+ "head_toss":"toss","horn_sweep":"hook","restless_step":"rear"}
+
+func acting_for(st:String,key:String)->String:
+ match st:
+  "display","intimidate":return DISPLAY_TAKES.get(key,"")
+  "rest":return "sniff"
+  "toss":return "toss"
+  "kick":
+   # Keep the chosen leg even if the rider dodges across the centre line.
+   if arena_take in ["kick","kick_right"]:return arena_take
+   return "kick_right" if brain.hv().cross(p-b)>0 else "kick"
+  "carry":
+   if key=="buck" and brain.ev_kind=="buck":return "buck"
+   if key=="body_shake":return "shake"
+ return ""
+
+func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->bool:
+ var live=brain!=null and not ready_to_start
+ var take=acting_for(st,key) if live else ""
+ if take!="" and not bull_rig.has_take(take):take=""
+ var gait=live and not caught and key in ["walk","trot","dash"] and bull.position.y<.01
+ var enabled=gait or take!=""
+ if enabled!=bull_rig_active or take!=arena_take:
+  bull_rig.reset_contacts()
+  bull_rig_active=enabled
+  bull_rig.active=enabled
+  bull_tree.active=not enabled
+  emph.active=not enabled
+  arena_take=take
+  take_clock=0.0
+  if take!="":
+   take_duration=maxf(brain.t,.1)
+   if st=="intimidate":take_duration=BullMoves.INTIMIDATE[brain.mv.step][1]
+   elif st=="carry":take_duration=BullBrain.TELE+BullBrain.ACT
+   elif st=="kick":take_duration=BullMoves.KICK_LEN/BullMoves.KICK_SCALE
+ if not enabled:return false
+ bull_rig.velocity=hvw*speed
+ bull_rig.yaw_rate=-omega
+ bull_rig.accel=hvw*accel
+ bull_rig.arousal=brain.alert
+ bull_rig.fatigue=brain.fatigue
+ if take!="":
+  take_clock+=get_physics_process_delta_time()
+  if st=="carry":take_clock=brain.ev_t
+  elif st=="kick":take_clock=brain.mv.et
+  bull_rig.queue_arena_take(take,clampf(take_clock/take_duration,0,1))
+ return true
 
 func build_bull_tree(master:String):
  # One crossfading Transition node over every bull clip. Library clips are baked on the identical Stride 03 rig.
@@ -618,7 +662,7 @@ func root_fx(dt:float):
 func cue_tick(dt:float):
  root_fx(dt)
  # Dust and breath cues make pitch-only motions readable from the high game camera.
- if brain==null or not CUES.has(bull_key) or not (brain.st in ["display","intimidate"]):return
+ if bull_rig_active or brain==null or not CUES.has(bull_key) or not (brain.st in ["display","intimidate"]):return
  cue_clock+=dt*bull_scale
  var list=CUES[bull_key]
  while cue_fired<list.size() and cue_clock>=list[cue_fired][1]:
@@ -1383,16 +1427,7 @@ func draw_game(move):
    bk="pivot_left" if brain.turn_dir<0 else "pivot_right"
    bs=1.48
   elif bk=="buck":bs=1.23
- var procedural_loco=hunting and not ready_to_start and not caught and bk in ["walk","trot","dash"]
- set_bull_locomotion(procedural_loco)
- if procedural_loco:
-  var gait_speed=brain.spd*.02
-  bull_rig.velocity=Vector3(cos(h),0,sin(h))*gait_speed
-  bull_rig.yaw_rate=omega
-  bull_rig.accel=Vector3(cos(h),0,sin(h))*accel
-  bull_rig.arousal=brain.arousal
-  bull_rig.fatigue=brain.fatigue
- else:
+ if not drive_bull_rig(st,bk,speed,omega,accel):
   bull_play(bk,bf,bs)
  power.tick(1.0/120.0,{"pos":bull.position,"st":st,"root":hunting and brain.root_mode,"spd":speed})
  broadcast_tick(1.0/120.0)
