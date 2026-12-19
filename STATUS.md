@@ -1,3 +1,6 @@
+## Bull Engine Phase A · feature/bull-engine · 19 December 2026
+Physical locomotion, energy and fatigue, utility decisions, bounded learning and a persistent profile under 5 KB. PASS 12 engine checks and all earlier regressions. Before and after recordings in build/review/bull-engine. NOT RUN packed export, Android, manual playthrough. Not merged. Owner approval required for five decisions in HANDOVER.md before Phase B.
+
 ## Manual playtest · b99d2e5
 Desktop and packed startup PASS. Signed ARM64 debug APK verified. Physical Android NOT RUN. See HANDOVER.md.
 

@@ -1,3 +1,58 @@
+## Bull Engine · Phase A · feature/bull-engine · 19 December 2026
+Branch feature/bull-engine from 1301169 (tag checkpoint/pre-bull-engine-1301169). Commit 447aa7c plus this record. Not merged. Stop here for owner approval before Phase B (Veeran Engine).
+
+**Completed.** One engine for all bulls in bull_brain.gd. Speed changes only in drive(). Heading changes only in face(). Stalk decisions come from decide() at 10 Hz. Movement runs at 120 Hz. Energy, stress, balance and confidence live per encounter. Learned values and history persist through BullProfile into the bull record (key "engine") at match end. BullMoves, grip fight, IK, rigs and clips are reused unchanged. New states: rest (recover) and evade.
+
+**Models.** Units px, 50 px = 1 m. a = dv/dt capped at 7.0 m/s2 x strength, less when tired or off balance. Braking capped at 8.5 m/s2. Braking distance d = v2/(2a) limits speed before every rail and sets the gate stop mark. Turn rate = min(planted pivot rate, a_lat/v), so radius r = v2/a_lat at pace, a_lat 7.0 m/s2 x agility. Angular acceleration capped at 26 rad/s2. Momentum p = m v is exposed (momentum()). Utility U_a = sum(w_i f_i) - C_a - R_a + L_a with hysteresis, commitment time and a minimum variation. Learning is a bounded EWMA: dodge side, repeat rate, engage distance, grip side, and L_a per action and per grip-resistance move, limit 0.25, with decay. The charge line shifts at most 85 px toward the rider's habitual dodge side.
+
+**Action map.** observe = assess state. assess = display. approach and pursue = stalk gaits. circle, feint, charge (rooting or intimidation warning kept), horn = hook, brake and pivot after a miss, evade, buck = hind kick, escape grip = carry fight, recover = rest, disengage = escape.
+
+**Acceptance, item by item** (tests/bull_engine.gd, 12 checks PASS, output in build/review/bull-engine/acceptance.txt).
+1. PASS — enters by the gate, closes to 1.5 m, charges.
+2. PASS — a charge ends when the bull passes the rider. Every new charge followed a slow-down below 1.2 m/s. Recover and pivot states occur.
+3. PASS — peak 8.0 m/s2 drive, 8.5 m/s2 braking, 6.3 m/s2 lateral, 3.7 rad/s planted turn, 0.071 m per tick, no reversal at speed. Baseline was 1008 m/s2 and 20.6 m/s2 lateral.
+4. PASS functional — walk, trot and gallop clips switch on speed with playback scaled to speed. Foot sliding NOT MEASURED this session. Motion quality NOT REVIEWED in motion by Claude.
+5. PASS — 12 m sprint 2.09 s fresh, 2.45 s tired. Charge top speed 8.1 to 6.9 m/s over a 150 s bout. Charges per 50 s 4, 4, 3. Minimum charge gap 2.2 s fresh, 7.5 s tired. Rest lasts 1.2 s fresh, 3.2 s tired.
+6. PASS — six equal dodges: dodge-side estimate 0.79, repeat 0.72, aim shift 48 px, L_charge changed by 0.17. Hits 3 of 6 on the repeated side, 1 of 5 after the dummy changed habit. Beatable.
+7. PASS — calm/alert (45,20,85,70): first charge 16.6 s, 2 charges, 6 observes. Aggressive/bold (85,92,40,15): first charge 7.3 s, 3 charges, more circling. Same seed and dummy.
+8. PASS — profile 591 bytes, limit 5120. Reload equal. Learned values load into the next encounter.
+9. PASS — same seed and script give identical end state, in one process, across processes and in the arena harness (identical CSV).
+10. PASS — build/review/bull-engine/: before and after MP4 for bold_left and calm_left (640x360, 30 fps, 30 s, seed 42, same dummy script, camera, timestep), CSV, JSON, eight-frame sheets, manifest.sha256. The folder is git-ignored. Keep a copy.
+
+Arena table, same script. Bold before: 4 charges, 2 hits, 1008 m/s2. Bold after: 3 charges, 0 hits, 8.0 m/s2. Calm before: 3 charges, escaped. Calm after: 2 charges, escaped.
+
+Regressions PASS: grip both flanks, round_catch key and touch (won, six moves), moves toss, kick, kick_dodge, circle, intimidate, natural, evolution, arena_escape, scaffolding_checks, cam, save_persistence. NOT RUN: packed Mac export, Android, manual keyboard playthrough by a person.
+
+**Test changes caused by the new physics.** evolution.gd iron check moved from frame 230 to 340. round_catch.gd presses on time to contact, not a fixed 179 px. moves.gd toss landing re-baselined from x 4.408 to 4.510 m. The gate stop mark is unchanged (x 340).
+
+**Run.** `VV_NO_SAVE=1 godot --headless --path . -s tests/bull_engine.gd`. Arena dummy: `STYLE=fierce UYIR=85,92,40,15 DODGE=left SEED=42 SECONDS=30 OUT=/tmp/x VV_NO_SAVE=1 godot --path . --fixed-fps 30 --write-movie /tmp/x.avi -s tests/bull_review.gd`. Put a time limit on headless runs: a script error before quit() leaves Godot running. Tuning: scripts/data/bull_tuning.gd through data/bull_tuning.tres.
+
+**Experimental parameters.** All of BullTuning is provisional and not verified cattle biomechanics: speeds, 7.0 and 8.5 m/s2 limits, energy rates, utility weights, action costs, patience 1.5 to 7 s, learning rate 0.30, aim shift 85 px, stand-off 170 px.
+
+**Decisions for owner approval.**
+1. Exit rule. No register exists. Implemented as data: exit_x 850 px, rule bull_wins_without_hold. The bull that crosses it without a qualifying hold wins. This matches the earlier escape behaviour. Confirm.
+2. Charges now accelerate at 7 m/s2 instead of reaching speed at once. First contact comes about 1 s later and slower. Confirm the feel.
+3. A calm bull may watch for up to 7 s and can leave after one or two charges. A tired or stressed bull with low courage can leave early. Confirm.
+4. Learned values persist per bull across bouts at 50% carry-over. Confirm before online use.
+5. Hard limits hunt_limit and max_charges still force the escape. Keep or let utility alone decide.
+
+**Functional defects and limits.**
+- Movie capture stalled in 4 of 9 recordings (picture frozen, simulation continued). Seen on the old and new code. Cause not established; suspected window occlusion. The delivered clips passed a 10-sample distinct-frame check. Watch for a frozen picture in manual play.
+- The grip "stop" move now sheds speed at 8.5 m/s2, was 18 m/s2. Arena grip strain from that move is lower. Retune strain if the hold feels easy.
+- Accumulated fatigue reaches 1.0 near 150 s. Bouts end by 38 s, so this shows only in long test runs.
+- No Chellappa literature notes or decision register on disk. Behaviours follow the approved existing set. No literary reference was invented.
+- BullMoves.prelude() is no longer called. The utility model chooses circle and intimidation.
+- Relationship values (bond, trust, familiarity) are stored but do not yet change arena behaviour.
+
+**Visual and IK tasks for Astra.**
+- Review the slower charge run-up: dash clip plays from low speed. A trot-to-gallop blend may read better.
+- New rest state uses weight_shift. New evade state uses trot. Check both transitions and hooves.
+- Gallop clip now plays in stalk above 4.8 m/s (pursue). Check the trot-to-dash fade.
+- Hind kick, pivot and windup now decelerate over a few frames instead of stopping at once. Check planted feet.
+- Gate brake compression in arena.gd now reads the tuning brake value. Check the burst landing.
+- Carry at a rail now slides and steers off, no mirrored heading. Check rider IK there.
+- Foot sliding and deformation were not re-measured. Earlier figures in the sections below still stand.
+
 ## Manual playtest · feature/arena-evolution · b99d2e5
 Preserve b99d2e5. Godot 4.8 stable, Android preset, ARM64, API 24+. PASS M3 desktop splash, packed splash and arena with touch UI, debug export and APK v2/v3 signatures. ADB listed no device. No confirmed startup blocker. Hold release for real-device touch, frame pacing, pause/resume, save reload and visual review. Debug signing is for testing only.
 
