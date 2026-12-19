@@ -17,7 +17,8 @@ const PRESETS={
 	"hooves":{"yaw":PI*0.5,"pitch":0.06,"dist":3.4,"focus":0.38,"rel":true},
 	"head":{"yaw":0.55,"pitch":0.05,"dist":2.6,"focus":1.35,"rel":true},
 	"wide":{"yaw":0.9,"pitch":0.62,"dist":19.0,"focus":0.6,"rel":false},
-	"rear":{"yaw":2.45,"pitch":0.2,"dist":5.6,"focus":1.0,"rel":true}}
+	"rear":{"yaw":2.45,"pitch":0.2,"dist":5.6,"focus":1.0,"rel":true},
+	"ref_high":{"yaw":PI*0.5+0.25,"pitch":0.45,"dist":9.0,"focus":0.8,"rel":true}}   # approximates the C16515 camera
 
 var P:BullParams
 var bull:Node3D
@@ -624,6 +625,9 @@ func _scenario_tick(dt:float):
 		"trot":motor.cmd_speed=GEARS[2] if t>0.8 else 0.0
 		"gallop":motor.cmd_speed=5.8 if t>0.8 else 0.0
 		"charge":motor.cmd_speed=8.4 if t>0.8 else 0.0
+		"bake":
+			motor.cmd_speed=5.2 if t>0.5 else 0.0
+			_bake_tick()
 		"transitions":
 			var plan=[[0.8,1.2],[4.5,2.9],[8.0,5.2],[10.5,8.4],[13.0,2.9],[16.0,1.2],[19.0,0.0]]
 			for st in plan:
@@ -657,6 +661,56 @@ func _scenario_tick(dt:float):
 		"encounter_dodge":
 			if t>1.0 and t<1.1:_human_to(Vector3(0.5,0,8.0),2.0)
 	if seconds>0.0 and t>=seconds:_finish()
+
+# Bake one steady stride of the live rig into an in-place clip on the Stride03 rig (all bones, local
+# rotation, com and hoof translation, flank and triceps shapes). Starts and ends on the same rig phase.
+var _bake:Animation
+var _bake_t0:=-1.0
+var _bake_prev:=0.0
+func _bake_tick():
+	rig.snapshot=true
+	var ph=rig.phase
+	var wrapped=ph<_bake_prev
+	_bake_prev=ph
+	if clock<3.5 or (_bake==null and not wrapped):return
+	if _bake==null:
+		_bake=Animation.new()
+		_bake_t0=clock
+		for i in sk.get_bone_count():
+			var path=NodePath("Rig/Skeleton3D:"+sk.get_bone_name(i))
+			_bake.track_set_path(_bake.add_track(Animation.TYPE_ROTATION_3D),path)
+			_bake.track_set_path(_bake.add_track(Animation.TYPE_POSITION_3D),path)
+	var t=clock-_bake_t0
+	if wrapped and t>0.1:
+		_bake.length=t
+		_bake.loop_mode=Animation.LOOP_LINEAR
+		_finish_bake()
+		return
+	for i in sk.get_bone_count():
+		_bake.rotation_track_insert_key(i*2,t,rig.snap_rot[i])
+		_bake.position_track_insert_key(i*2+1,t,rig.snap_pos[i])
+
+func _finish_bake():
+	var dir=OS.get_environment("LAB_BAKE_DIR")
+	ResourceSaver.save(_bake,dir+"/gallop_ref_C16515.res")
+	# Export the Stride03 scene with only this clip for Blender. The procedural modifier is removed first.
+	set_process(false)
+	rig.queue_free()
+	await get_tree().process_frame
+	var player:AnimationPlayer=bull.get_node("AnimationPlayer")
+	var lib=AnimationLibrary.new()
+	lib.add_animation("gallop_ref_C16515",_bake)
+	for l in player.get_animation_library_list():player.remove_animation_library(l)
+	player.add_animation_library("",lib)
+	bull.scale=Vector3.ONE
+	bull.position=Vector3.ZERO
+	bull.rotation=Vector3.ZERO
+	var doc=GLTFDocument.new()
+	var state=GLTFState.new()
+	var err=doc.append_from_scene(bull,state)
+	if err==OK:err=doc.write_to_filesystem(state,dir+"/gallop_ref_C16515.glb")
+	print("BAKE length ",_bake.length," keys ",_bake.track_get_key_count(0)," export ",error_string(err))
+	get_tree().quit()
 
 func _finish():
 	if out_path!="":

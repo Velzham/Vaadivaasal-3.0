@@ -1,3 +1,34 @@
+## Bull Engine M1 · Bull Lab and RTMPose gallop · feature/bull-engine-m1 · 19 December 2026
+Branch from feature/bull-engine 2863e73. Lab checkpoint 7dcf546. Arena, BullBrain and Phase A code unchanged. Not merged. WAITING FOR VISUAL APPROVAL.
+
+**Bull Lab** `godot --path . res://bull_lab/bull_lab.tscn`. Keys on screen. Stride03 (Kangayam) rig only.
+- bull_rig.gd: procedural SkeletonModifier3D. One phase clock, walk/trot/gallop footfall offsets that blend, hooves held at world points in stance, landing predicted at mid-stance, analytic leg IK (hind pantograph, fore carpus fold), girdle springs, gaze with refixation, ears, tail, dewlap, breathing (Flank expansion and Triceps bearing shape keys), gestures paw/toss/snort/shake/sniff/hook.
+- bull_motor.gd: Phase A physics in metres. bull_mind.gd: perception and states calm, notice, orient, assess, threaten, charge, brake, retreat, recover. Temperament, fatigue and arousal in bull_params.gd (all Lab sliders; Save writes data/bull_m1.tres).
+- Scripted runs: LAB_SCENARIO idle|walk|trot|gallop|charge|transitions|brake|turn|terrain|encounter|encounter_retreat|bake, LAB_SECONDS, LAB_CAM side|front|hooves|head|wide|rear|ref_high, LAB_OUT json.
+
+**RTMPose AP-10K** (VelzhamAI runtimes/motion/venv311, model models/motion/rtmpose-ap10k). No detector installed: first box given, later boxes from the previous frame's keypoints, drift guard 30% of box width. Joints below 0.5 or 15% of body length off their 5-frame median are flagged and never filled.
+- tools/motion/ref_pose.py: annotated.mp4, keypoints.json (raw, smoothed, flags), joints.csv, manifest with hashes. C16515: 60/60 frames tracked, mean score 0.977, 23 of 1020 points flagged (far hind hoof 8).
+- tools/motion/gait_curves.py: stride period by harmonic fit, swing profiles, shoulder/hip/head rise and fall, neck and trunk oscillation. data/gait_curves/gallop_C16515.json. Stride 0.472 s (catalogue 0.43 to 0.50).
+- Rig uses the curves at gallop (curve_weight, curve_bob_gain, curve_phase). Footfall offsets from the catalogue's hand-marked contacts, not from pose: reach extremes do not mark contact reliably on panning footage.
+
+**Closed-loop check** (same pipeline on the Lab render). Hind hip-hock-hoof 110-149 deg (ref 110-150). Far hind 117-145 (ref 119-146). Fore 128-161 (ref 132-173). Stride 0.465 s. Shoulder bob +-0.04 body (ref +-0.037), hip +-0.03 (ref +-0.037).
+
+**Clip.** build/review/gallop-clip: gallop_ref_C16515.res (Godot, also bull/), .glb, .blend (Blender 5.3, action gallop_ref_C16515 on Rig, 62 bones), Blender renders. Baked from the live rig: one stride, 0.483 s at 5.2 m/s, in place, loops. Not wired into the arena. Comparison: build/review/gallop-sbs/sbs_normal.mp4 and sbs_quarter.mp4 (Lab mirrored, high camera). build/ is git-ignored: keep a copy.
+
+**Verified.** PASS: Lab scenarios run headless without script errors. Stance slide <0.002 m/s in walk, trot, gallop, brake. Encounter completes notice-orient-assess-threaten-charge-brake-recover-calm against a scripted human. NOT RUN: play by a person, arena, Android.
+
+**Defects.**
+1. Turn scenario: a planted hoof reaches 0.69 m contact error during the pivot (IK cannot reach). Must fix before the turn review.
+2. Hip and shoulder rise and fall are in phase in the Lab, antiphase in the reference. Trunk pitch +-1 deg vs +-4.
+3. Head bob +-0.085 body vs +-0.02: the reference holds its head steadier.
+4. Gallop contact error up to 2.2 cm when measured bob meets the leg reach limit.
+5. AP-10K left/right on far legs is unreliable on side views. Lead legs follow the catalogue.
+6. Tail: AP-10K has only the tail root. Tail motion is not measured.
+7. Walk, trot, braking and turning have no measured curves yet (B35217, C17442 are the next clips).
+8. Corrective shape keys (C Load, R Load) are not driven by the procedural rig.
+
+**Astra.** Judge sbs_quarter.mp4 and the Lab gallop at 0.25x. Tune curve_bob_gain, curve_phase, gallop_crouch, hind_fold, head_stabilise in the Lab.
+
 ## Locomotion and personalities · feature/bull-engine · 19 December 2026
 Three tasks on top of the Phase A review. Not merged. Phase B not started. No rig, model or asset was replaced or downloaded. WAITING FOR VISUAL APPROVAL: nobody has judged the motion by eye in play. Evidence: build/review/bull-engine-locomotion (git-ignored, keep a copy): clips_before (12c67f1), clips_after, headless JSON for baseline 1301169, before and after, personality tables.
 

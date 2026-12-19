@@ -16,7 +16,7 @@ extends Resource
 @export_range(0.5, 1.6, 0.01) var walk_period_fast := 1.02   ## s per stride at 1.9 m/s
 @export_range(0.4, 1.2, 0.01) var trot_period_slow := 0.80   ## s at 1.5 m/s
 @export_range(0.3, 1.0, 0.01) var trot_period_fast := 0.62   ## s at 4.5 m/s
-@export_range(0.3, 0.8, 0.01) var gallop_period_slow := 0.50 ## s at 3.5 m/s (reference canter 0.43 to 0.50)
+@export_range(0.3, 0.8, 0.01) var gallop_period_slow := 0.52 ## s at 3.5 m/s (reference canter 0.43 to 0.50)
 @export_range(0.25, 0.7, 0.01) var gallop_period_fast := 0.38 ## s at 9 m/s (reference gallop 0.33 to 0.40)
 @export_range(0.4, 0.85, 0.01) var duty_walk := 0.68         ## part of a stride each hoof is planted
 @export_range(0.25, 0.7, 0.01) var duty_trot := 0.46
@@ -27,12 +27,19 @@ extends Resource
 @export_range(0.0, 0.5, 0.005) var lift_gallop := 0.20
 @export_range(0.0, 1.5, 0.05) var hind_lift_scale := 0.8     ## hind clearance relative to fore
 @export_range(0.0, 2.0, 0.05) var carpus_fold := 1.25        ## rad fore knee fold at mid swing, at full speed
+@export_range(0.0, 1.5, 0.05) var hind_fold := 0.55          ## rad extra stifle and hock fold at mid swing (C16515: hind 110 to 150 deg)
 @export_range(0.0, 1.5, 0.05) var pastern_curl := 0.9        ## rad hoof curl at mid swing
 @export_range(0.0, 1.5, 0.05) var stride_lead := 1.0         ## 1 = stance centred under the girdle
 @export_range(0.0, 0.3, 0.005) var brake_reach := 0.045      ## m of extra forward plant per m/s2 of braking
 @export_range(0.1, 0.8, 0.01) var max_reach := 0.42          ## m a planted hoof may trail its girdle before a forced step
 @export_range(0.02, 0.3, 0.005) var settle_error := 0.09     ## m standing hoof error that triggers a squaring step
 @export_range(0.2, 1.0, 0.01) var settle_step_time := 0.42   ## s per standing step
+
+@export_group("Reference curves")
+@export_file("*.json") var gallop_curves := "res://data/gait_curves/gallop_C16515.json"  ## RTMPose AP-10K, tools/motion
+@export_range(0.0, 1.0, 0.05) var curve_weight := 1.0        ## 0 = hand-tuned shapes, 1 = measured shapes
+@export_range(0.0, 2.0, 0.05) var curve_bob_gain := 1.0
+@export_range(-0.5, 0.5, 0.01) var curve_phase := -0.13      ## cycles: reference phase 0 is hoof-most-forward, rig phase 0 is touchdown. Calibrated by re-measuring the Lab with RTMPose.      ## scale of measured shoulder and hip rise and fall
 
 @export_group("Body")
 @export_range(0.5, 10.0, 0.1) var body_freq := 3.2           ## Hz body spring: lower = heavier
@@ -47,7 +54,8 @@ extends Resource
 @export_range(0.0, 0.4, 0.01) var spine_bend := 0.16         ## rad spine bend per rad/s of turning
 @export_range(0.0, 0.2, 0.005) var spine_flex_gallop := 0.06 ## rad spine flex and extend per gallop stride
 @export_range(0.0, 0.6, 0.01) var scapula_follow := 0.32     ## share of fore leg swing taken by the shoulder blade
-@export_range(0.0, 0.1, 0.002) var drop_brace := 0.05        ## m the trunk sinks in a hard brake
+@export_range(0.0, 0.1, 0.002) var drop_brace := 0.05
+@export_range(0.0, 0.3, 0.005) var gallop_crouch := 0.13       ## m the hindquarters lower at gallop        ## m the trunk sinks in a hard brake
 
 @export_group("Head and gaze")
 @export_range(0.5, 12.0, 0.1) var gaze_freq := 4.5           ## Hz head spring

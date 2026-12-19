@@ -1,3 +1,6 @@
+## Bull Engine M1 · feature/bull-engine-m1 · 19 December 2026
+Bull Lab on the Stride03 rig with procedural gaits, idle, gestures and a perception-driven encounter. RTMPose AP-10K analysis of C16515 turned into gallop curves used by the rig; baked gallop clip in Godot and Blender; side-by-side with the footage. Hind joint range matches the reference. Eight defects in HANDOVER.md, including turn contact error. Waiting for visual approval. Arena unchanged. Not merged.
+
 ## Locomotion and personalities · feature/bull-engine · 19 December 2026
 Stance foot lock, speed-matched strides and temperament weights added. Stance slide while moving down 70% on the mean of seven bulls against baseline (52 to 82% per bull). Styles now differ on at least 5 of 12 measured behaviours. All regressions PASS. Waiting for the owner's visual approval of build/review/bull-engine-locomotion clips. Eleven remaining defects in HANDOVER.md. Not merged.
 
