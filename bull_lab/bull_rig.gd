@@ -121,6 +121,8 @@ var _dewv:=Vector3.ZERO
 var _flank:=0.0
 var _flank_v:=0.0
 var _sink:=0.0
+var _pitch_history:Array[Vector2]=[]
+var _travel:=0.0
 var _hump:=0.0
 var _humpv:=0.0
 var _breath:=0.0
@@ -179,6 +181,7 @@ func _setup(sk:Skeleton3D):
 		g.neutral=Vector3(o[k+4].x,0,o[k+4].z)
 		if front:
 			g.kappa0=a[2]-a[1]
+			g.hum_rest=atan2(o[1+k].z-top.z,top.y-o[1+k].y)
 			g.scap_ang0=atan2(o[k+4].z-o[0].z,-(o[k+4].y-o[0].y))
 			g.max_len=(L[0]+_lower(L[1],L[2],g.kappa0).x)*0.985+g.pastern.length()
 		else:
@@ -490,16 +493,14 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var basis=X.basis.orthonormalized()
 	var targets=[0.0,0.0]
 	var span=(_legs[0].top_rest.z-_legs[2].top_rest.z)*_s
-	var rock=_rock(phase,wg)*move_w
+	_travel=move_toward(_travel,move_w,dt*4.0)
+	var rock=_rock(phase,wg)*_travel
+	# The same load carries both ends down, then the planted pair pushes off.
+	var support=0.5*(load[0]+load[1]+load[2]+load[3])
+	var compression=ww*P.bob_walk*rock+wt*P.bob_trot*(0.5-support)*1.6+wg*P.bob_gallop*(0.47-support)
 	var rise=0.5*span*tan(deg_to_rad(4.0))*rock
 	for k in 2:
-		var a=load[k*2]
-		var b=load[k*2+1]
-		var vault=P.bob_walk*(maxf(a,b)-0.65)
-		var spring_t=-P.bob_trot*(a+b-0.55)
-		var spring_g=-P.bob_gallop*(a+b-0.45)
-		if _curves.has("gallop"):spring_g*=1.0-P.curve_weight   # measured bob is added after the spring
-		var h=(ww*vault+wt*spring_t+wg*spring_g*0.35-0.035)*move_w
+		var h=-0.018*_travel
 		# Follow the ground under this girdle's hooves.
 		var gy=0.0
 		for j in [k*2,k*2+1]:
@@ -510,8 +511,8 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	_brace=move_toward(_brace,clampf(-a_long/maxf(P.brake,1.0),0,1) if v_long>0.4 else 0.0,dt*4.0)
 	targets[0]-=P.drop_brace*_brace
 	# Gallop crouch: C16515 hind legs stay 110 to 150 deg (hip-hock-hoof), well short of the standing 162.
-	targets[1]-=P.gallop_crouch*wg*move_w
-	targets[0]-=P.gallop_crouch*0.3*wg*move_w
+	targets[1]-=P.gallop_crouch*0.55*wg*_travel
+	targets[0]-=P.gallop_crouch*0.4*wg*_travel
 	targets[1]-=P.drop_brace*_brace*0.4
 	# Drive squats the hindquarters, braking dips the nose.
 	var pitch_acc=clampf(a_long*P.accel_pitch,-0.12,0.12)
@@ -527,7 +528,7 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 		if wg>0.0 and stepping and _curves.has("gallop"):
 			var m=_table(_curves.gallop["shoulder_bob_body" if k==0 else "hip_bob_body"],phase+P.curve_phase,true)*_body_len*P.curve_bob_gain
 			_bob[k]=m*wg*move_w*P.curve_weight
-		_hold_h[k]=_h[k]+_bob[k]+(rise if k==0 else -rise)
+		_hold_h[k]=_h[k]+_bob[k]+compression*_travel+(rise if k==0 else -rise)
 	var pitch=atan2(_hold_h[0]-_hold_h[1],span)
 	# Roll: hips drop on the swinging side at walk; lean into turns at pace.
 	var side_load=(load[2]-load[3])*ww*move_w+(load[0]-load[1])*0.4*ww*move_w
@@ -564,7 +565,7 @@ func _support_height(sk:Skeleton3D,X:Transform3D,dt:float):
 		if g.front:
 			var sc=sk.get_bone_global_pose(g.ids[0])
 			var ang=atan2(target.z-sc.origin.z,-(target.y-sc.origin.y))
-			sc.basis=Basis(Vector3.RIGHT,-(ang-g.scap_ang0)*P.scapula_follow)*sc.basis
+			sc.basis=Basis(Vector3.RIGHT,clampf(-(ang-g.scap_ang0)*P.scapula_follow,-0.13,0.13))*sc.basis
 			sk.set_bone_global_pose(g.ids[0],sc)
 		if not planted[j]:continue
 		var top=sk.get_bone_global_pose(g.ids[1 if g.front else 0]).origin
@@ -592,7 +593,7 @@ func _spine(sk:Skeleton3D,body:Dictionary,v_long:float,dt:float):
 	# The hips counter-turn so the whole trunk follows the curve, not just the shoulders.
 	_rot_bone(sk,"pelvis",Vector3.UP,-_bend*0.35)
 	var share={"spine1":0.12,"spine1b":0.14,"spine2":0.18,"spine2b":0.2,"chest":0.18,"chestb":0.18}
-	var flex=P.spine_flex_gallop*body.wg*body.move_w*sin(TAU*(phase-0.15))
+	var flex=-P.spine_flex_gallop*body.wg*body.pitch*2.0
 	for b in share:
 		_rot_bone(sk,b,Vector3.UP,_bend*share[b]*1.35)
 		if b.begins_with("spine"):_rot_bone(sk,b,Vector3.RIGHT,flex*0.5)
@@ -636,16 +637,18 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	# Hold the head level in space: the neck counter-rotates against the shoulder's rise and fall.
 	if body.wg>0.0:pitch-=atan(_bob[0]/0.55)*P.head_stabilise
 	var roll=0.0
-	# Locomotion: a nod per fore step at walk, a pump per stride at gallop. Trot holds the head steady.
-	var lag=phase-(2.0/30.0)/_gait_period(gait,velocity.length())
-	var nod=_rock(lag,body.wg)
-	if body.wg>0.0:
-		var lead=fposmod(lag+_off[1]+0.5,1.0)-0.5
-		nod-=body.wg*0.7*exp(-lead*lead/0.005)
-	pitch+=1.4*P.nod_walk*body.move_w*nod
-	var pump=P.neck_pump_gallop*nod
-	if body.wg>0.0 and _curves.has("gallop"):pump=lerpf(pump,deg_to_rad(_table(_curves.gallop.neck_deg,phase+P.curve_phase,true)),P.curve_weight)
-	pitch+=pump*body.wg*body.move_w-P.gallop_head_low*body.wg*body.move_w
+	# Sample the loaded trunk two animation frames ago, including the
+	# compression at contact. Keep timing independent of render cadence.
+	var lag=_t-2.0/30.0
+	var shoulder:float=body.pitch+(_hold_h[0]+_hold_h[1]-2.0*_sink*_s)*0.35
+	_pitch_history.append(Vector2(_t,shoulder))
+	while _pitch_history.size()>2 and _pitch_history[1].x<=lag:
+		_pitch_history.pop_front()
+	var first=_pitch_history[0]
+	var last=_pitch_history[mini(1,_pitch_history.size()-1)]
+	var delayed=lerpf(first.y,last.y,clampf((lag-first.x)/maxf(last.x-first.x,0.00001),0,1))
+	pitch+=delayed*lerpf(P.nod_walk,P.neck_pump_gallop,body.wg)*12.0*_travel
+	pitch-=P.gallop_head_low*body.wg*_travel
 	var g=_gesture_head(dt)
 	yaw+=g.x
 	pitch+=g.y
@@ -739,6 +742,13 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 	var lam=0.0
 	if g.front:
 		flex=P.carpus_fold*pow(swing,1.2)*(0.55+0.45*speed_f)
+		# Keep the elbow under the ribcage. When the shoulder sinks,
+		# take up the extra length at the carpus before solving the elbow.
+		var rear_limit=g.hum_rest-_pitch-deg_to_rad(24.0)
+		var bend=maxf(0.0,atan2(hp.z,-hp.y)-rear_limit)
+		var chord=sqrt(maxf(0.0,hp.length_squared()+L[0]*L[0]-2.0*L[0]*hp.length()*cos(bend)))
+		var knee=acos(clampf((chord*chord-L[1]*L[1]-L[2]*L[2])/(2.0*L[1]*L[2]),-1,1))
+		flex=maxf(flex,minf(g.kappa0+knee,1.65))
 		var lw=_lower(L[1],L[2],g.kappa0-flex)
 		len_low=lw.x
 		lam=lw.y
