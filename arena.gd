@@ -1055,6 +1055,10 @@ func _physics_process(dt):
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
  var resisting=brain.ev_kind!=""
  var incoming=brain.hv()*brain.spd
+ if caught:
+  brain.grip_side=side_lock
+  brain.balance_loss=maxf(imbalance,1.0-stamina)
+  brain.horn_grip=horn_weight>.5
  brain.tick(dt,p,down,noise_r,move)
  var impulse=(brain.hv()*brain.spd-incoming).length()/maxf(dt,.001)
  var brace=clampf(move.dot(brain.threat_vec),0,1) if brain.threat>0 else 0.0

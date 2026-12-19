@@ -128,16 +128,41 @@ func front_diff(p:Vector2)->float:
 func hv()->Vector2:
 	return Vector2(cos(h),sin(h))
 
-# Rider grabbed the hump.
-func start_fight(p:Vector2):
-	var ag=ai.aggression()
-	var kinds=["buck","shake","hook","spin","stop","twist"]
-	if fatigue>.6:kinds=["shake","stop","twist"]
-	elif confidence>.6:kinds.append("buck")
-	ev_kind=kinds[ai.rng.randi()%kinds.size()]
+var grip_side=1.0
+var balance_loss=0.0
+var horn_grip=false
+var previous_move=""
+var earlier_move=""
+var last_countered=false
+
+func start_fight():
+	# A high grip loads the neck. A loose rider is vulnerable to a stop.
+	# Turn away from the held shoulder only when there is room to step.
+	var flank=Vector2(-sin(h),cos(h))*grip_side
+	var landing=b-flank*90
+	var room=landing.y>Y_MIN and landing.y<Y_MAX and landing.x<RING_X
+	var pace=clampf(spd/90.0,0,1)
+	var fresh=1.0-fatigue
+	var scores={
+		"stop":pace*(.6+balance_loss),
+		"spin":confidence*agility*fresh+(.42 if room else -.4)+(.38 if entrance=="burst" else -.24),
+		"buck":(.46 if last_countered and previous_move=="spin" else .0)+fresh*(.62+ai.cunning()*.65)*(.97-.6*balance_loss)+(.22 if entrance=="hidden" else .0),
+		"hook":ai.aggression()*.72+(.54 if entrance=="stand" else .0)+(.8 if horn_grip else .0),
+		"twist":ai.cunning()*.75+balance_loss*.55+(.35 if not room else .0),
+		"shake":fatigue+(.32 if last_countered and earlier_move=="hook" else .0)+ai.stubborn()*.53+(.65 if horn_grip else .0)
+	}
+	var best=-INF
+	for kind in scores:
+		if kind==previous_move:continue
+		var score=float(scores[kind])-.17*float(log.get("fight_"+kind,0))-(.55 if kind==earlier_move else .0)
+		if score>best:
+			best=score
+			ev_kind=kind
+	earlier_move=previous_move
+	previous_move=ev_kind
 	ev_t=0.0
 	lean_ok=0.0
-	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
+	turn_dir=-grip_side if room else grip_side
 	var side=Vector2(-sin(h),cos(h))
 	# He is thrown sideways (buck, hook, spin) or forward (sudden stop). Lean into it.
 	threat_vec=(hv() if ev_kind=="stop" else side*turn_dir)
@@ -145,6 +170,7 @@ func start_fight(p:Vector2):
 
 func end_fight():
 	var ok=lean_ok>=.12
+	last_countered=ok
 	if ok:
 		countered+=1
 		events.append("counter_ok")
@@ -474,7 +500,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					face(h+weave if b.x<620.0 else (Vector2(380.0,245.0)-b).angle(),1.0,dt)
 				set_clip("carry",.6,.16)
 				if ev_gap<=0.0:
-					start_fight(p)
+					start_fight()
 			else:
 				ev_t+=dt
 				var act=ev_t>=TELE and ev_t<TELE+ACT
