@@ -36,6 +36,55 @@ func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
 	g.basis=g.basis.slerp(nb,w)
 	sk.set_bone_global_pose(bone,g)
 
+var lift=0.0
+var shift=Vector3.ZERO
+var center=Vector3.ZERO
+var load_back=0.0
+var stride=0.0
+var soles={}
+var previous_hip=Vector3.ZERO
+
+func brace_legs(sk:Skeleton3D,hip:Vector3):
+	var frame=sk.global_transform
+	var inv=frame.affine_inverse()
+	var travel=hip.distance_to(previous_hip)
+	previous_hip=hip
+	if travel>.48:soles.clear()
+	stride=fposmod(stride+minf(travel,.22)/.94,1.0)
+	var outward=-forward.normalized()
+	for suffix in ["_l","_r"]:
+		var thigh=sk.find_bone("thigh"+suffix)
+		var calf=sk.find_bone("calf"+suffix)
+		var foot=sk.find_bone("foot"+suffix)
+		var a=sk.get_bone_global_pose(thigh).origin
+		var b=sk.get_bone_global_pose(calf).origin
+		var c=sk.get_bone_global_pose(foot).origin
+		var l=a.distance_to(b)
+		var m=b.distance_to(c)
+		var phase=fposmod(stride+(.5 if suffix=="_l" else 0.0),1.0)
+		var home=frame*a+outward*.085-along*load_back
+		home.y=.089
+		if not soles.has(suffix):soles[suffix]=home
+		var goal:Vector3=soles[suffix]
+		var swing=smoothstep(.54,1,phase)*smoothstep(.0,.018,travel)
+		if phase>.54 or goal.distance_to(home)>.45 or lift>.05:
+			goal=goal.lerp(home+along*.09,maxf(swing,.25))
+			soles[suffix]=goal
+		goal.y+=.12*sin(PI*swing)+.23*lift
+		var line=inv*goal-a
+		var d=clampf(line.length(),absf(l-m)+.001,l+m-.004)
+		var u=line.normalized()
+		var knee=(inv.basis*(forward*.52+along*.85)).slide(u).normalized()
+		var x=(l*l-m*m+d*d)/(2*d)
+		var mid=a+u*x+knee*sqrt(maxf(0,l*l-x*x))
+		var ankle=sk.get_bone_global_pose(foot)
+		_swing(sk,thigh,b-a,mid-a,clasp)
+		b=sk.get_bone_global_pose(calf).origin
+		c=sk.get_bone_global_pose(foot).origin
+		_swing(sk,calf,c-b,a+u*d-b,clasp)
+		ankle.origin=sk.get_bone_global_pose(foot).origin
+		sk.set_bone_global_pose(foot,ankle)
+
 func support(sk:Skeleton3D,local:Transform3D):
 	# Keep the animated ribcage and stride, but suspend the rider from
 	# the shoulder line. Never lengthen the arm bones to force a contact.
@@ -68,18 +117,15 @@ func support(sk:Skeleton3D,local:Transform3D):
 	var pelvis=sk.find_bone("pelvis")
 	var pose=sk.get_bone_global_pose(pelvis)
 	pose.origin+=(anchor-shoulders).limit_length(.56)*clasp
+	var frame=sk.global_transform
+	var hip=frame*pose.origin
+	hip+=shift*clasp
+	var out=Vector3(-along.z,0,along.x)*side
+	hip+=out*clampf(.46-(hip-center).dot(out),0,.012)*clasp*(1-power)
+	hip-=along*load_back*.28*clasp*(1-power)
+	pose.origin=frame.affine_inverse()*hip
 	sk.set_bone_global_pose(pelvis,pose)
-	# Fold the trailing knee as the grip loads, leaving the support leg extended.
-	for suffix in ["_l","_r"]:
-		var trailing=(suffix=="_l")==(side>0)
-		var flex=strain*clasp*(1.0 if trailing else .35)
-		for joint in ["thigh","calf","foot"]:
-			var id=sk.find_bone(joint+suffix)
-			if id<0:continue
-			var leg=sk.get_bone_global_pose(id)
-			var angle=.32 if joint=="calf" else -.16
-			leg.basis=leg.basis.rotated(Vector3.RIGHT,angle*flex)
-			sk.set_bone_global_pose(id,leg)
+	brace_legs(sk,hip)
 	# Look down the line of travel with the cheek beside the hump.
 	for part in ["neck_01","Head"]:
 		var bone=sk.find_bone(part)
@@ -154,7 +200,9 @@ func _process_modification():
 	var inv=sk.global_transform.affine_inverse()
 	var local=inv*hump
 	if clasp>.001:support(sk,local)
-	else:previous.clear()
+	else:
+		previous.clear()
+		soles.clear()
 	var dt=clampf(get_process_delta_time(),.001,.05)
 	for i in arms.size():
 		var arm=arms[i]

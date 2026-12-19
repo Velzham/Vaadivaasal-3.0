@@ -765,6 +765,7 @@ func place_grip():
  var frame=bull_skel.global_transform
  var hump=frame*bull_skel.get_bone_global_pose(hump_bone)
  hand_ik.hump=hump
+ hand_ik.center=bull.position
  hand_ik.side=side
  var rear=hump*Vector3(.045*side,.176,-.084)
  var front=hump*Vector3(.048*side,.208,.031)
@@ -773,8 +774,12 @@ func place_grip():
  hand_ik.along=hvw
  hand_ik.power=horn_weight
  var brace=hump*Vector3(-side*.046,.195,-.014)
- hand_mark[hand_pick].global_position=rear.lerp(brace,horn_weight)
- hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+Vector3.UP*.095*sin(PI*horn_weight)
+ # Slide the grip down the near slope as the hump rises.
+ var outward=Vector3(-hvw.z,0,hvw.x)*side
+ var depth=clampf(rear.y-1.55,0,.30)
+ hand_ik.shift=(outward*(.075+depth*.36)-Vector3.UP*depth)*(1.0-horn_weight)
+ hand_mark[hand_pick].global_position=rear.lerp(brace,horn_weight)+hand_ik.shift
+ hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+hand_ik.shift+Vector3.UP*.095*sin(PI*horn_weight)
 
 func horn_open()->bool:
  return caught and not horn_tried and brain.ev_kind!="" and brain.ev_t>=HORN_WINDOW.x and brain.ev_t<HORN_WINDOW.y and taps>=taps_per_move and brain.lean_ok>=.18
@@ -1348,6 +1353,8 @@ func draw_game(move):
   var slip=.12*effort if brain.ev_kind=="stop" else 0.0
   var recoil=brain.yaw_bump if brain.ev_kind in ["hook","twist","shake"] else 0.0
   hand_ik.strain=imbalance
+  hand_ik.lift=sin(PI*clampf((brain.ev_t-BullBrain.TELE)/.36,0,1)) if brain.ev_kind=="buck" else 0.0
+  hand_ik.load_back=lerpf(hand_ik.load_back,clampf(accel*.002+side*omega*.011,-.07,.07),.15)
   var slide=clampf(imbalance*.6+maxf(0,.45-stamina),0,1)
   slip-=recoil*.06+slide*.24
   rise-=slide*.065
