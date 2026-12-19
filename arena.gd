@@ -117,6 +117,8 @@ var active_bull_name=""
 var round_hint=""
 var ai:BullAI
 var bull_tree:AnimationTree
+var bull_rig:SkeletonModifier3D
+var bull_rig_active=false
 var bull_trans:AnimationNodeTransition
 var bull_key=""
 var bull_scale=1.0
@@ -499,6 +501,26 @@ var release_offset=Vector3.ZERO
 var rider_roll=0.0
 var hump_follow=Vector3.ZERO
 
+func setup_bull_locomotion():
+ var script=load("res://bull_lab/bull_rig.gd")
+ var params=load("res://data/bull_m1.tres")
+ bull_rig=script.new()
+ bull_rig.P=params.duplicate()
+ bull_rig.name="ArenaBullRig"
+ bull_skel.add_child(bull_rig)
+ bull_rig_active=false
+
+func set_bull_locomotion(active:bool):
+ if bull_rig_active==active:return
+ bull_rig_active=active
+ bull_rig.active=active
+ bull_tree.active=not active
+ if active:
+  bull_rig.velocity=Vector3.ZERO
+  bull_rig.accel=Vector3.ZERO
+  bull_rig.yaw_rate=0.0
+  bull_rig.hold=1.0
+
 func build_bull_tree(master:String):
  # One crossfading Transition node over every bull clip. Library clips are baked on the identical Stride 03 rig.
  var player:AnimationPlayer=bull.get_node("AnimationPlayer")
@@ -718,6 +740,7 @@ func make_ik():
  # Arm IK on the existing Veeran skeleton. Targets ride the hump bone of the bull.
  var sk:Skeleton3D=veeran.find_child("Skeleton3D",true,false)
  bull_skel=bull.find_child("Skeleton3D",true,false)
+ setup_bull_locomotion()
  hump_bone=bull_skel.find_bone("hump")
  hand_ik=ArmIK.new()
  sk.add_child(hand_ik)
@@ -1360,7 +1383,17 @@ func draw_game(move):
    bk="pivot_left" if brain.turn_dir<0 else "pivot_right"
    bs=1.48
   elif bk=="buck":bs=1.23
- bull_play(bk,bf,bs)
+ var procedural_loco=hunting and not ready_to_start and not caught and bk in ["walk","trot","dash"]
+ set_bull_locomotion(procedural_loco)
+ if procedural_loco:
+  var gait_speed=brain.spd*.02
+  bull_rig.velocity=Vector3(cos(h),0,sin(h))*gait_speed
+  bull_rig.yaw_rate=omega
+  bull_rig.accel=Vector3(cos(h),0,sin(h))*accel*.02
+  bull_rig.arousal=brain.arousal
+  bull_rig.fatigue=brain.fatigue
+ else:
+  bull_play(bk,bf,bs)
  power.tick(1.0/120.0,{"pos":bull.position,"st":st,"root":hunting and brain.root_mode,"spd":speed})
  broadcast_tick(1.0/120.0)
  if was_caught and not caught:

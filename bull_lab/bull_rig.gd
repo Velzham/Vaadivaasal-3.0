@@ -123,6 +123,8 @@ var _flank_v:=0.0
 var _sink:=0.0
 var _pitch_history:Array[Vector2]=[]
 var _travel:=0.0
+var _drive_w:=0.0
+var _impact:=0.0
 var _hump:=0.0
 var _humpv:=0.0
 var _breath:=0.0
@@ -662,7 +664,10 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var ww=clampf(1.0-gait,0,1)
 	var wt=clampf(1.0-absf(gait-1.0),0,1)
 	var wg=clampf(gait-1.0,0,1)
-	var move_w=clampf(v.length()/0.6,0,1) if stepping else 0.0
+	var target_drive=clampf(v.length()/0.8,0,1) if stepping else 0.0
+	_drive_w=_spring(_drive_w,0.0,target_drive,1.55,0.92,dt).x
+	var move_w=_drive_w
+	var drive_accel=clampf(a_long/6.0,-1.0,1.0)
 	var load=[0.0,0.0,0.0,0.0]
 	for j in 4:
 		if planted[j]:
@@ -675,10 +680,13 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var rock=_rock(phase,wg)*_travel
 	# The same load carries both ends down, then the planted pair pushes off.
 	var support=0.5*(load[0]+load[1]+load[2]+load[3])
-	var compression=ww*P.bob_walk*0.35*rock+wt*P.bob_trot*(0.5-support)*1.6+wg*P.bob_gallop*(0.47-support)
+	var compression=ww*P.bob_walk*0.6*rock+wt*P.bob_trot*(0.5-support)*1.8+wg*P.bob_gallop*(0.47-support)
+	compression+=move_w*(0.014*maxf(0.0,-drive_accel)+0.018*maxf(0.0,drive_accel))
+	_impact=_spring(_impact,0.0,-0.018*maxf(0.0,-drive_accel),3.0,0.48,dt).x
+	compression+=_impact
 	var rise=0.5*span*tan(deg_to_rad(4.0))*rock
 	for k in 2:
-		var h=-0.018*_travel
+		var h=-0.018*_travel+_spring(_h[k],_hv[k],-0.012*maxf(0.0,drive_accel),2.1,0.82,dt).x
 		# Follow the ground under this girdle's hooves.
 		var gy=0.0
 		for j in [k*2,k*2+1]:
@@ -1032,14 +1040,14 @@ func _tail(sk:Skeleton3D,basis:Basis,v:Vector3,dt:float):
 	for i in 6:
 		var f=i/5.0
 		var lift=(0.15+0.35*arousal+0.55*pace*pace+0.25*threat)*(1.0-0.55*f)+0.12*pace*f
-		var sw=P.tail_swish*(0.35+0.65*f)*sin(_tail_t*1.9-f*2.2)*(1.0-0.6*pace)
+		var sw=P.tail_swish*(0.35+0.65*f)*sin(_tail_t*1.45-f*2.7)*(1.0-0.35*pace)
 		sw+=_flick_side*flick*(0.5+0.9*f)*(1.0 if _flick_t>f*0.12 else 0.3)
 		sw-=clampf(local_acc.x*0.02,-0.4,0.4)*f
 		var d=Basis(ZF,sw)*Basis(Vector3.RIGHT,lift)*_tail_dir_rest(i)
 		var goal=basis*d
-		var freq=P.tail_freq*(1.0-0.09*i)
+		var freq=P.tail_freq*(0.58-0.055*i)
 		var w=TAU*freq
-		_tvel[i]+=(w*w*(goal-_tdir[i])-2.0*0.55*w*_tvel[i])*dt
+		_tvel[i]+=(w*w*(goal-_tdir[i])-2.0*0.72*w*_tvel[i])*dt
 		_tdir[i]=(_tdir[i]+_tvel[i]*dt).normalized()
 		var id=_tail_ids[i]
 		var pose=sk.get_bone_global_pose(id)

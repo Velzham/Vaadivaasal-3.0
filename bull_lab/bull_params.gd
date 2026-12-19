@@ -42,7 +42,7 @@ extends Resource
 @export_range(-0.5, 0.5, 0.01) var curve_phase := -0.13      ## cycles: reference phase 0 is hoof-most-forward, rig phase 0 is touchdown. Calibrated by re-measuring the Lab with RTMPose.      ## scale of measured shoulder and hip rise and fall
 
 @export_group("Body")
-@export_range(0.5, 10.0, 0.1) var body_freq := 3.2           ## Hz body spring: lower = heavier
+@export_range(0.5, 10.0, 0.1) var body_freq := 2.6           ## Hz body spring: lower = heavier
 @export_range(0.2, 1.5, 0.05) var body_damp := 0.75
 @export_range(0.0, 0.08, 0.002) var bob_walk := 0.016        ## m vault rise at walk mid-stance
 @export_range(0.0, 0.1, 0.002) var bob_trot := 0.03          ## m compression at trot mid-stance
@@ -81,7 +81,7 @@ extends Resource
 @export_range(0.0, 1.0, 0.02) var ear_attend := 0.6          ## rad ear turn toward the attended target
 @export_range(0.0, 1.0, 0.02) var tail_swish := 0.32         ## rad idle swish
 @export_range(1.0, 20.0, 0.5) var tail_flick_every := 5.5    ## s mean between fly flicks
-@export_range(1.0, 15.0, 0.5) var tail_freq := 4.0           ## Hz tail spring
+@export_range(1.0, 15.0, 0.5) var tail_freq := 2.6           ## Hz tail spring
 @export_range(1.0, 20.0, 0.5) var look_every := 4.5          ## s mean between idle glances
 @export_range(2.0, 30.0, 0.5) var restep_every := 9.0        ## s mean between idle weight steps
 @export_range(0.0, 1.0, 0.05) var dewlap_swing := 0.6        ## dewlap inertia
