@@ -128,6 +128,7 @@ func run_all():
 	var r_buy: Dictionary = gs.buy_market_bull(0)
 	check("buy market bull succeeds", r_buy.ok and gs.bulls.size() == 2 and gs.market.size() == market_count - 1)
 	var second_id: int = gs.bulls[1].id
+	check("assignment independent of browsing", gs.assigned_bull().id == b.id)
 	check("select_bull switches active bull", gs.select_bull(second_id) and gs.selected == second_id)
 
 	# Fill roster to 5 and check cap
@@ -163,6 +164,13 @@ func run_all():
 	check("first_victory achievement unlocked", gs.achievements_unlocked.has("first_victory"))
 	check("perfect_hold achievement unlocked", gs.achievements_unlocked.has("perfect_hold"))
 	check("horn_counter achievement unlocked", gs.achievements_unlocked.has("horn_counter"))
+
+	var opponent: Dictionary = gs.assigned_bull()
+	check("rotation after complete match", opponent.id != b.id)
+	var before_rep: int = opponent.arena_rep
+	gs.start_arena_round()
+	gs.record_match_result({"won": false, "reason": "escaped"})
+	check("escape attributed to opponent", opponent.bull_victories == 1 and opponent.arena_rep > before_rep and gs.career_history[0].bull_id == opponent.id)
 
 	# Boost XP/Rep/Wins to check Tier 2 & Tier 3 unlock
 	gs.xp = 250

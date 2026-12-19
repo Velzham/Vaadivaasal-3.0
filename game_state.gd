@@ -416,9 +416,18 @@ func get_event_by_id(ev_id: String) -> EventDef:
 func get_active_event() -> EventDef:
 	return get_event_by_id(active_event_id)
 
+# Roster browsing must never reroll the opponent. Only a completed match
+# advances the rotation. Stable IDs break ties across saves.
+func assigned_bull() -> Dictionary:
+	var pick: Dictionary = {}
+	for candidate in bulls:
+		if pick.is_empty() or candidate.matches < pick.matches or (candidate.matches == pick.matches and candidate.id < pick.id):
+			pick = candidate
+	return pick
+
 func get_eligible_events_today() -> Array[EventDef]:
 	var out: Array[EventDef] = []
-	var b := bull()
+	var b := assigned_bull()
 	for ev in events:
 		if check_event_eligibility(ev, b).ok:
 			out.append(ev)
@@ -426,7 +435,7 @@ func get_eligible_events_today() -> Array[EventDef]:
 
 func check_event_eligibility(ev: EventDef, b: Dictionary = {}) -> Dictionary:
 	if b.is_empty():
-		b = bull()
+		b = assigned_bull()
 	var reasons: Array[String] = []
 	if ev == null:
 		return {"ok": false, "reasons": ["Event missing"]}
@@ -448,7 +457,7 @@ func check_event_eligibility(ev: EventDef, b: Dictionary = {}) -> Dictionary:
 
 func begin_match(ev_id: String) -> Dictionary:
 	var ev := get_event_by_id(ev_id)
-	var elig := check_event_eligibility(ev, bull())
+	var elig := check_event_eligibility(ev, assigned_bull())
 	if not elig.ok:
 		return {"ok": false, "reason": ", ".join(elig.reasons)}
 	active_event_id = ev.id
@@ -734,7 +743,7 @@ func record_match_result(m: Dictionary) -> Dictionary:
 		if grips == 1:
 			stats["perfect_holds"] = int(stats.get("perfect_holds", 0)) + 1
 
-	var b := bull()
+	var b := assigned_bull()
 	var bull_name := "Kaalai"
 	var bull_id := selected
 	if not b.is_empty():
@@ -746,9 +755,12 @@ func record_match_result(m: Dictionary) -> Dictionary:
 		b["matches"] = int(b.get("matches", 0)) + 1
 		if won:
 			b["wins"] = int(b.get("wins", 0)) + 1
+		else:
+			b["bull_victories"] = int(b.get("bull_victories", 0)) + 1
+		b["arena_rep"] = int(b.get("arena_rep", 0)) + (1 if won else 3)
 		b["best_hold_pct"] = maxi(int(b.get("best_hold_pct", 0)), hold_pct)
 		var ev_title := ev.title if ev != null else "Arena"
-		BullData.append_history(b, "Day %d · %s — %s (%d%% hold)" % [day, ev_title, "Won" if won else "Escaped", hold_pct])
+		BullData.append_history(b, "Day %d · %s — %s (%d%% hold)" % [day, ev_title, "Veeran won" if won else "Bull won", hold_pct])
 
 	# Track per-event records
 	if ev != null:

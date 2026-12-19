@@ -108,24 +108,8 @@ func _build():
 	btns.add_theme_constant_override("separation", 18)
 	v.add_child(btns)
 
-	var gs = get_node_or_null("/root/GameState")
-	var ev = gs.get_active_event() if gs else null
-	var can_retry := true
-	var retry_label := TranslationServer.translate("BTN_RETRY")
-	if ev != null and ev.entry_fee > 0 and gs != null:
-		if gs.coins < ev.entry_fee:
-			can_retry = false
-			retry_label = "Retry (%d coins needed)" % ev.entry_fee
-		else:
-			retry_label = "Retry (-%d coins)" % ev.entry_fee
-
-	var retry_btn := VVUI.button(retry_label, func():
-		if ev != null and ev.entry_fee > 0 and gs != null:
-			var res: Dictionary = gs.begin_match(ev.id)
-			if not res.ok:
-				return
-		on_retry.call(), "AccentButton", Vector2(230, 54))
-	retry_btn.disabled = not can_retry
+	# Entry fees and eligibility are handled once on the next pre-match screen.
+	var retry_btn := VVUI.button("Next bout", on_retry, "AccentButton", Vector2(230, 54))
 	btns.add_child(retry_btn)
 
 	var home_btn := VVUI.button(TranslationServer.translate("BTN_RETURN_HOME"), func():

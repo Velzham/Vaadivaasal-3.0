@@ -641,11 +641,11 @@ func _ready():
  morph_tracks(bull,master,morph.idle)
  morph_tracks(bull,"charge",morph.charge)
  morph_tracks(bull,"run",morph.run)
- bull_uyir=GameState.uyir()
+ bull_uyir=GameState.uyir(GameState.assigned_bull().id)
  speed_mult=GameState.charge_speed_mult(bull_uyir)
  lane_mult=GameState.lane_track_mult(bull_uyir)
  GameState.start_arena_round()
- active_bull_name=str(GameState.bull().get("name","Kaalai"))
+ active_bull_name=str(GameState.assigned_bull().get("name","Kaalai"))
  var ev_def=GameState.get_active_event()
  active_event_title=ev_def.title if ev_def!=null else "Vaadi Vaasal"
  ai=BullAI.new(bull_uyir)
@@ -1159,7 +1159,7 @@ func _physics_process(dt):
    missed=true
   if brain.escaped and outcome=="":outcome="escaped"
  if outcome!="":
-  passes=maxi(1,brain.charges)
+  passes=brain.charges
   over_t=0.0
  draw_game(move)
 
@@ -1167,7 +1167,7 @@ var imbalance=0.0
 
 func begin_emerge():
  brain=BullBrain.new(ai,speed_mult)
- brain.configure(GameState.bull())
+ brain.configure(GameState.assigned_bull())
  brain.clip_len=bull_clip_len
  b=brain.b
  phase="hunt"
@@ -1190,7 +1190,7 @@ func show_result():
  elif grips>0:
   defeat_reason="Lost grip on the hump and the bull broke away."
  else:
-  defeat_reason="Bull escaped after %d charges without a successful catch." % maxi(1,passes)
+  defeat_reason="Bull ran straight out of the gate." if passes==0 else "Bull escaped after %d charges without a catch." % passes
  var rw=GameState.last_reward
  if not result_recorded:
   result_recorded=true
@@ -1216,7 +1216,7 @@ func show_result():
    if won and audio.has_method("play_victory"):audio.play_victory()
    elif not won and audio.has_method("play_defeat"):audio.play_defeat()
  var res=MatchResultOverlay.new()
- res.setup(rw,func():get_tree().reload_current_scene(),func():GameState.reset_nav_to("res://home.tscn"))
+ res.setup(rw,func():GameState.go_to("res://screens/pre_match.tscn",false),func():GameState.reset_nav_to("res://home.tscn"))
  overlay.add_child(res)
 
 func world(pos):

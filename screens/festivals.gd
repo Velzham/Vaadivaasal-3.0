@@ -20,7 +20,7 @@ func build():
 	th.add_theme_constant_override("separation", 10)
 	top.add_child(th)
 
-	th.add_child(VVUI.label("Current Day: %d  •  Active Bull: %s (HP %d%%)" % [gs.day, gs.bull().get("name", "Kaalai"), int(gs.bull().get("health", 100))], 20, VVTheme.GOLD))
+	th.add_child(VVUI.label("Current Day: %d  •  Assigned Bull: %s (HP %d%%)" % [gs.day, gs.assigned_bull().get("name", "Kaalai"), int(gs.assigned_bull().get("health", 100))], 20, VVTheme.GOLD))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(sp)
@@ -40,7 +40,7 @@ func build():
 	list.add_theme_constant_override("separation", 10)
 	scroll.add_child(list)
 
-	var b: Dictionary = gs.bull()
+	var b: Dictionary = gs.assigned_bull()
 	var shown := 0
 	for ev in gs.events:
 		var active_today: bool = ev.is_active_on_day(gs.day)

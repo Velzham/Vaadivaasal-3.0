@@ -49,6 +49,8 @@ static func normalize_bull(raw: Dictionary, fallback_id: int = 1, rng: RandomNum
 	b["matches"] = int(b.get("matches", 0))
 	b["wins"] = int(b.get("wins", 0))
 	b["best_hold_pct"] = int(b.get("best_hold_pct", 0))
+	b["bull_victories"] = maxi(0, int(b.get("bull_victories", int(b.matches) - int(b.wins))))
+	b["arena_rep"] = maxi(0, int(b.get("arena_rep", int(b.wins) + 3 * int(b.bull_victories))))
 	return b
 
 static func derive_personality(b: Dictionary) -> String:

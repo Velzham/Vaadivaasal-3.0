@@ -67,7 +67,7 @@ func build():
 	ev_list.add_theme_constant_override("separation", 8)
 	ev_scroll.add_child(ev_list)
 
-	var b: Dictionary = gs.bull()
+	var b: Dictionary = gs.assigned_bull()
 	for ev in gs.events:
 		if ev.category == "championship" or ev.tier >= 2 or ev.id == "village_open":
 			var erow := VVUI.panel("SubtlePanel")

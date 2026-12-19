@@ -68,6 +68,7 @@ func build():
 	preview.set_bull_stats(b)
 	preview.set_preview_active(true)
 	left.add_child(preview)
+	left.add_child(VVUI.label("Bull victories %d  •  Rep %d" % [b.get("bull_victories", 0), b.get("arena_rep", 0)], 16, VVTheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 
 	var uyir_panel := VVUI.panel("CardPanel")
 	left.add_child(uyir_panel)

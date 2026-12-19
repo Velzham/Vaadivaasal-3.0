@@ -128,7 +128,7 @@ func build():
 
 	var eligible_evs: Array[EventDef] = gs.get_eligible_events_today()
 	var featured: EventDef = gs.get_active_event()
-	if featured == null or not gs.check_event_eligibility(featured, b).ok:
+	if featured == null or not gs.check_event_eligibility(featured).ok:
 		featured = eligible_evs[0] if eligible_evs.size() > 0 else gs.get_event_by_id("village_open")
 
 	var ev_label := featured.title if featured != null else "Village Open Ring"

@@ -1,6 +1,6 @@
 extends Screen
 ## Screen J: Pre-Match Briefing.
-## Shows event details, selected bull condition & Uyir, arena rules, controls, and rewards before entering arena.tscn.
+## Shows event details, assigned bull condition & Uyir, arena rules, controls, and rewards before entering arena.tscn.
 
 var preview: BullPreview3D
 
@@ -22,7 +22,7 @@ func build():
 	main.add_child(VVUI.header_bar(tr("PREMATCH_TITLE"), gs, true, true))
 
 	var ev: EventDef = gs.get_active_event()
-	var b: Dictionary = gs.bull()
+	var b: Dictionary = gs.assigned_bull()
 	var elig: Dictionary = gs.check_event_eligibility(ev, b)
 
 	var cols := HBoxContainer.new()
@@ -52,8 +52,7 @@ func build():
 	var bull_btns := HBoxContainer.new()
 	bull_btns.add_theme_constant_override("separation", 8)
 	bv.add_child(bull_btns)
-	bull_btns.add_child(VVUI.button("Switch Bull", func(): gs.go_to("res://select.tscn"), "SubtleButton", Vector2(160, 40)))
-	bull_btns.add_child(VVUI.button("Tholuvam Care", func(): gs.go_to("res://tholuvam.tscn"), "SubtleButton", Vector2(160, 40)))
+	bull_btns.add_child(VVUI.button("Tholuvam Care", func(): gs.select_bull(b.id); gs.go_to("res://tholuvam.tscn"), "SubtleButton", Vector2(160, 40)))
 
 	# Right Column: Event Info, Rules, Controls, Rewards & Launch
 	var right := VBoxContainer.new()
