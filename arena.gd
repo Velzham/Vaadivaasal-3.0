@@ -1321,7 +1321,10 @@ func draw_game(move):
  emph.turn=body_lag
  emph.look=lerpf(emph.look,brain.focus if st=="assess" else 0.0,.09)
  emph.speed=speed
- emph.pivot_rate=clampf(omega,-6,6) if speed<2.4 else 0.0
+ # Plant stance hooves only while the bull stands on the sand under its own motion.
+ emph.lock=1.0 if hunting and bull.position.y<.01 and not caught and st not in ["emerge","toss","kick","hook"] else 0.0
+ # Step in place only when nearly standing. A travelling turn is handled by the stance lock.
+ emph.pivot_rate=clampf(omega,-6,6) if speed<.6 else 0.0
  bank=lerpf(bank,clampf(omega*clampf(speed,1.0,3.0)*.016,-.105,.105),.085)
  pitch=lerpf(pitch,clampf(-accel*.004,-.055,.075),.075)
  # Load the neck before contact, then lift and settle through the brake.
@@ -1350,9 +1353,9 @@ func draw_game(move):
   bf=brain.cfade
   # Median stance velocities measured on Stride03 at the arena scale.
   if bk=="carry":bk="dash" if speed>4.1 else ("walk" if speed<2.05 else "trot")
-  if bk=="walk":bs=clampf(speed/1.39,.35,1.6)
-  elif bk=="trot":bs=clampf(speed/2.74,.55,1.55)
-  elif bk=="dash":bs=maxf(.42,speed/7.42)
+  if bk=="walk":bs=clampf(speed/1.39,.12,1.6)
+  elif bk=="trot":bs=clampf(speed/2.74,.4,1.55)
+  elif bk=="dash":bs=maxf(.15,speed/7.42)
   elif bk=="buck" and brain.ev_kind=="spin":
    bk="pivot_left" if brain.turn_dir<0 else "pivot_right"
    bs=1.48

@@ -91,6 +91,7 @@ var charge_cd=0.0
 var idle_t=0.0         # hunting time since the last attack: the urge to commit grows with it
 var gait="walk"
 var gait_t=0.0
+var cruise=0.0            # px/s last commanded by drive()
 var looks=0            # observe or assess choices since the last attack
 var last_dodge=0.0
 var rider=Vector2(560,245)
@@ -139,16 +140,39 @@ func configure(rec:Dictionary):
 # --- Locomotion. Speed changes only through drive(), heading only through face().
 # One place chooses walk, trot or gallop from speed. Gait bands overlap and a gait holds for a minimum
 # time, so clips do not flicker at a threshold. Playback rate follows ground speed.
+func gait_for(v:float)->String:
+	if v>tune.gallop_speed*(1.0 if gait!="dash" else tune.gait_band)/tune.px_per_m:return "dash"
+	if v>tune.trot_speed*(1.0 if gait=="walk" else tune.gait_band)/tune.px_per_m:return "trot"
+	return "walk"
+
+func gait_fits(g:String,v:float)->bool:
+	if g=="walk":return v<=tune.walk_max
+	if g=="trot":return v>=tune.trot_min and v<=tune.trot_max
+	return v>=tune.gallop_min
+
 func move_clip():
-	var want="walk"
-	if spd>tune.gallop_speed*(1.0 if gait!="dash" else tune.gait_band):want="dash"
-	elif spd>tune.trot_speed*(1.0 if gait=="walk" else tune.gait_band):want="trot"
-	if want!=gait and gait_t>=tune.gait_hold:
+	var v=spd/tune.px_per_m
+	# Choose the gait for the speed the bull is working toward, so a speed that wavers across a gait limit
+	# does not keep changing the stride. Fall back to the present speed when that stride cannot match it.
+	var c=cruise/tune.px_per_m
+	var want=gait_for(c)
+	# Slowing to a stop: keep the present stride and slow it. Do not step down through every gait.
+	if c<=v*.6:want=gait
+	if not gait_fits(want,v):want=gait_for(v)
+	# The hold stops flicker. It never keeps a clip outside the speed range its stride can match.
+	if want!=gait and (gait_t>=tune.gait_hold or not gait_fits(gait,v)):
 		gait=want
 		gait_t=0.0
-	if gait=="dash":set_clip("dash",spd*.02/7.4,.2)
+	if v<tune.stand_speed and c<tune.stand_speed:set_clip("breathe",1.0,.35)
+	elif gait=="dash":set_clip("dash",spd*.02/7.4,.2)
 	elif gait=="trot":set_clip("trot",maxf(spd,60.0)/150.0,.25)
 	else:set_clip("walk",maxf(spd,30.0)/55.0,.3)
+
+# A standing clip slides while the body still travels. Above the slip speed, keep striding and shed speed
+# through the gaits. Below it, play the standing clip.
+func still_clip(c:String,sc:float=1.0,fd:float=.3):
+	if spd>tune.stride_min*tune.px_per_m:move_clip()
+	else:set_clip(c,sc,fd)
 
 func tired()->float:
 	return clampf(.6*fatigue+.5*(1.0-stamina),0,1)
@@ -170,6 +194,7 @@ func wall_dist()->float:
 
 func drive(target:float,dt:float):
 	var tr=tired()
+	cruise=target
 	target=minf(target,tune.v_max*speed_mult*(1.0-tune.fatigue_speed*tr))
 	# Braking distance d = v2 / (2 a): never carry more speed than the bull can shed before the rail.
 	if st!="emerge":target=minf(target,sqrt(2.0*tune.brake*maxf(0.0,wall_dist()-tune.wall_margin)))
@@ -432,7 +457,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		"brake":
 			drive(0.0,dt)
 			b.x+=spd*dt
-			set_clip("sudden_brake",1.0,.1)
+			still_clip("sudden_brake",1.0,.1)
 			if t<=0:
 				go("assess",reaction)
 		"assess":
@@ -441,7 +466,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			b+=hv()*spd*dt
 			clamp_inside()
 			focus=clampf(wrap_a(a-h),-.62,.62)
-			set_clip("alert_scan",1.0+fatigue*.28,.3)
+			still_clip("alert_scan",1.0+fatigue*.28,.3)
 			if t<=0 and not knocked and not BullMoves.busy(self) and dp<105*reach and front_diff(p)<.85:return begin_hook()
 			if t<=0 and (entrance!="stand" or dp<230 or t < -3.0):
 				focus=0.0
@@ -550,7 +575,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			drive(0.0,dt)
 			b+=hv()*spd*dt
 			clamp_inside()
-			set_clip("load",1.0,.25)
+			still_clip("load",1.0,.25)
 			if t>.12:face(a,5.0,dt)
 			if t<=0:
 				if force_feint:
@@ -617,7 +642,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			# A missed charge is not over until the bull has shed its speed.
 			if after_skid and t<=0 and spd>60.0:t=.05
 			if (after_skid or leaving) and (t>.5 or spd>60.0):
-				set_clip("sudden_brake",1.3,.1)
+				still_clip("sudden_brake",1.3,.1)
 			else:
 				set_clip("pivot_left" if turn_dir<0 else "pivot_right",1.8,.12)
 				face(a,4.2,dt)
@@ -661,7 +686,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			drive(cs,dt)
 			b+=hv()*spd*dt
 			gore_open=spd>200.0
-			if t>0:set_clip("escape_break",1.0,.15)
+			if t>0:still_clip("escape_break",1.0,.15)
 			else:set_clip("dash",spd*.02/7.4,.15)
 			if b.y<Y_MIN or b.y>Y_MAX:b.y=clampf(b.y,Y_MIN,Y_MAX)
 			if b.x>=tune.exit_x:

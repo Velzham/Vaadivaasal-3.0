@@ -191,9 +191,19 @@ func update_legs(sk:Skeleton3D):
 		sk.set_bone_global_pose(com,pose)
 	var frame=sk.global_transform
 	var inv=frame.affine_inverse()
-	for j in (4 if plant_weight>0 or compression>0 else 2):
+	lock_w=move_toward(lock_w,lock if plant_weight<=0.0 and compression<=0.0 else 0.0,dt*12.0)
+	for j in 4:
 		var ids=legs[j]
 		var target=sk.get_bone_global_pose(ids[4]).origin
+		var shift=stance_lock(j,target,frame,inv,dt)
+		var full=j<2 or plant_weight>0 or compression>0
+		if not full:
+			# Hind legs keep their authored joint angles. Swing the whole leg from the hip onto the planted hoof.
+			if shift.length_squared()>.0000001:
+				var hip=sk.get_bone_global_pose(ids[0])
+				orient(sk,ids[0],hip,target-hip.origin,target+shift-hip.origin)
+			continue
+		target+=shift
 		if plant_weight>0:
 			# Diagonal support pairs alternate. Keep the stance target in
 			# world space until lift, then land ahead of the rotating trunk.
@@ -223,3 +233,60 @@ func update_legs(sk:Skeleton3D):
 			target=target.lerp(planted,smoothstep(0,1,plant_weight))
 		target.y+=.068*compression
 		solve(sk,ids,j<2,target)
+
+# Stance foot lock. A hoof is in stance when its authored motion nearly cancels the body's travel, so it is
+# almost still over the sand. Hold that hoof at its world position so the body rolls over a planted foot.
+# Release on lift, on forward swing, or when the leg would overstretch. Uses the authored clips and the
+# existing rig only.
+var lock=1.0                 # set by the arena: 0 while the bull is lifted, thrown about or held
+var lock_w=0.0
+var lock_reach=.30           # m a planted hoof may trail or lead its authored place before it lets go
+var lock_lift=.045           # m of rise above the plant height that ends the stance
+var lock_max_h=.17           # m above the bull's ground origin: never plant a raised hoof
+var lock_stand=2.5           # m/s extra hoof speed tolerated before a standing hoof lets go
+var lock_ease=.10            # s to return to the authored path after release
+var planted=[false,false,false,false]
+var plant_at=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+var plant_h=[0.0,0.0,0.0,0.0]
+var carry=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]   # skeleton-space offset still applied
+var auth_prev=[Vector3.INF,Vector3.INF,Vector3.INF,Vector3.INF]
+var auth_v=[9.0,9.0,9.0,9.0]
+var origin_prev=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+var locked_s=0.0             # diagnostics
+var breaks=0
+
+func stance_lock(j:int,auth:Vector3,frame:Transform3D,inv:Transform3D,dt:float)->Vector3:
+	var world=frame*auth
+	var h=world.y-frame.origin.y
+	# Ground speed of the authored hoof from the stride and the body's travel only. Turning, lean and nod are
+	# left out: a planted hoof must stay planted while the body rotates over it.
+	if auth_prev[j]!=Vector3.INF and dt>0.0:
+		var d=frame.basis*(auth-auth_prev[j])+frame.origin-origin_prev[j]
+		auth_v[j]=lerpf(auth_v[j],Vector2(d.x,d.z).length()/dt,1.0-exp(-dt/.025))
+	auth_prev[j]=auth
+	origin_prev[j]=frame.origin
+	var ease=lock_reach/lock_ease/frame.basis.get_scale().x
+	if lock_w<=0.0:
+		planted[j]=false
+		carry[j]=carry[j].move_toward(Vector3.ZERO,dt*ease)
+		return carry[j]
+	# A standing bull never drags a low hoof: a change of stance holds the hoof until it lifts.
+	var stand=lock_stand*(1.0-clampf(speed/.5,0,1))
+	if planted[j]:
+		var off=plant_at[j]-world
+		off.y=0.0
+		if h>plant_h[j]+lock_lift or auth_v[j]>.5+.8*speed+stand or off.length()>lock_reach:
+			planted[j]=false
+			breaks+=1 if off.length()>lock_reach else 0
+		else:
+			locked_s+=dt
+			carry[j]=(inv.basis*off)*lock_w
+			return carry[j]
+	elif h<lock_max_h and auth_v[j]<.25+.45*speed+stand:
+		planted[j]=true
+		plant_h[j]=h
+		# Plant where the hoof is drawn now, so touchdown does not jump.
+		plant_at[j]=frame*(auth+carry[j])
+		return carry[j]
+	carry[j]=carry[j].move_toward(Vector3.ZERO,dt*ease)
+	return carry[j]

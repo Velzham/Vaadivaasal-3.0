@@ -10,6 +10,12 @@ extends Resource
 @export var gallop_speed:=240.0
 @export var gait_band:=.85          ## a gait is kept down to this share of its entry speed
 @export var gait_hold:=.45          ## s a gait is held before it may change
+@export var walk_max:=2.2           ## m/s the walk stride can match (clip pace limit)
+@export var trot_min:=1.1
+@export var trot_max:=4.25
+@export var gallop_min:=1.1
+@export var stand_speed:=.15        ## m/s below which a bull with no drive stands instead of marching in place
+@export var stride_min:=1.1         ## m/s above which a braking bull keeps striding instead of standing
 @export var accel:=350.0            ## 7.0 m/s2 drive, a = dv/dt
 @export var brake:=425.0            ## 8.5 m/s2, braking distance d = v2 / (2 a)
 @export var a_lat:=350.0            ## 7.0 m/s2, minimum turn radius r = v2 / a_lat

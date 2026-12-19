@@ -31,6 +31,7 @@ const HOOVES=["fN_hoof","fF_hoof","hN_hoof","hF_hoof"]
 var hoof_prev={}
 var hoof_now={}
 var hoof_frame=-1
+var body_prev=Vector3.INF
 var hoof_s=[]            # [hoof index, height, horizontal speed m/s, bucket]
 var gait=""
 var gait_t=0.0
@@ -97,10 +98,15 @@ func hooves():
 		return
 	hoof_frame=frames
 	var bk=bucket(a.brain)
+	# Body travel this frame, to tell a hoof that swings forward under the body from one that is planted.
+	var body:Vector3=a.bull.global_position
+	var bd=(body-body_prev) if body_prev!=Vector3.INF else Vector3.ZERO
+	body_prev=body
+	var fwd=Vector3(a.hvw.x,0,a.hvw.z)
 	for i in 4:
 		if hoof_now.has(i) and hoof_prev.has(i):
 			var d=hoof_now[i]-hoof_prev[i]
-			hoof_s.append([i,hoof_now[i].y,Vector2(d.x,d.z).length()/dt,bk])
+			hoof_s.append([i,hoof_now[i].y,Vector2(d.x,d.z).length()/dt,bk,absf(d.y)/dt,a.brain.st,("lock" if ("planted" in a.emph and a.emph.planted[i]) else ("step" if a.emph.plant_weight>0 else "free")),a.brain.spd*.02,(d-bd).dot(fwd)/dt])
 		if hoof_now.has(i):hoof_prev[i]=hoof_now[i]
 		hoof_now[i]=sk.global_transform*sk.get_bone_global_pose(sk.find_bone(HOOVES[i])).origin
 
@@ -206,7 +212,8 @@ func finish(br,t:float):
 	m["dodge"]=dodge
 	m["units"]="px, 50 px = 1 m"
 	for k in ["max_spd","max_acc","max_dec","max_turn_fast","max_lat","max_jump","first_third_spd","last_third_spd"]:m[k]=snappedf(m[k],.01)
-	# Stance = within 3 cm of that hoof's ground level (5th percentile height). Mean and 95th percentile slide per gait.
+	# Stance phase: the hoof is within 2.5 cm of its ground level (5th percentile height) and is not rising
+	# or falling faster than 0.35 m/s. Everything else is swing. Stance travel is sliding; swing travel is stride.
 	var hs=[[],[],[],[]]
 	for r in hoof_s:hs[r[0]].append(r[1])
 	var low=[0.0,0.0,0.0,0.0]
@@ -215,25 +222,38 @@ func finish(br,t:float):
 		if hs[i].size()>0:low[i]=hs[i][int(hs[i].size()*.05)]
 	m["hoof_ground_m"]=low.map(func(x):return snappedf(x,.001))
 	var by={}
+	var by_st={}
+	var swing=[]
+	var low_only=[]
+	var low_moving=[]
 	for r in hoof_s:
-		if r[1]<=low[r[0]]+.03:
-			if not by.has(r[3]):by[r[3]]=[]
-			by[r[3]].append(r[2])
-	var slide={}
-	for k in by:
-		var v:Array=by[k]
+		var is_low=r[1]<=low[r[0]]+.025 and r[4]<.35
+		if is_low:
+			low_only.append(r[2])
+			if not (r[3] in ["stand","carry"]):low_moving.append(r[2])
+		# Stance: on the sand and not swinging forward under the body. A low hoof that travels forward
+		# faster than the body is the start or end of a stride, not a slide.
+		if is_low and r[8]<.3:
+			for key in [r[3],"all","moving" if not (r[3] in ["stand","carry"]) else "still"]:
+				if not by.has(key):by[key]=[]
+				by[key].append(r[2])
+			for key in [r[5],r[5]+"/"+r[6]]:
+				if not by_st.has(key):by_st[key]=[]
+				by_st[key].append(r[2])
+		else:swing.append(r[2])
+	var stat=func(v:Array):
 		v.sort()
 		var sum=0.0
 		for x in v:sum+=x
-		slide[k]={"n":v.size(),"mean":snappedf(sum/v.size(),.01),"p95":snappedf(v[int(v.size()*.95)],.01)}
-	var mv=[]
-	for k in by:
-		if k!="stand" and k!="carry":mv.append_array(by[k])
-	mv.sort()
-	var ms=0.0
-	for x in mv:ms+=x
-	if mv.size()>0:slide["moving"]={"n":mv.size(),"mean":snappedf(ms/mv.size(),.01),"p95":snappedf(mv[int(mv.size()*.95)],.01)}
+		return {"n":v.size(),"mean":snappedf(sum/maxi(v.size(),1),.001),"p95":snappedf(v[int(v.size()*.95)] if v.size()>0 else 0.0,.001)}
+	var slide={}
+	for k in by:slide[k]=stat.call(by[k])
 	m["hoof_slide_mps"]=slide
+	var sst={}
+	for k in by_st:sst[k]=stat.call(by_st[k])
+	m["stance_slide_by_state"]=sst
+	m["swing_mps"]=stat.call(swing)
+	m["low_hoof_any_motion_mps"]={"all":stat.call(low_only),"moving":stat.call(low_moving)}
 	m["gait_changes"]=gait_changes
 	m["gait_min_dwell"]=snappedf(gait_min,.01) if gait_min<INF else -1.0
 	m["gait_where"]=gait_where
