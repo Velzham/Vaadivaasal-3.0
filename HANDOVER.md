@@ -1,7 +1,44 @@
-## Arena M1 · 20 December 2026
-Run `VV_NO_SAVE=1 godot --path . res://arena.tscn` or start through the normal menu. In tests/arena_rig.gd use --fixed-fps 60. Optional CAPTURE_DIR must exist. Review /tmp/m1arena.dbDfBE for frames, manifest.sha256 and VaadiVaasal-M1.apk.
-- Display and intimidation use paw, snort, toss, hook and rear (restless step). Rest uses sniff. The rear attack chooses a leg once. Carry uses shake and buck. Original gameplay clocks drive the poses. Gait runs on free grounded walk, trot and dash. Other clips use AnimationTree.
-- Test both flanks on device and check transitions, especially sliding during moving resistance. The debug build includes local data/bull_m1.tres tuning left uncommitted. Headless exporter reported missing Blender configuration but signed and verified the APK. No device attached. Visual approval pending. No merge.
+## Playable arena checkpoint · 20 December 2026
+
+Gameplay is frozen at `c04624a` on `feature/bull-engine-m1`. Keep this branch intact. No merge or production acceptance. The dated Lab notes below predate the arena integration.
+
+### Play and inspect
+
+Use Godot 4.8 with ViKiSSD mounted. Run one command after changing directory.
+
+```sh
+cd /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-Godot4-scaffolding
+VV_NO_SAVE=1 godot --path . res://arena.tscn
+VV_NO_SAVE=1 godot --path .
+VV_NO_SAVE=1 godot --path . res://bull_lab/bull_lab.tscn
+```
+
+These open the arena directly, the normal menu and the isolated Bull Lab respectively. Space starts a round. Use WASD or arrows to move, Shift to sprint, E to dodge and P or Esc to pause. Approach the shoulder, hold Space to catch, then follow the lean and tap prompts. On touch use the movement and hold controls.
+
+The verified debug APK is `/tmp/m1arena.dbDfBE/VaadiVaasal-M1.apk` (123 MB). Use that filename. The earlier `m1.apk` omitted the actions. The temporary folder holds ten PNGs including `paw.png`, `snort.png`, `rear.png` and `buck.png`, logs and `manifest.sha256`. Temporary files may expire. APK SHA-256 is `061dfd7c28681910681aef9f3b65512a97569aa5a392ce7d75f7648e185a2b4c`.
+
+Preserve local `data/bull_m1.tres` overrides (`trot_period_slow = 0.81`, `duty_walk = 0.69`) and untracked `tests/bull_personality.gd.uid`. The APK used those overrides. A clean checkout can differ.
+
+### Continue with Claude Code or Antigravity
+
+Read STATUS.md and this section first. Verify the worktree, branch, HEAD and local changes. For authorised follow-up work use a separate branch and worktree per agent from the checkpoint. Keep reference projects read-only.
+
+- Trace decisions from `bull_ai.gd` and `bull_brain.gd` through `bull_moves.gd` into `arena.gd` functions `acting_for` and `drive_bull_rig`. Keep hit windows and resistance clocks in gameplay. Use the existing Stride03 skeleton and `bull_lab/bull_rig.gd` for motion. Tune via `bull_lab/bull_params.gd` and the local resource. Lab encounter logic is isolated from arena AI.
+- Free grounded walk, trot and dash use velocity-driven gaits. Display and intimidation map to paw, snort, toss, hook and rear (restless step). Rest uses sniff. Toss follows the toss state. A kick locks its side at entry. Carry uses shake and buck. Scrape, breath and landing events drive effects.
+- Reset contacts on handoff. Only one pose driver should own the skeleton at a time. AnimationTree and BullEmphasis handle other clips. Preserve export inclusion of `bull_lab/review/stride.json`, `data/gait_curves/gallop_C16515.json` and `morph.json`. A folder-level .gdignore previously blocked action data.
+- For future asset work read `~/VelzhamToolkit/AGENTS.md` and `README.md`, inspect `/usr/bin/python3 ~/VelzhamToolkit/scripts/velzham.py --help` and the chosen command help. Reuse native video extraction, validation and existing motion tools. Keep originals, timing, precision, dimensions and alpha. Use a fresh external output directory per run and retain source hashes, settings, manifests and previews.
+- For local AI inspect `/Volumes/ViKiSSD/VelzhamAI/README.md`, its models directory and `~/VelzhamToolkit/scripts/velzham-ai status`. Check subcommand help and licence limits before use. Available workflows include Qwen via code, Draw Things SD 1.5 via image and Kokoro-82M via voice. Use deterministic tools where sufficient. Run heavy jobs sequentially on the 8 GB M3. No automatic installs, downloads or external generation.
+- For motion analysis reuse `tools/motion/ref_pose.py` and `tools/motion/gait_curves.py` with `/Volumes/ViKiSSD/VelzhamAI/runtimes/motion/venv311/bin/python` and `models/motion/rtmpose-ap10k` under VelzhamAI. Inspect script help first. Retain the model version, parameters and confidence flags. Check foot contact against the catalogue by eye. See the calibration notes below.
+
+### Evidence and acceptance
+
+Prior PASS results only. No tests repeated for this documentation checkpoint.
+
+- `tests/arena_rig.gd` at 60 fps passed headless and rendered for ten actions, cues, gaits and handoff. `tests/grip.gd` at 30 fps passed both sides with 468 samples each.
+- `tests/moves.gd` at 120 fps passed toss, kick, kick_dodge, circle, intimidate and natural. Each requires its own MODE value. An invocation without MODE timed out.
+- `bull_engine.gd`, `arena_escape.gd` and `round_catch.gd` under tests passed. The scripted win survived six resistance events. Android debug signing and verification passed. All three exported data files matched their sources. The headless exporter reported missing Blender configuration.
+- **Pending owner review** of real-time walk, trot, gallop, braking and turns, all ten actions, kick timing and both rider flanks through buck, shake and recovery. Watch for sliding, pose jumps, horn or hump separation and missing cues. Prior Lab turn contact error peaked at 0.69 m. The eight Lab defects below remain open. Scripted captures alone do not establish visual acceptance.
+- **NOT RUN** human play and physical Android performance, touch and motion review. Record device, frame rate, observations and owner decisions before production acceptance. No merge or release at this checkpoint.
 
 ## Bull Engine M1 · Bull Lab and RTMPose gallop · feature/bull-engine-m1 · 19 December 2026
 Branch from feature/bull-engine 2863e73. Lab checkpoint 7dcf546. Arena, BullBrain and Phase A code unchanged. Not merged. WAITING FOR VISUAL APPROVAL.
