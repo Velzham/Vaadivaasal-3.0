@@ -1,6 +1,6 @@
 class_name BullMoveset
 extends RefCounted
-# Data for the bull's ten fighting moves, read from res://data/bull_moveset.json.
+# Data for the bull's fighting moves, read from res://data/bull_moveset.json.
 # Edit the JSON to tune timings, reach, payoffs and tells. No code change needed.
 # Units: seconds, metres, degrees. Payoff is from the bull's side, -1..1. null = not possible in that phase.
 
@@ -66,7 +66,8 @@ static func validate():
 	var acts:Array=_data.get("player_actions",[])
 	var mv:Dictionary=_data.get("moves",{})
 	var pay:Dictionary=_data.get("payoff",{})
-	if mv.size()!=10:errors.append("expected 10 moves, found %d"%mv.size())
+	for id in BullMoves.STRIKES:
+		if float(mv.get(id,{}).get("cooldown",0))<=0.0:errors.append("%s: missing strike or cooldown"%id)
 	var floor_s=float(_data.get("tell",{}).get("min_s",0.0))
 	if floor_s<=0.0:errors.append("tell.min_s must be above zero")
 	for id in mv:
@@ -100,11 +101,14 @@ static func validate():
 
 # ------------------------------------------------------------------ reading the live fight
 
-# Which of the ten moves the brain is running now, its phase and its aimed side. Empty id = moving or watching.
+# Which of the moves the brain is running now, its phase and its aimed side. Empty id = moving or watching.
 static func current(brain)->Dictionary:
 	if brain==null:return {"id":"","part":"","side":1.0,"t":0.0}
 	var st:String=brain.st
 	var side=float(brain.turn_dir) if absf(brain.turn_dir)>0.0 else 1.0
+	if st in BullMoves.STRIKES:
+		var part="windup" if brain.mv.et<brain.mv.warn else "active" if brain.mv.hit else "recovery"
+		return {"id":st,"part":part,"side":side,"t":brain.mv.et}
 	match st:
 		"display","intimidate":
 			if brain.after_display=="windup" or st=="intimidate":return {"id":"charge","part":"windup","side":side,"t":0.0}

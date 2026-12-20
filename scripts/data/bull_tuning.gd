@@ -80,13 +80,16 @@ extends Resource
 ## gap: scale on the pause between charges. stay: scale on how much hunting it accepts before it leaves.
 ## adapt: scale on learning rate. scout: may circle to study the rider before its first charge.
 @export var styles:={
-	"fierce":{"bias":{"charge":.10,"pursue":.10,"observe":-.10,"assess":-.06,"feint":-.08,"recover":-.12,"disengage":-.04},
+	"fierce":{"press_speed":190.0,"lead":.8,"spacing":8.0,
+		"bias":{"charge":.10,"pursue":.10,"observe":-.10,"assess":-.06,"feint":-.08,"recover":-.12,"disengage":-.04},
 		"patience":.5,"wait":.2,"commit":1.6,"thrift":.6,"gap":.7,"stay":.85,"adapt":.6},
-	"cunning":{"bias":{"feint":.12,"circle":.10,"observe":.08,"assess":.05,"charge":-.06,"evade":.06},
+	"cunning":{"press_speed":110.0,"lead":1.0,"spacing":48.0,
+		"bias":{"feint":.12,"circle":.10,"observe":.08,"assess":.05,"charge":-.06,"evade":.06},
 		"patience":1.6,"wait":.9,"commit":.7,"thrift":1.1,"gap":1.2,"stay":1.0,"adapt":1.35,"scout":1.0},
 	"loyal":{"bias":{"disengage":.14,"observe":.06,"charge":-.10,"pursue":-.10,"evade":.08},
 		"patience":1.5,"wait":.8,"commit":.8,"thrift":1.2,"gap":1.5,"stay":.5,"adapt":1.0},
-	"iron":{"bias":{"charge":.04,"recover":.12,"counter":.08,"observe":.04,"feint":-.12,"evade":-.10,"disengage":-.12,"circle":-.06},
+	"iron":{"press_speed":38.0,"lead":.45,"spacing":32.0,
+		"bias":{"charge":.04,"recover":.12,"counter":.08,"observe":.04,"feint":-.12,"evade":-.10,"disengage":-.12,"circle":-.06},
 		"patience":1.0,"wait":.5,"commit":1.3,"thrift":1.3,"gap":1.3,"stay":1.8,"adapt":.8},
 	"balanced":{}}
 

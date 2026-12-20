@@ -6,6 +6,7 @@ run/main_scene="res://screens/splash.tscn"
 [autoload]
 Audio="*res://scripts/audio_manager.gd"
 GameState="*res://game_state.gd"
+ArenaPractice="*res://scripts/arena_practice.gd"
 
 [internationalization]
 locale/fallback="en"

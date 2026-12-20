@@ -176,6 +176,7 @@ var man_dust:GPUParticles3D
 var burst:GPUParticles3D
 var puff:GPUParticles3D
 var vapor:GPUParticles3D
+var stride_dust:Array[GPUParticles3D]=[]
 var hoofdust:GPUParticles3D
 var cue_clock=0.0
 var soil:GPUParticles3D
@@ -245,9 +246,16 @@ func field():
  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  lane.material_override=mat
  lane.cast_shadow=0
- # Rails, tiered galleries and the crowd: identical on both long sides. See gallery.gd.
  Gallery.build(self)
  make_gate()
+ if practice_mode:
+  ground.material_override=StandardMaterial3D.new()
+  ground.material_override.albedo_color=Color("42652f")
+  var practice_turf=box(Vector3(0,-.215,0),Vector3(50,.025,50),"527c3d")
+  practice_turf.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  lane.visible=false
+  for child in get_children():
+   if child.name in ["Gallery", "Gate"]:child.visible=false
 
  # Batch static rails and decorations by material. The clay and charge lane stay independent.
  for material in materials.values():
@@ -515,8 +523,19 @@ func setup_bull_locomotion():
  bull_rig.prepare_arena()
  bull_rig.scrape.connect(func(pos):kick(hoofdust,pos))
  bull_rig.snorted.connect(func(pos):kick(vapor,pos))
- bull_rig.footfall.connect(func(_leg,pos,_speed):
-  if arena_take!="":kick(hoofdust,pos))
+ bull_rig.footfall.connect(func(leg,pos,speed):
+  if arena_take!="":kick(hoofdust,pos)
+  elif bull_rig._pivoting and absf(bull_rig.yaw_rate)>2.2 and leg>=2:
+   var sweep=Vector3.UP.cross(pos-bull.position)*signf(bull_rig.yaw_rate)
+   stride_dust[leg].process_material.direction=Vector3.UP*.55+sweep
+   kick(stride_dust[leg],pos+Vector3.UP*.04)
+  elif speed>1.2:
+   var force=bull_rig.accel.dot(hvw)
+   var braking=force< -2.0
+   if (braking and leg<2) or (leg>=2 and (force>2.0 or speed>5.0)):
+    var dust=stride_dust[leg]
+    dust.process_material.direction=Vector3.UP*.65+hvw*(.8 if braking else -1.0)
+    kick(dust,pos+Vector3.UP*.05))
 
 const DISPLAY_TAKES={"paw_ground":"paw","scrape_ground":"paw","snort":"snort",
  "head_toss":"toss","horn_sweep":"hook","restless_step":"rear"}
@@ -526,7 +545,7 @@ func acting_for(st:String,key:String)->String:
   "display","intimidate":return DISPLAY_TAKES.get(key,"")
   "rest":return "sniff"
   # Brake on the legs out of the charge first. A take pins the hooves, so it would skate them at speed.
-  "toss":return "toss" if brain.spd*.02<1.5 else ""
+  "toss":return "toss" if brain.spd*.02<.10 else ""
   "kick":
    # Keep the chosen leg even if the rider dodges across the centre line.
    if arena_take in ["kick","kick_right"]:return arena_take
@@ -539,10 +558,12 @@ func acting_for(st:String,key:String)->String:
 func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->bool:
  var live=brain!=null and not ready_to_start
  var take=acting_for(st,key) if live else ""
+ if st in ["display","rest","intimidate"] and speed>.1:take=""
  if take!="" and not bull_rig.has_take(take):take=""
  # The procedural rig owns the bull on the ground: travel, turns on the spot, standing and displays.
- # Clips remain only for the carry and the airborne gate hop. Handing over re-seats the hooves, so it is rare.
- var gait=live and not caught and bull.position.y<.01
+ # Keep the same foot solver during a mounted spin and an unmounted turn.
+ var spinning=st=="carry" and brain.ev_kind=="spin"
+ var gait=live and (not caught or spinning) and bull.position.y<.01
  var enabled=gait or take!=""
  if enabled!=bull_rig_active:
   if enabled:bull_rig.reset_contacts()
@@ -566,9 +587,13 @@ func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->b
  var real_w=wrapf(bull.rotation.y-rig_last_yaw,-PI,PI)/dt if rig_last_yaw!=INF else -omega
  rig_last_yaw=bull.rotation.y
  if not enabled:return false
+ bull_rig.strike_pose(st if st in BullMoves.STRIKES else "",brain.mv,brain.turn_dir)
+ bull_rig.preparing_kick=st in ["kick_setup","kick"]
+ bull_rig.windup=st=="windup" or (spinning and brain.ev_t<BullBrain.TELE*.6)
  bull_rig.velocity=hvw*speed
  if st=="evade":
   bull_rig.velocity+=Vector3(brain.step_velocity.x,0,brain.step_velocity.y)*.02
+ if st=="shoulder_check":bull_rig.velocity+=Vector3(-hvw.z,0,hvw.x)*brain.mv.side_speed*.02
  bull_rig.yaw_rate=real_w
  bull_rig.accel=hvw*accel
  bull_rig.arousal=brain.alert
@@ -576,12 +601,23 @@ func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->b
  # Head carriage is the readable tell: eyes on the player, head low before and during an attack.
  bull_rig.gaze_target=(veeran.position if caught else world(brain.known))+Vector3(0,1.2,0)
  bull_rig.attention=clampf(brain.alert,0,1) if st!="escape" else 0.0
+ if st in ["assess","windup","charge"] and brain.blind_t<=0.0:
+  bull_rig.attention=maxf(bull_rig.attention,.88 if st=="assess" else 1.0)
  var low=0.0
  match st:
   "windup","intimidate":low=1.0
   "display":low=.75 if brain.after_display=="windup" else .35
   "charge":low=.8
   "stalk","circle":low=.3*brain.alert
+ if st=="search" and brain.alert<.5:
+  bull_rig.gaze_target=bull.position+hvw.rotated(Vector3.UP,-brain.focus)*3.0+Vector3.UP*1.5
+  bull_rig.attention=.9
+ if st=="kick_setup":
+  low=.36
+  bull_rig.attention=.32
+ if spinning:
+  low=.55
+  bull_rig.attention=0.0
  bull_rig.threat=move_toward(bull_rig.threat,low,dt*4.0)
  if take!="":
   take_clock+=get_physics_process_delta_time()
@@ -720,6 +756,8 @@ func bull_clip_len(key:String)->float:
  return n.get_animation(key).length if n.has_animation(key) else 1.0
 
 func _ready():
+ practice_mode=ArenaPractice.practice
+ ArenaPractice.practice=false
  ease_curve.add_point(Vector2(0,0),0,0)
  ease_curve.add_point(Vector2(1,1),2.0,0)
  field()
@@ -735,7 +773,7 @@ func _ready():
  bull_uyir=GameState.uyir(GameState.assigned_bull().id)
  speed_mult=GameState.charge_speed_mult(bull_uyir)
  lane_mult=GameState.lane_track_mult(bull_uyir)
- GameState.start_arena_round()
+ if not practice_mode:GameState.start_arena_round()
  active_bull_name=str(GameState.assigned_bull().get("name","Kaalai"))
  var ev_def=GameState.get_active_event()
  active_event_title=ev_def.title if ev_def!=null else "Vaadi Vaasal"
@@ -1000,6 +1038,7 @@ func make_dust():
  puff=dust_node(16,.5,.5,Vector2(.8,1.8),.38,true)
  burst=dust_node(34,.9,.9,Vector2(1.2,3.0),.46,true)
  vapor=dust_node(12,.7,.45,Vector2(.5,1.2),.55,true,Color(1,.97,.9))
+ for leg in 4:stride_dust.append(dust_node(6,.36,.32,Vector2(.65,1.55),.32,true))
  hoofdust=dust_node(14,.55,.55,Vector2(.7,1.7),.5,true)
  soil=dust_node(48,.9,.5,Vector2(2.6,5.2),.95,true,Color(.33,.18,.08))
  soil.process_material.gravity=Vector3(0,-9.0,0)
@@ -1086,6 +1125,8 @@ func _physics_body(dt):
    return
  if not started:
   started=true
+  if startup_delay>=0.0:await get_tree().create_timer(startup_delay).timeout
+  if not is_inside_tree():return
   begin_emerge()
  match_time+=dt
  dash=maxf(0,dash-dt)
@@ -1258,7 +1299,11 @@ func _physics_body(dt):
     fall_t=1.05
     BullMoves.rider_down(brain,fall_t+.7)
    brain.release()
-  if brain.escaped and outcome=="":outcome="escaped"
+  if brain.escaped and practice_mode:
+   brain.escaped=false
+   brain.b=Vector2(360,245)
+   brain.go("assess",.5)
+  elif brain.escaped and outcome=="":outcome="escaped"
  else:
   prev_brain_survived=0
   in_zone=brain.catchable(p) and not down
@@ -1294,11 +1339,22 @@ func _physics_body(dt):
    power.power_up()
    moment(gore_kind)
    missed=true
+  elif not down and not dodge_inv and BullMoves.strike_hits(brain,p,contact):
+   brain.hit_flag=true
+   brain.learn(brain.st,1.0)
+   brain.tactics.event("hit")
+   launch_rider("check" if brain.st=="shoulder_check" else "flick")
+   moment(brain.st)
+   missed=true
   elif BullMoves.kick_hits(brain,p) and not down and not dodge_inv:
    launch_rider("kick")
    moment("kick")
    missed=true
-  if brain.escaped and outcome=="":outcome="escaped"
+  if brain.escaped and practice_mode:
+   brain.escaped=false
+   brain.b=Vector2(360,245)
+   brain.go("assess",.5)
+  elif brain.escaped and outcome=="":outcome="escaped"
  if outcome!="":
   passes=brain.charges
   over_t=0.0
@@ -1337,6 +1393,8 @@ func separate_body(forward:Vector2)->bool:
 var brushed=false
 var imbalance=0.0
 var grip_slip=0.0
+var practice_mode=false
+var startup_delay=-1.0
 
 func begin_emerge():
  brain=BullBrain.new(ai,speed_mult)
@@ -1350,6 +1408,11 @@ func begin_emerge():
  hold=0
 
 func show_result():
+ if practice_mode:
+  result_shown=false
+  outcome=""
+  score=0
+  return
  result_shown=true
  var won=score>=1
  var defeat_reason=""
@@ -1472,9 +1535,6 @@ func draw_game(move):
   if bk=="walk":bs=clampf(speed/1.39,.12,1.6)
   elif bk=="trot":bs=clampf(speed/2.74,.4,1.55)
   elif bk=="dash":bs=maxf(.15,speed/7.42)
-  elif bk=="buck" and brain.ev_kind=="spin":
-   bk="pivot_left" if brain.turn_dir<0 else "pivot_right"
-   bs=1.48
   elif bk=="buck":bs=1.23
  if not drive_bull_rig(st,bk,speed,omega,accel):
   bull_play(bk,bf,bs)
@@ -1673,11 +1733,11 @@ func lean_word(v:Vector2)->String:
  if absf(v.x)>absf(v.y):return "RIGHT" if v.x>0 else "LEFT"
  return "DOWN" if v.y>0 else "UP"
 
-const HINTS={"emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!","intimidate":"It is trying to scare you. Keep your nerve","circle":"It circles you. Face it, then dodge the charge","kick":"Hind kick! Step out from behind it","toss":"Tossed!"}
+const HINTS={"horn_lift":"Horns dropping! Step sideways","shoulder_check":"Shoulder check! Back away","short_rush":"Short rush! Sidestep","emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!","intimidate":"It is trying to scare you. Keep your nerve","circle":"It circles you. Face it, then dodge the charge","kick_setup":"It is lining up a kick. Move sideways!","kick":"Hind kick! Step out from behind it","toss":"Tossed!"}
 
 # --- Rider launches: toss (charge gore), flick (hook gore) and hind-leg kick. See bull_moves.gd.
 # dur is the flight, lie is time on the ground before the existing GetUp, dist is metres x 50 px, height is metres.
-const LAUNCH={"toss":{"dur":1.0,"lie":.55,"dist":170.0,"height":2.0,"pitch":-1.3},
+const LAUNCH={"check":{"dur":.51,"lie":.38,"dist":80.0,"height":.42,"pitch":-.46},"toss":{"dur":1.0,"lie":.55,"dist":170.0,"height":2.0,"pitch":-1.3},
  "flick":{"dur":.7,"lie":.5,"dist":90.0,"height":.9,"pitch":-.7},
  "kick":{"dur":.75,"lie":.5,"dist":150.0,"height":.8,"pitch":-.9}}
 var launch_t=0.0
@@ -1692,6 +1752,9 @@ func launch_rider(kind:String):
  # A kick sends him straight back from the hips. A gore carries him along the bull's line, away from the near horn.
  var away=-hv if kind=="kick" else hv
  var side=Vector2(-hv.y,hv.x)*signf((p-b).cross(hv)) * -1.0
+ if kind=="check":
+  away=Vector2(-hv.y,hv.x)*brain.turn_dir
+  side=Vector2.ZERO
  launch_kind=kind
  # Low-speed hooks displace the rider without the hang time of a running hit.
  var strength=lerpf(.38,1.0,smoothstep(35.0,210.0,brain.spd)) if kind=="flick" else 1.0
@@ -1726,10 +1789,13 @@ func launch_pitch()->float:
  return LAUNCH[launch_kind].pitch*sin(PI*u)
 func move_fx(ev:String):
  var sk=bull_skel
- if ev=="kick_tell":
-  kick(hoofdust,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hF_hoof")).origin+Vector3(0,.08,0))
+ if ev=="strike_push":
+  var offset=Vector3(-hvw.z,0,hvw.x)*brain.turn_dir*.24 if brain.st=="shoulder_check" else -hvw*.64
+  kick(hoofdust,bull.position+offset+Vector3.UP*.055)
+ elif ev=="kick_tell":
+  var hoof="hF_hoof" if brain.turn_dir>0 else "hN_hoof"
+  kick(hoofdust,sk.global_transform*sk.get_bone_global_pose(sk.find_bone(hoof)).origin)
  elif ev=="kick_hit":
-  kick(hoofdust,sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hN_hoof")).origin+Vector3(0,.08,0))
   shake=maxf(shake,.03)
  elif ev=="toss_hit":
   kick(burst,bull.position+hvw*.9+Vector3(0,.3,0))
@@ -1740,7 +1806,7 @@ var banner_lbl:Label
 var flash:ColorRect
 var banner_t=0.0
 var slow_ticks=0
-const MOMENTS={"toss":["TOSSED!","The charge connects"],"flick":["HORN HIT!","A hook sends him flying"],"kick":["HIND KICK!","Never chase from behind"]}
+const MOMENTS={"horn_lift":["HORN LIFT","A rising strike"],"short_rush":["SHORT RUSH","A burst from close range"],"shoulder_check":["SHOULDER CHECK","The bull drives sideways"],"toss":["TOSSED!","The charge connects"],"flick":["HORN HIT!","A hook sends him flying"],"kick":["HIND KICK!","Never chase from behind"]}
 func make_broadcast_ui():
  flash=ColorRect.new()
  flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -1798,5 +1864,6 @@ func broadcast_tick(dt:float):
  banner_bar.position.x=lerpf(-470.0,0.0,smoothstep(0.0,.25,2.2-banner_t)) if banner_t>.35 else banner_bar.position.x
  flash.color=Color(1,.7,.25,power.screen_flash*.6*GameState.flash_scale())
 func _exit_tree():
+ if practice_mode and brain!=null:BullProfile.store(GameState.assigned_bull(),brain,"practice")
  Engine.time_scale=1.0
  if get_tree():get_tree().paused=false

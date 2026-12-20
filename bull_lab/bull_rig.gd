@@ -32,6 +32,11 @@ var velocity:=Vector3.ZERO     # world m/s
 var yaw_rate:=0.0              # rad/s, + turns left
 var accel:=Vector3.ZERO        # world m/s2
 var gaze_target:=Vector3.INF   # world point
+var preparing_kick:=false
+var windup:=false
+var _coil:=0.0
+var _transfer:=Vector2.ZERO # longitudinal offset and velocity
+var _impact_v:=0.0
 var attention:=0.0             # 0 free glances, 1 fixed on gaze_target
 var arousal:=0.0               # 0 calm, 1 alert
 var threat:=0.0                # 0..1 head-low threat posture
@@ -239,6 +244,11 @@ func _play_take(sk:Skeleton3D,X:Transform3D,dt:float):
 		sk.set_bone_pose(id,_entry.get(bone,sk.get_bone_rest(id)).interpolate_with(pose,w))
 		i+=4
 	var j=int(clip.leg)
+	if _take=="paw" and j>=0:
+		# Support the raised hoof on the opposite foreleg throughout the scrape.
+		var com=sk.get_bone_global_pose(_id["com"])
+		com.origin+=Vector3(-SIDE[j]*0.024,-0.012,-0.018)*w/_s
+		sk.set_bone_global_pose(_id["com"],com)
 	if j>=0:
 		_take_foot(X,j,a,b,-6,t)
 		if clip.has("pair"):
@@ -310,7 +320,44 @@ func busy()->bool:
 
 # ---------------------------------------------------------------- setup
 
+var _eyes:Array[ShaderMaterial]=[]
+var _blink_time:=2.6
+var _eye_aim:=Vector2.ZERO
+
+func _prepare_eyes(sk:Skeleton3D):
+	for name in ["Eye_L","Eye_R"]:
+		var eye=sk.get_node_or_null(name) as MeshInstance3D
+		if not eye or not eye.mesh:continue
+		var surface=ArrayMesh.new()
+		var mat=ShaderMaterial.new()
+		mat.shader=preload("res://bull_lab/bull_eye.gdshader")
+		# Project once in bind space, retaining the original skin and indices.
+		var centre=eye.mesh.get_aabb().get_center()
+		for i in eye.mesh.get_surface_count():
+			var arrays=eye.mesh.surface_get_arrays(i)
+			var uv=PackedVector2Array()
+			for point in arrays[Mesh.ARRAY_VERTEX]:
+				uv.append(Vector2(0.5+(point.z-centre.z)/0.080,0.5+(point.y-centre.y)/0.048))
+			arrays[Mesh.ARRAY_TEX_UV]=uv
+			surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		eye.mesh=surface
+		eye.material_override=mat
+		_eyes.append(mat)
+
+# Keep blinking through clip ownership changes, including a mounted hold.
+func _process(dt:float):
+	if _eyes.is_empty():return
+	_blink_time-=dt
+	if _blink_time< -0.19:_blink_time=3.6+sin(_t*1.73)*1.1
+	var blink=smoothstep(0.0,0.065,-_blink_time)*(1.0-smoothstep(0.075,0.19,-_blink_time))
+	var aim=(_gz_goal-_gz)*0.19+_gz*0.055 if active else Vector2.ZERO
+	_eye_aim=_eye_aim.lerp(aim.limit_length(0.085),1.0-exp(-22.0*dt))
+	for i in _eyes.size():
+		_eyes[i].set_shader_parameter("blink",blink)
+		_eyes[i].set_shader_parameter("gaze",Vector2(_eye_aim.x*(-1.0 if i==0 else 1.0),_eye_aim.y))
+
 func _setup(sk:Skeleton3D):
+	_prepare_eyes(sk)
 	_s=sk.global_transform.basis.get_scale().x
 	for i in sk.get_bone_count():
 		_id[sk.get_bone_name(i)]=i
@@ -401,8 +448,13 @@ static func _wrap_toward(a:float,b:float,step:float)->float:
 
 static func _spring(x:float,v:float,goal:float,freq:float,damp:float,dt:float)->Vector2:
 	var w=TAU*freq
-	v+=(w*w*(goal-x)-2.0*damp*w*v)*dt
-	return Vector2(x+v*dt,v)
+	# Substep fast springs so a 30 Hz frame cannot amplify head motion.
+	var steps=maxi(1,ceili(w*dt/0.55))
+	var h=dt/steps
+	for i in steps:
+		v+=(w*w*(goal-x)-2.0*damp*w*v)*h
+		x+=v*h
+	return Vector2(x,v)
 
 func _neutral_world(j:int,xf:Transform3D)->Vector3:
 	var p=xf*(_legs[j].neutral+_jitter[j]/_s)
@@ -423,7 +475,17 @@ func has_take(key:String)->bool:
 	return _acting.get("clips",{}).has(key)
 
 func reset_contacts():
+	_pivoting=false
+	_turn_blend=0.0
+	_pivot_load=0.0
+	_pivot_drop=0.0
+	_toe_release.fill(0.0)
 	_initialised=false
+	_coil=0.0
+	_transfer=Vector2.ZERO
+	_impact=0.0
+	_impact_v=0.0
+	_brace=0.0
 	_tdir.clear()
 	_tvel.clear()
 	_anchors.clear()
@@ -492,6 +554,7 @@ func _modify():
 	var a_long=accel.dot(fwd)
 	for k in _gestures.keys():_gestures[k]+=dt
 
+	_coil=move_toward(_coil,1.0 if windup else 0.0,dt*(3.8 if windup else 6.0))
 	if _arena_action!="":
 		# Follow a travelling resistance without stretching the legs back to its start.
 		var travel=X.origin-_arena_origin
@@ -543,6 +606,9 @@ func _modify():
 
 func _gait_period(g:float,v:float)->float:
 	var tw=lerpf(P.walk_period_slow,P.walk_period_fast,smoothstep(0.4,1.45,v))
+	# On a walking arc the outside hoof travels farther. Shorten the
+	# cycle before the supporting leg runs out of lateral reach.
+	if g<1.0:tw=minf(tw,maxf(.68,1.29/maxf(v+absf(yaw_rate)*0.22,0.1)))
 	var tt=lerpf(P.trot_period_slow,P.trot_period_fast,clampf((v-1.5)/3.0,0,1))
 	var tg=lerpf(P.gallop_period_slow,P.gallop_period_fast,clampf((v-3.5)/5.5,0,1))
 	return lerpf(tw,tt,g) if g<=1.0 else lerpf(tt,tg,g-1.0)
@@ -558,10 +624,130 @@ func _gait_value(g:float,a:float,b:float,c:float)->float:
 func _gait_offset(g:float,j:int)->float:
 	return _wrap_lerp(OFF_WALK[j],OFF_TROT[j],g) if g<=1.0 else _wrap_lerp(OFF_TROT[j],OFF_GALLOP[j],g-1.0)
 
+# Turn on alternating diagonals. The opening pair steps farther around the
+# arc so the following pair has room to come through underneath the trunk.
+var _turn_follow:=0.0
+var _pivoting:=false
+var _pair:=0
+var _turn_blend:=0.0
+var _pivot_load:=0.0
+var _pivot_drop:=0.0
+var _toe_yaw:=[0.0,0.0,0.0,0.0]
+var _toe_release:=[0.0,0.0,0.0,0.0]
+var _toe_start:=[0.0,0.0,0.0,0.0]
+
+func _pivot(X:Transform3D,v:Vector3,dt:float):
+	var yaw=atan2(X.basis.z.x,X.basis.z.z)
+	var rate=absf(yaw_rate)
+	if not _pivoting:
+		_pair=0 if yaw_rate>0 else 1
+		for j in 4:
+			_toe_yaw[j]=yaw
+			# Finish any swing already underway before lifting another pair.
+			if not planted[j]:
+				_swing_from[j]=foot[j]
+				_toe_start[j]=yaw
+				_s_prog[j]=0.0
+				_s_dur[j]=0.10
+				_s_lift[j]=0.035
+		_pivoting=true
+	stepping=true
+	if planted.count(true)==4:
+		for j in [_pair,3-_pair]:
+			planted[j]=false
+			_swing_from[j]=foot[j]
+			_toe_start[j]=_toe_yaw[j]
+			_s_prog[j]=0.0
+			_s_dur[j]=clampf(0.44/maxf(rate,0.1),0.105,0.245)
+			_s_lift[j]=0.065 if j<2 else 0.052
+			_s_rush[j]=false
+		_pair=1-_pair
+	# Shorten the remaining swing if the supporting leg is nearing extension.
+	var urgent=false
+	for j in 4:
+		if planted[j] and _overreach[j]:urgent=true
+	var weight=0.0
+	var lift=0.0
+	for j in 4:
+		if planted[j]:continue
+		var duration=minf(_s_dur[j],0.075) if urgent else _s_dur[j]
+		_s_prog[j]=minf(1.0,_s_prog[j]+dt/duration)
+		var u=_s_prog[j]
+		var arc=sin(PI*u)
+		var e=smoothstep(0.0,1.0,u)
+		var opening=SIDE[j]*yaw_rate*(1 if j<2 else -1)>0
+		var remain=(1.0-u)*duration
+		var ahead=remain+_s_dur[j]*(0.62 if opening else 0.32)
+		var heading=yaw+clampf(yaw_rate*ahead,-0.72,0.72)
+		var local:Vector3=_legs[j].neutral*_s
+		local.x+=SIDE[j]*0.014
+		var target=X.origin+v*ahead+local.rotated(Vector3.UP,heading)
+		target.y=ground.call(target.x,target.z)
+		_swing_to[j]=target
+		var p=_swing_from[j].lerp(target,e)
+		p.y+=arc*arc*_s_lift[j]
+		p+=Vector3.BACK.rotated(Vector3.UP,yaw)*arc*(0.045 if j<2 else -0.045)
+		foot[j]=p
+		_toe_yaw[j]=lerp_angle(_toe_start[j],heading,e)
+		if j<2:weight=-SIDE[j]*arc
+		lift=maxf(lift,arc)
+		if u>=1.0:
+			planted[j]=true
+			_armed[j]=false
+			footfall.emit(j,target,v.length())
+	_pivot_load=lerpf(_pivot_load,weight,1.0-exp(-20.0*dt))
+	_pivot_drop=lerpf(_pivot_drop,0.023-0.013*lift,1.0-exp(-17.0*dt))
+
+# Signed local X points to the bull's left. Arena side +1 is its right.
+var _strike:=""
+var _strike_t:=0.0
+var _strike_side:=1.0
+var _strike_load:=0.0
+var _strike_push:=0.0
+var _strike_rebound:=0.0
+var _check_feet:Array[Vector3]=[]
+
+func strike_pose(id:String,clock:Dictionary,side:float):
+	if id!=_strike:_check_feet.clear()
+	_strike=id
+	_strike_load=0.0
+	_strike_push=0.0
+	_strike_rebound=0.0
+	if id=="":return
+	_strike_side=-side
+	_strike_t=clock.et-clock.warn
+	var end=clock.end_hit-clock.warn
+	var release=clock.total-clock.end_hit
+	_strike_load=smoothstep(-clock.warn,-0.08,_strike_t)*(1.0-smoothstep(-0.07,.10,_strike_t))
+	_strike_push=smoothstep(-.065,.14,_strike_t)*(1.0-smoothstep(end-.04,end+release*.54,_strike_t))
+	_strike_rebound=_env(_strike_t-end,.18,.02,release-.21)
+
+# Step outward with the near forefoot and then the near hind hoof.
+# The far forefoot follows across before the last hind hoof closes.
+func _check_step(X:Transform3D):
+	if _check_feet.is_empty():_check_feet.assign(foot)
+	var direction=X.basis.x.normalized()*_strike_side
+	stepping=true
+	for j in 4:
+		var near=SIDE[j]*_strike_side>0
+		var start=(-.23 if near else .025) if j<2 else (-.055 if near else .205)
+		var u=clampf((_strike_t-start)/.17,0.0,1.0)
+		var at=_check_feet[j]+direction*.34*smoothstep(0.0,1.0,u)
+		at.y=ground.call(at.x,at.z)
+		var landed=not planted[j] and u>=1.0
+		planted[j]=u<=0.0 or u>=1.0
+		_swing_from[j]=_check_feet[j]
+		_swing_to[j]=at
+		_s_prog[j]=u
+		foot[j]=at+Vector3.UP*(.073 if j<2 else .052)*sin(PI*u)
+		if landed:footfall.emit(j,at,1.6)
+
 var _gait_target:=0
 func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:float,dt:float):
 	var speed=v.length()
 	var turn_speed=absf(yaw_rate)*0.55
+	var turn_weight=smoothstep(0.35,1.4,absf(yaw_rate))*(1.0-smoothstep(1.5,3.2,speed))
+	_turn_blend=lerpf(_turn_blend,turn_weight,1.0-exp(-15.0*dt))
 	var eff=maxf(speed,turn_speed)
 	# Gait choice with hysteresis. The blend passes through trot, so walk to gallop never skips the diagonal.
 	if _gait_target==0 and speed>P.trot_up:_gait_target=1
@@ -569,6 +755,27 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 	elif _gait_target==1 and speed>P.gallop_up:_gait_target=2
 	elif _gait_target==2 and speed<P.gallop_down:_gait_target=1
 	gait=move_toward(gait,float(_gait_target),dt/P.gait_blend)
+	if _strike=="shoulder_check" and _strike_t>=-.23 and _strike_t<.41:
+		_check_step(X)
+		return
+	if _take=="" and _paw_leg<0 and hold>0.5 and speed<1.65 and absf(yaw_rate)>(0.38 if _pivoting else 0.85) and turn_speed>speed*0.58:
+		_pivot(X,v,dt)
+		return
+	if _pivoting:
+		_pivoting=false
+		stepping=false
+		_settle_cool=0.0
+		for j in 4:
+			_armed[j]=planted[j]
+			if preparing_kick and not planted[j]:
+				_s_dur[j]=minf(_s_dur[j],0.13)
+			_toe_release[j]=wrapf(_toe_yaw[j]-atan2(X.basis.z.x,X.basis.z.z),-PI,PI)
+	for j in 4:
+		_toe_release[j]=move_toward(_toe_release[j],0.0,dt*(2.0 if planted[j] else 6.0))
+	_pivot_load*=exp(-12.0*dt)
+	_pivot_drop*=exp(-9.0*dt)
+	# Residual shoulder rotation must not start a new forward walking cycle.
+	if speed<P.step_start and turn_speed<0.47:eff=speed
 	var was=stepping
 	stepping=eff>(P.step_start*(0.6 if was else 1.0)) and _paw_leg<0 and hold>0.5
 	gait_name=("walk" if gait<0.5 else "trot" if gait<1.5 else "gallop") if stepping else "stand"
@@ -606,6 +813,7 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 			# During acceleration the next diagonal may still be airborne.
 			# Release a trailing hoof before the blend can drag it beyond reach.
 			if stepping and gait>0.0 and trail.dot(v.normalized())< -maxf(0.54,eff*stance_t*0.51):forced=true
+			if speed<1.65 and _support(j)<2:continue
 			if want or forced:
 				planted[j]=false
 				_swing_from[j]=foot[j]
@@ -614,6 +822,7 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 				_s_lift[j]=lift*(1.0 if j<2 else P.hind_lift_scale)
 				_s_rush[j]=want
 		else:
+			if preparing_kick:_s_dur[j]=minf(_s_dur[j],0.15)
 			_s_prog[j]+=dt/_s_dur[j]
 			if stepping and _s_rush[j] and psi<duty*0.5:_s_prog[j]+=dt/0.08
 			var s=clampf(_s_prog[j],0,1)
@@ -623,7 +832,13 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 				var fy=yaw+yaw_rate*lead
 				var fx=Transform3D(Basis(Vector3.UP,fy)*Basis.from_scale(Vector3.ONE*_s),X.origin+v*lead)
 				var to=fx*(_legs[j].neutral+_jitter[j]/_s)
-				if a_long<0.0 and stepping:to+=fx.basis.z.normalized()*(-a_long*P.brake_reach)
+				if a_long<0.0 and v_long>0.0 and stepping:
+					# Predict only as far as the stop. Brace the forefeet, gather the hind pair.
+					var braking=minf(-a_long,P.brake*1.5)
+					var stop_time=minf(lead,v_long/braking)
+					to+=v*(stop_time-lead)-v.normalized()*0.5*braking*stop_time*stop_time
+					var reach=minf(0.16,braking*P.brake_reach)*smoothstep(0.0,1.4,v_long)
+					to+=fx.basis.z.normalized()*reach*(1.0 if j<2 else 0.25)
 				to.y=ground.call(to.x,to.z)
 				_swing_to[j]=to
 			var e=_swing_shape(j,"swing_forward",s,s*s*(3.0-2.0*s))
@@ -651,7 +866,7 @@ func _support(skip:int)->int:
 func _settle(X:Transform3D,dt:float):
 	_settle_cool-=dt
 	_restep_t-=dt
-	if stepping or _paw_leg>=0 or hold<0.5:return
+	if stepping or _paw_leg>=0 or hold<0.5 or preparing_kick:return
 	for j in 4:
 		if not planted[j]:return
 	if _settle_cool>0.0:return
@@ -731,8 +946,8 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var ww=clampf(1.0-gait,0,1)
 	var wt=clampf(1.0-absf(gait-1.0),0,1)
 	var wg=clampf(gait-1.0,0,1)
-	var target_drive=clampf(v.length()/0.8,0,1) if stepping else 0.0
-	_drive_w=_spring(_drive_w,0.0,target_drive,1.55,0.92,dt).x
+	var target_drive=clampf(v.length()/0.8,0,1) if stepping and not _pivoting else 0.0
+	_drive_w=lerpf(_drive_w,target_drive,1.0-exp(-9.0*dt))
 	var move_w=_drive_w
 	var drive_accel=clampf(a_long/6.0,-1.0,1.0)
 	var load=[0.0,0.0,0.0,0.0]
@@ -749,7 +964,9 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var support=0.5*(load[0]+load[1]+load[2]+load[3])
 	var compression=ww*P.bob_walk*0.6*rock+wt*P.bob_trot*(0.5-support)*1.8+wg*P.bob_gallop*(0.47-support)
 	compression+=move_w*(0.014*maxf(0.0,-drive_accel)+0.018*maxf(0.0,drive_accel))
-	_impact=_spring(_impact,0.0,-0.018*maxf(0.0,-drive_accel),3.0,0.48,dt).x
+	var impact=_spring(_impact,_impact_v,0.018*minf(0.0,drive_accel),3.0,0.55,dt)
+	_impact=impact.x
+	_impact_v=impact.y
 	compression+=_impact
 	var rise=0.5*span*tan(deg_to_rad(4.0))*rock
 	for k in 2:
@@ -768,6 +985,20 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	targets[1]-=P.gallop_crouch*0.55*wg*_travel
 	targets[0]-=P.gallop_crouch*0.4*wg*_travel
 	targets[1]-=P.drop_brace*_brace*0.4
+	# Sit back before launch. Let the mass pass neutral and settle after a stop.
+	var preload_w=smoothstep(0.0,1.0,_coil)
+	targets[0]-=0.023*preload_w+_pivot_drop
+	targets[1]-=0.054*preload_w+0.8*_pivot_drop
+	_transfer=_spring(_transfer.x,_transfer.y,-0.052*preload_w+0.044*_brace,2.6,0.56,dt)
+	match _strike:
+		"horn_lift":
+			targets[0]+=-.063*_strike_load+.026*_strike_push-.023*_strike_rebound
+			targets[1]-=.042*_strike_push
+		"shoulder_check":
+			targets[0]-=.04*_strike_push
+		"short_rush":
+			targets[1]-=.064*_strike_load
+			targets[0]-=.032*_strike_load+.043*_strike_rebound
 	# Drive squats the hindquarters, braking dips the nose.
 	var pitch_acc=clampf(a_long*P.accel_pitch,-0.12,0.12)
 	targets[0]+=pitch_acc*0.45
@@ -789,6 +1020,11 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var lean=P.turn_lean*atan(v.length()*yaw_rate/9.81)
 	var idle_w=1.0-move_w
 	var sway=Vector2(_noise(_t/P.sway_period,_sway_seed.x),_noise(_t/P.sway_period*0.8,_sway_seed.y))*P.sway_idle*idle_w
+	sway.x+=0.042*_pivot_load
+	if _strike=="shoulder_check":
+		var shift=_strike_side*(.081*_strike_push-.054*_strike_load-.025*_strike_rebound)
+		sway.x+=shift
+		lean+=1.65*shift
 	if _paw_leg>=0:sway.x+=SIDE[_paw_leg]*-0.03
 	var rr=_spring(_roll,_rollv,P.roll_walk*side_load-lean+sway.x*0.8,P.body_freq*1.2,0.8,dt)
 	_roll=rr.x
@@ -803,10 +1039,10 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	var hind_z=_legs[2].top_rest.z
 	var frac=clampf((pose.origin.z-hind_z)/((_legs[0].top_rest.z-hind_z)),0,1)
 	var dy=lerpf(_hold_h[1],_hold_h[0],frac)/_s
-	pose.origin+=Vector3(_lat/_s,dy,sway.y/_s)
+	pose.origin+=Vector3(_lat/_s,dy,(sway.y+_transfer.x)/_s)
 	pose.basis=Basis(ZF,_roll)*Basis(Vector3.RIGHT,-pitch)*pose.basis
 	sk.set_bone_global_pose(com,pose)
-	return {"drive":maxf(0.0,drive_accel),"pitch":pitch,"move_w":move_w,"ww":ww,"wt":wt,"wg":wg,"load":load,"duty":duty}
+	return {"push":maxf(0.0,drive_accel),"drive":maxf(0.0,drive_accel),"pitch":pitch,"move_w":move_w,"ww":ww,"wt":wt,"wg":wg,"load":load,"duty":duty}
 
 # Lower both girdles together to preserve pitch. Use the actual shoulder
 # after scapular rotation and the fetlock target rather than rest heights.
@@ -847,7 +1083,7 @@ func _rot_bone(sk:Skeleton3D,bone:String,axis:Vector3,angle:float):
 	sk.set_bone_global_pose(id,pose)
 
 func _spine(sk:Skeleton3D,body:Dictionary,v_long:float,dt:float):
-	_bend=lerpf(_bend,clampf(P.spine_bend*yaw_rate,-0.5,0.5),1.0-exp(-8.0*dt))
+	_bend=lerpf(_bend,clampf(P.spine_bend*yaw_rate*0.4,-0.16,0.16),1.0-exp(-8.0*dt))
 	# The hips counter-turn so the whole trunk follows the curve, not just the shoulders.
 	_rot_bone(sk,"pelvis",Vector3.UP,-_bend*0.35)
 	var share={"spine1":0.12,"spine1b":0.14,"spine2":0.18,"spine2b":0.2,"chest":0.18,"chestb":0.18}
@@ -855,12 +1091,15 @@ func _spine(sk:Skeleton3D,body:Dictionary,v_long:float,dt:float):
 	for b in share:
 		_rot_bone(sk,b,Vector3.UP,_bend*share[b]*1.35)
 		if b.begins_with("spine"):_rot_bone(sk,b,Vector3.RIGHT,flex*0.5)
+	# Alternate shoulder loading during the first accelerating strides.
+	var push=body.push*body.move_w
+	_rot_bone(sk,"chest",ZF,0.038*push*(body.load[1]-body.load[0]))
 	# Transfer braking load to the planted foreleg and propulsion to the rear.
 	var brake=_brace*body.move_w
 	_rot_bone(sk,"chest",ZF,.048*brake*(body.load[1]-body.load[0]))
 	_rot_bone(sk,"pelvis",ZF,.032*body.drive*body.move_w*(body.load[3]-body.load[2]))
 	# Breathing lifts the ribcage a little.
-	_rot_bone(sk,"chest",Vector3.RIGHT,-0.012*sin(_breath)*(0.5+fatigue))
+	_rot_bone(sk,"chest",Vector3.RIGHT,-0.012*sin(_breath)*(0.5+fatigue+0.35*attention))
 
 # ---------------------------------------------------------------- head and gaze
 
@@ -881,6 +1120,8 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 		var yaw=atan2(d.x,d.z)-_bend*1.0
 		var pitch=atan2((t.y-head.y)*_s,Vector2(d.x,d.z).length()*_s)
 		var aim=Vector2(clampf(yaw,-P.gaze_yaw_limit,P.gaze_yaw_limit),clampf(pitch,-P.gaze_pitch_limit,P.gaze_pitch_limit))
+		# At speed keep the horns aligned with travel even after a dodge.
+		aim.x=lerpf(aim.x,clampf(aim.x,-0.19,0.19),smoothstep(2.0,5.0,v_long))
 		desired=desired.lerp(aim,clampf(attention,0,1))
 	# Fixate, hold, then re-fixate: quick head moves with small overshoot, not a smooth pursuit.
 	_gz_hold-=dt
@@ -899,8 +1140,9 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	var offset=_gz-_gz_goal
 	_gz=_gz_goal+attenuation*(offset*c+(_gzv+offset*decay)*s)
 	_gzv=attenuation*(_gzv*c-(_gzv*decay+offset*w*w)*s)
-	var yaw=_gz.x+P.turn_lead*clampf(yaw_rate,-2.5,2.5)
+	var yaw=clampf(_gz.x+P.turn_lead*clampf(yaw_rate,-1.35,1.35),-0.85-_bend,0.85-_bend)
 	var pitch=_gz.y+P.alert_head_up*arousal*(1.0-threat)-P.threat_head_low*threat-0.12*fatigue
+	pitch-=0.085*smoothstep(0.0,1.0,_coil)
 	pitch-=P.head_stabilise*body.pitch
 	# Hold the head level in space: the neck counter-rotates against the shoulder's rise and fall.
 	if body.wg>0.0:pitch-=atan(_bob[0]/0.55)*P.head_stabilise
@@ -922,6 +1164,16 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 	pitch+=carry*(0.09-0.95*body.pitch-0.20*delayed)
 	roll-=_roll*carry*0.75
 	pitch-=P.gallop_head_low*body.wg*_travel
+	match _strike:
+		"horn_lift":
+			pitch+=-.46*_strike_load+.48*_strike_push-.12*_strike_rebound
+			yaw*=1.0-.82*(_strike_load+_strike_push)
+		"shoulder_check":
+			yaw+=_strike_side*(.24*_strike_load-.32*_strike_push)
+			roll+=_strike_side*.14*_strike_push
+			pitch-=.21*_strike_push
+		"short_rush":
+			pitch+=-.34*_strike_load-.25*_strike_push+.14*_strike_rebound
 	var g=_gesture_head(dt)
 	yaw+=g.x
 	pitch+=g.y
@@ -1000,6 +1252,11 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 		if _anchors.has(j):swing=_fold[j]
 		elif j==_paw_leg:swing=clampf((foot[j].y-ground.call(foot[j].x,foot[j].z))/0.2,0,1)
 		else:swing=_swing_shape(j,"swing_fold",clampf(_s_prog[j],0,1),sin(PI*clampf(_s_prog[j],0,1)))
+	# A low lateral step needs only the fold supported by actual clearance.
+	# The running fold peaks before touchdown and used to buckle both wrists.
+	if g.front and not _anchors.has(j) and j!=_paw_leg:
+		var clearance=maxf(0.0,foot[j].y-ground.call(foot[j].x,foot[j].z))
+		swing=lerpf(swing,clampf(clearance/0.19,0.0,0.52),1.0 if _strike=="shoulder_check" else _turn_blend)
 	var speed_f=clampf(velocity.length()/6.0,0.35,1.0)
 	var curl=P.pastern_curl*pow(swing,1.3)*(0.6+0.4*speed_f)
 	var k=1 if g.front else 0
@@ -1022,19 +1279,35 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 		flex=P.carpus_fold*pow(swing,1.2)*(1.26 if _take=="rear" else 0.55+0.45*speed_f)
 		# Keep the elbow under the ribcage. When the shoulder sinks,
 		# take up the extra length at the carpus before solving the elbow.
-		var rear_limit=g.hum_rest-_pitch-deg_to_rad(24.0)
+		var rear_limit=g.hum_rest-_pitch-deg_to_rad(24.0-10.0*_turn_blend)
 		var bend=maxf(0.0,atan2(hp.z,-hp.y)-rear_limit)
 		var chord=sqrt(maxf(0.0,hp.length_squared()+L[0]*L[0]-2.0*L[0]*hp.length()*cos(bend)))
 		var knee=acos(clampf((chord*chord-L[1]*L[1]-L[2]*L[2])/(2.0*L[1]*L[2]),-1,1))
 		flex=maxf(flex,minf(g.kappa0+knee,1.65))
+		if not planted[j] and not _anchors.has(j) and j!=_paw_leg:
+			# Unfold the knee as the hoof passes forward for landing.
+			# Keep the reaching forearm below the lowered muzzle. Release
+			# the angle limit into the last part of the landing arc.
+			var landing=smoothstep(0.82,1.0,_s_prog[j])
+			hp.z=lerpf(minf(hp.z,-hp.y*0.55),hp.z,landing)
+			var forward=atan2(hp.z,-hp.y)
+			flex*=1.0-0.85*smoothstep(0.05,0.50,forward)
+		# Unfold before reaching the straight-arm singularity.
+		if _turn_blend>0.0 and not _anchors.has(j):
+			var lower_need=maxf(0.0,hp.length()-L[0]+0.012)
+			var fold_limit=acos(clampf((lower_need*lower_need-L[1]*L[1]-L[2]*L[2])/(2.0*L[1]*L[2]),-1.0,1.0))
+			flex=lerpf(flex,clampf(flex,g.kappa0,minf(0.38,g.kappa0+fold_limit)),_turn_blend)
 		var lw=_lower(L[1],L[2],g.kappa0-flex)
 		len_low=lw.x
 		lam=lw.y
 		var reach=(L[0]+len_low)*0.995
 		if hp.length()>reach and not planted[j]:
-			# In swing the folded leg sets the hoof height: lift the target until it is in reach.
-			var horiz=Vector2(hp.x,hp.z).length()
-			if horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
+			# Preserve the direction of an unreachable stride. Solving height
+			# alone can swing the entire leg up to shoulder level.
+			if _anchors.has(j):
+				var horiz=Vector2(hp.x,hp.z).length()
+				if horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
+			else:hp=hp.limit_length(reach)
 	else:
 		var hf=P.hind_fold*swing*(1.0 if _anchors.has(j) else clampf(gait-1.0,0,1))
 		var w2=Vector2(L[0]+L[2]*cos(g.delta-hf),L[2]*sin(g.delta-hf))
@@ -1044,7 +1317,7 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 		var reach=(a1+L[1])*0.995
 		if hp.length()>reach and not planted[j]:
 			var horiz=Vector2(hp.x,hp.z).length()
-			if bucking:hp=hp.limit_length(reach)
+			if bucking or not _anchors.has(j):hp=hp.limit_length(reach)
 			elif horiz<reach:hp.y=-sqrt(reach*reach-horiz*horiz)
 	var c=hp.length()
 	var d=hp/c
@@ -1082,6 +1355,11 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 	_aim(sk,ids[k+3],p3,p3+pastern)
 	var hoof=sk.get_bone_global_pose(ids[k+4])
 	hoof.basis=Basis(Vector3.RIGHT,curl)*_rest[g.pre+"_hoof"].basis
+	if _pivoting:
+		var yaw=atan2(X.basis.z.x,X.basis.z.z)
+		hoof.basis=Basis(Vector3.UP,wrapf(_toe_yaw[j]-yaw,-PI,PI))*hoof.basis
+	elif _toe_release[j]!=0.0:
+		hoof.basis=Basis(Vector3.UP,_toe_release[j])*hoof.basis
 	sk.set_bone_global_pose(ids[k+4],hoof)
 
 # Rotate a bone so it points from a to b, and place it at a.
@@ -1108,6 +1386,7 @@ func _tail_dir_rest(i:int)->Vector3:
 func _tail(sk:Skeleton3D,basis:Basis,v:Vector3,dt:float):
 	if dt<=0.0:return
 	var pace=clampf(v.length()/7.0,0,1)
+	_turn_follow=lerpf(_turn_follow,clampf(yaw_rate*0.10,-0.4,0.4),1.0-exp(-6.0*dt))
 	_tail_t+=dt*(1.0+pace*1.5)
 	_flick_next-=dt
 	if _flick_next<=0.0 and not stepping:
@@ -1122,8 +1401,10 @@ func _tail(sk:Skeleton3D,basis:Basis,v:Vector3,dt:float):
 	for i in 6:
 		var f=i/5.0
 		var lift=(0.15+0.35*arousal+0.55*pace*pace+0.25*threat)*(1.0-0.55*f)+0.12*pace*f
+		lift-=0.28*_brace*f
 		var sw=P.tail_swish*(0.35+0.65*f)*sin(_tail_t*1.45-f*2.7)*(1.0-0.35*pace)
 		sw+=_flick_side*flick*(0.5+0.9*f)*(1.0 if _flick_t>f*0.12 else 0.3)
+		sw+=_turn_follow*f
 		sw-=clampf(local_acc.x*0.02,-0.4,0.4)*f
 		var d=Basis(ZF,sw)*Basis(Vector3.RIGHT,lift)*_tail_dir_rest(i)
 		var goal=basis*d
@@ -1154,7 +1435,8 @@ func _ears(sk:Skeleton3D,X:Transform3D,dt:float):
 		_ear_flick[e]+=dt
 		var fl=_env(_ear_flick[e],0.05,0.02,0.18) if _ear_flick[e]<0.3 else 0.0
 		# Forward with attention (more on the target's side), pinned back under threat.
-		var fwd=P.ear_attend*attention*(0.7+0.3*clampf(tgt_side*sgn,0,1))-0.7*threat
+		var fwd=P.ear_attend*attention*(0.72+0.28*clampf(tgt_side*sgn,-1,1))-0.7*threat
+		if _strike=="shoulder_check" and sgn==_strike_side:fwd-=.62*_strike_load
 		var goal=Vector2(fwd-0.6*fl,0.25*arousal-0.25*threat+0.5*fl-0.15*fatigue)
 		_ear[e]=_ear[e].lerp(goal,1.0-exp(-14.0*dt))
 		var pose=sk.get_bone_global_pose(_id[name])
@@ -1190,7 +1472,9 @@ func _breathe(dt:float,speed:float):
 	if _mesh==null:return
 	# In-breath is quicker than the out-breath.
 	var b=0.5+0.5*sin(_breath-0.4*cos(_breath))
-	if _shape.has("Flank expansion"):_mesh.set_blend_shape_value(_shape["Flank expansion"],clampf(P.breath_depth*b*(0.6+0.6*fatigue)+_flank,0.0,1.0))
+	if _shape.has("Nostril flare"):
+		_mesh.set_blend_shape_value(_shape["Nostril flare"],clampf(0.18*b+0.32*arousal+0.28*_coil,0,1))
+	if _shape.has("Flank expansion"):_mesh.set_blend_shape_value(_shape["Flank expansion"],clampf(P.breath_depth*b*(0.6+0.6*fatigue+0.16*attention)+_flank,0.0,1.0))
 	for e in 2:
 		var key="Triceps bearing N" if e==0 else "Triceps bearing F"
 		if _shape.has(key):

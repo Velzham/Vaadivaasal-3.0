@@ -1,0 +1,715 @@
+[gd_resource type="Resource" script_class="BullAnatomyProfile" format=3]
+
+[ext_resource type="Script" path="res://bull_lab/motion_lab/bull_anatomy_profile.gd" id="1_s3v7c"]
+
+[resource]
+script = ExtResource("1_s3v7c")
+joint_limits = {
+"brisket": {
+"max_pitch_deg": 4.0,
+"max_twist_deg": 2.0,
+"max_yaw_deg": 3.0,
+"min_pitch_deg": -4.0,
+"min_twist_deg": -2.0,
+"min_yaw_deg": -3.0,
+"notes": "Sternal brisket mass",
+"source": "veterinary_bovine_ref"
+},
+"chest": {
+"max_pitch_deg": 6.0,
+"max_twist_deg": 4.0,
+"max_yaw_deg": 5.0,
+"min_pitch_deg": -5.0,
+"min_twist_deg": -4.0,
+"min_yaw_deg": -5.0,
+"notes": "Cranial ribcage (restricted by ribs)",
+"source": "provisional_estimate"
+},
+"chestb": {
+"max_pitch_deg": 6.0,
+"max_twist_deg": 4.0,
+"max_yaw_deg": 5.0,
+"min_pitch_deg": -5.0,
+"min_twist_deg": -4.0,
+"min_yaw_deg": -5.0,
+"notes": "Cranial thorax / shoulder girdle mount",
+"source": "provisional_estimate"
+},
+"com": {
+"max_pitch_deg": 52.0,
+"max_twist_deg": 35.0,
+"max_yaw_deg": 35.0,
+"min_pitch_deg": -62.0,
+"min_twist_deg": -35.0,
+"min_yaw_deg": -35.0,
+"notes": "Whole-body COM orientation (pitch -X rears nose up)",
+"source": "provisional_estimate"
+},
+"dew1": {
+"max_pitch_deg": 25.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 28.0,
+"min_pitch_deg": -25.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -28.0,
+"notes": "Upper dewlap pendulum",
+"source": "provisional_estimate"
+},
+"dew2": {
+"max_pitch_deg": 28.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 32.0,
+"min_pitch_deg": -28.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -32.0,
+"notes": "Mid dewlap",
+"source": "provisional_estimate"
+},
+"dew3": {
+"max_pitch_deg": 30.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 35.0,
+"min_pitch_deg": -30.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -35.0,
+"notes": "Lower dewlap",
+"source": "provisional_estimate"
+},
+"ear_L": {
+"max_pitch_deg": 35.0,
+"max_twist_deg": 25.0,
+"max_yaw_deg": 45.0,
+"min_pitch_deg": -35.0,
+"min_twist_deg": -25.0,
+"min_yaw_deg": -45.0,
+"notes": "Pinna mobility",
+"source": "provisional_estimate"
+},
+"ear_R": {
+"max_pitch_deg": 35.0,
+"max_twist_deg": 25.0,
+"max_yaw_deg": 45.0,
+"min_pitch_deg": -35.0,
+"min_twist_deg": -25.0,
+"min_yaw_deg": -45.0,
+"notes": "Pinna mobility",
+"source": "provisional_estimate"
+},
+"fF_can": {
+"max_pitch_deg": 122.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -22.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -6.0,
+"notes": "Carpus hinge: +X folds back, -X blocked at -22 deg to prevent reverse bend",
+"source": "skeleton_rest"
+},
+"fF_hoof": {
+"max_pitch_deg": 40.0,
+"max_twist_deg": 10.0,
+"max_yaw_deg": 10.0,
+"min_pitch_deg": -35.0,
+"min_twist_deg": -10.0,
+"min_yaw_deg": -10.0,
+"notes": "Distal interphalangeal / hoof pitch",
+"source": "provisional_estimate"
+},
+"fF_hum": {
+"max_pitch_deg": 52.0,
+"max_twist_deg": 16.0,
+"max_yaw_deg": 22.0,
+"min_pitch_deg": -45.0,
+"min_twist_deg": -16.0,
+"min_yaw_deg": -12.0,
+"notes": "Shoulder (glenohumeral) joint",
+"source": "veterinary_bovine_ref"
+},
+"fF_pas": {
+"max_pitch_deg": 75.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 8.0,
+"min_pitch_deg": -32.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -8.0,
+"notes": "Fore fetlock/pastern",
+"source": "veterinary_bovine_ref"
+},
+"fF_rad": {
+"max_pitch_deg": 58.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -72.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -6.0,
+"notes": "Elbow hinge: -X flexes, +X extends to ~175 deg max",
+"source": "skeleton_rest"
+},
+"fF_scap": {
+"max_pitch_deg": 22.0,
+"max_twist_deg": 10.0,
+"max_yaw_deg": 14.0,
+"min_pitch_deg": -24.0,
+"min_twist_deg": -10.0,
+"min_yaw_deg": -10.0,
+"notes": "Scapular glide along ribcage",
+"source": "veterinary_bovine_ref"
+},
+"fN_can": {
+"max_pitch_deg": 122.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -22.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -6.0,
+"notes": "Carpus hinge: +X folds back, -X blocked at -22 deg to prevent reverse bend",
+"source": "skeleton_rest"
+},
+"fN_hoof": {
+"max_pitch_deg": 40.0,
+"max_twist_deg": 10.0,
+"max_yaw_deg": 10.0,
+"min_pitch_deg": -35.0,
+"min_twist_deg": -10.0,
+"min_yaw_deg": -10.0,
+"notes": "Distal interphalangeal / hoof pitch",
+"source": "provisional_estimate"
+},
+"fN_hum": {
+"max_pitch_deg": 52.0,
+"max_twist_deg": 16.0,
+"max_yaw_deg": 12.0,
+"min_pitch_deg": -45.0,
+"min_twist_deg": -16.0,
+"min_yaw_deg": -22.0,
+"notes": "Shoulder (glenohumeral) joint",
+"source": "veterinary_bovine_ref"
+},
+"fN_pas": {
+"max_pitch_deg": 75.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 8.0,
+"min_pitch_deg": -32.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -8.0,
+"notes": "Fore fetlock/pastern",
+"source": "veterinary_bovine_ref"
+},
+"fN_rad": {
+"max_pitch_deg": 58.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -72.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -6.0,
+"notes": "Elbow hinge: -X flexes, +X extends to ~175 deg max",
+"source": "skeleton_rest"
+},
+"fN_scap": {
+"max_pitch_deg": 22.0,
+"max_twist_deg": 10.0,
+"max_yaw_deg": 10.0,
+"min_pitch_deg": -24.0,
+"min_twist_deg": -10.0,
+"min_yaw_deg": -14.0,
+"notes": "Scapular glide along ribcage",
+"source": "veterinary_bovine_ref"
+},
+"groin": {
+"max_pitch_deg": 3.0,
+"max_twist_deg": 2.0,
+"max_yaw_deg": 3.0,
+"min_pitch_deg": -3.0,
+"min_twist_deg": -2.0,
+"min_yaw_deg": -3.0,
+"notes": "Inguinal tissue",
+"source": "veterinary_bovine_ref"
+},
+"hF_fem": {
+"max_pitch_deg": 58.0,
+"max_twist_deg": 16.0,
+"max_yaw_deg": 24.0,
+"min_pitch_deg": -55.0,
+"min_twist_deg": -16.0,
+"min_yaw_deg": -12.0,
+"notes": "Hip (coxofemoral) joint",
+"source": "footage_C16515"
+},
+"hF_hoof": {
+"max_pitch_deg": 40.0,
+"max_twist_deg": 10.0,
+"max_yaw_deg": 10.0,
+"min_pitch_deg": -35.0,
+"min_twist_deg": -10.0,
+"min_yaw_deg": -10.0,
+"notes": "Hind hoof pitch",
+"source": "provisional_estimate"
+},
+"hF_mt": {
+"max_pitch_deg": 50.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -62.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -6.0,
+"notes": "Hock (tarsus) hinge: -X flexes, +X extends to ~174 deg max",
+"source": "footage_C16515"
+},
+"hF_pas": {
+"max_pitch_deg": 72.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 8.0,
+"min_pitch_deg": -28.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -8.0,
+"notes": "Hind fetlock/pastern",
+"source": "veterinary_bovine_ref"
+},
+"hF_tib": {
+"max_pitch_deg": 55.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -68.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -6.0,
+"notes": "Stifle hinge: +X flexes, -X extends to ~169 deg max",
+"source": "skeleton_rest"
+},
+"hN_fem": {
+"max_pitch_deg": 58.0,
+"max_twist_deg": 16.0,
+"max_yaw_deg": 12.0,
+"min_pitch_deg": -55.0,
+"min_twist_deg": -16.0,
+"min_yaw_deg": -24.0,
+"notes": "Hip (coxofemoral) joint",
+"source": "footage_C16515"
+},
+"hN_hoof": {
+"max_pitch_deg": 40.0,
+"max_twist_deg": 10.0,
+"max_yaw_deg": 10.0,
+"min_pitch_deg": -35.0,
+"min_twist_deg": -10.0,
+"min_yaw_deg": -10.0,
+"notes": "Hind hoof pitch",
+"source": "provisional_estimate"
+},
+"hN_mt": {
+"max_pitch_deg": 50.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -62.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -6.0,
+"notes": "Hock (tarsus) hinge: -X flexes, +X extends to ~174 deg max",
+"source": "footage_C16515"
+},
+"hN_pas": {
+"max_pitch_deg": 72.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 8.0,
+"min_pitch_deg": -28.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -8.0,
+"notes": "Hind fetlock/pastern",
+"source": "veterinary_bovine_ref"
+},
+"hN_tib": {
+"max_pitch_deg": 55.0,
+"max_twist_deg": 6.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -68.0,
+"min_twist_deg": -6.0,
+"min_yaw_deg": -6.0,
+"notes": "Stifle hinge: +X flexes, -X extends to ~169 deg max",
+"source": "skeleton_rest"
+},
+"head": {
+"max_pitch_deg": 42.0,
+"max_twist_deg": 24.0,
+"max_yaw_deg": 28.0,
+"min_pitch_deg": -38.0,
+"min_twist_deg": -24.0,
+"min_yaw_deg": -28.0,
+"notes": "Atlanto-occipital + cranial head pose",
+"source": "provisional_estimate"
+},
+"horn_L": {
+"max_pitch_deg": 0.0,
+"max_twist_deg": 0.0,
+"max_yaw_deg": 0.0,
+"min_pitch_deg": 0.0,
+"min_twist_deg": 0.0,
+"min_yaw_deg": 0.0,
+"notes": "Rigid bony horn core",
+"source": "veterinary_bovine_ref"
+},
+"horn_R": {
+"max_pitch_deg": 0.0,
+"max_twist_deg": 0.0,
+"max_yaw_deg": 0.0,
+"min_pitch_deg": 0.0,
+"min_twist_deg": 0.0,
+"min_yaw_deg": 0.0,
+"notes": "Rigid bony horn core",
+"source": "veterinary_bovine_ref"
+},
+"hump": {
+"max_pitch_deg": 5.0,
+"max_twist_deg": 3.0,
+"max_yaw_deg": 4.0,
+"min_pitch_deg": -5.0,
+"min_twist_deg": -3.0,
+"min_yaw_deg": -4.0,
+"notes": "Cervicothoracic hump tissue wobble only",
+"source": "veterinary_bovine_ref"
+},
+"neck1": {
+"max_pitch_deg": 48.0,
+"max_twist_deg": 18.0,
+"max_yaw_deg": 36.0,
+"min_pitch_deg": -38.0,
+"min_twist_deg": -18.0,
+"min_yaw_deg": -36.0,
+"notes": "Lower cervical (caudal neck base)",
+"source": "provisional_estimate"
+},
+"neck2": {
+"max_pitch_deg": 44.0,
+"max_twist_deg": 20.0,
+"max_yaw_deg": 34.0,
+"min_pitch_deg": -36.0,
+"min_twist_deg": -20.0,
+"min_yaw_deg": -34.0,
+"notes": "Upper cervical",
+"source": "provisional_estimate"
+},
+"pelvis": {
+"max_pitch_deg": 35.0,
+"max_twist_deg": 16.0,
+"max_yaw_deg": 16.0,
+"min_pitch_deg": -35.0,
+"min_twist_deg": -16.0,
+"min_yaw_deg": -16.0,
+"notes": "Pelvic tilt & yaw relative to COM",
+"source": "provisional_estimate"
+},
+"spine1": {
+"max_pitch_deg": 9.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 7.0,
+"min_pitch_deg": -8.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -7.0,
+"notes": "Caudal lumbar segment",
+"source": "provisional_estimate"
+},
+"spine1b": {
+"max_pitch_deg": 9.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 7.0,
+"min_pitch_deg": -8.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -7.0,
+"notes": "Mid lumbar segment",
+"source": "provisional_estimate"
+},
+"spine2": {
+"max_pitch_deg": 8.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -7.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -6.0,
+"notes": "Lumbar-thoracic transition",
+"source": "provisional_estimate"
+},
+"spine2b": {
+"max_pitch_deg": 7.0,
+"max_twist_deg": 5.0,
+"max_yaw_deg": 6.0,
+"min_pitch_deg": -6.0,
+"min_twist_deg": -5.0,
+"min_yaw_deg": -6.0,
+"notes": "Mid thoracic / withers",
+"source": "provisional_estimate"
+},
+"tail1": {
+"max_pitch_deg": 38.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 42.0,
+"min_pitch_deg": -38.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -42.0,
+"notes": "Coccygeal tail segment 1",
+"source": "provisional_estimate"
+},
+"tail2": {
+"max_pitch_deg": 38.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 42.0,
+"min_pitch_deg": -38.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -42.0,
+"notes": "Coccygeal tail segment 2",
+"source": "provisional_estimate"
+},
+"tail3": {
+"max_pitch_deg": 34.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 36.0,
+"min_pitch_deg": -34.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -36.0,
+"notes": "Coccygeal tail segment 3",
+"source": "provisional_estimate"
+},
+"tail4": {
+"max_pitch_deg": 34.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 36.0,
+"min_pitch_deg": -34.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -36.0,
+"notes": "Coccygeal tail segment 4",
+"source": "provisional_estimate"
+},
+"tail5": {
+"max_pitch_deg": 34.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 36.0,
+"min_pitch_deg": -34.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -36.0,
+"notes": "Coccygeal tail segment 5",
+"source": "provisional_estimate"
+},
+"tail6": {
+"max_pitch_deg": 34.0,
+"max_twist_deg": 15.0,
+"max_yaw_deg": 36.0,
+"min_pitch_deg": -34.0,
+"min_twist_deg": -15.0,
+"min_yaw_deg": -36.0,
+"notes": "Coccygeal tail segment 6",
+"source": "provisional_estimate"
+}
+}
+coupled_limits = {
+"fore_clearance": {
+"max_hum_plus_rad_deg": 72.0,
+"source": "veterinary_bovine_ref"
+},
+"hind_reciprocal": {
+"max_discrepancy_deg": 22.0,
+"source": "veterinary_bovine_ref"
+},
+"neck_chain": {
+"bones": ["neck1", "neck2", "head"],
+"max_total_extension_deg": 82.0,
+"max_total_flexion_deg": 102.0,
+"max_total_lateral_deg": 78.0,
+"max_total_twist_deg": 48.0,
+"source": "provisional_estimate"
+},
+"spine_chain": {
+"bones": ["spine1", "spine1b", "spine2", "spine2b", "chest", "chestb"],
+"max_adjacent_pitch_reversal_deg": 10.0,
+"max_adjacent_yaw_reversal_deg": 9.0,
+"max_total_extension_deg": 24.0,
+"max_total_flexion_deg": 30.0,
+"max_total_lateral_deg": 32.0,
+"max_total_twist_deg": 20.0,
+"source": "provisional_estimate"
+}
+}
+body_regions = Array[Dictionary]([{
+"bone_a": "chest",
+"bone_b": "spine2",
+"group": "torso",
+"id": "trunk_thorax",
+"offset_a": Vector3(0, 0.05, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.14,
+"source": "skeleton_rest"
+}, {
+"bone_a": "pelvis",
+"bone_b": "spine1",
+"group": "torso",
+"id": "trunk_pelvis",
+"offset_a": Vector3(0, 0.08, 0),
+"offset_b": Vector3(0, 0.02, 0),
+"radius": 0.135,
+"source": "skeleton_rest"
+}, {
+"bone_a": "chestb",
+"bone_b": "neck1",
+"group": "torso",
+"id": "brisket_mass",
+"offset_a": Vector3(0, 0.04, 0.16),
+"offset_b": Vector3(0, 0.08, 0.16),
+"radius": 0.075,
+"source": "skeleton_rest"
+}, {
+"bone_a": "spine2b",
+"bone_b": "chest",
+"group": "torso",
+"id": "hump_mass",
+"offset_a": Vector3(0, 0.05, -0.18),
+"offset_b": Vector3(0, 0.05, -0.16),
+"radius": 0.085,
+"source": "skeleton_rest"
+}, {
+"bone_a": "neck1",
+"bone_b": "neck2",
+"group": "neck",
+"id": "neck_core",
+"offset_a": Vector3(0, 0.04, 0),
+"offset_b": Vector3(0, 0.12, 0),
+"radius": 0.12,
+"source": "skeleton_rest"
+}, {
+"bone_a": "head",
+"bone_b": "head",
+"group": "head",
+"id": "head_cranium",
+"offset_a": Vector3(0, 0.04, 0),
+"offset_b": Vector3(0, 0.22, 0.06),
+"radius": 0.105,
+"source": "skeleton_rest"
+}, {
+"bone_a": "head",
+"bone_b": "head",
+"group": "head",
+"id": "horn_left",
+"offset_a": Vector3(0.06, 0.1, -0.06),
+"offset_b": Vector3(0.16, 0.26, -0.16),
+"radius": 0.035,
+"source": "skeleton_rest"
+}, {
+"bone_a": "head",
+"bone_b": "head",
+"group": "head",
+"id": "horn_right",
+"offset_a": Vector3(-0.06, 0.1, -0.06),
+"offset_b": Vector3(-0.16, 0.26, -0.16),
+"radius": 0.035,
+"source": "skeleton_rest"
+}, {
+"bone_a": "fN_hum",
+"bone_b": "fN_rad",
+"group": "leg_LF",
+"id": "fore_L_upper",
+"offset_a": Vector3(0, 0, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.065,
+"source": "skeleton_rest"
+}, {
+"bone_a": "fN_rad",
+"bone_b": "fN_hoof",
+"group": "leg_LF",
+"id": "fore_L_lower",
+"offset_a": Vector3(0, 0.04, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.035,
+"source": "skeleton_rest"
+}, {
+"bone_a": "fF_hum",
+"bone_b": "fF_rad",
+"group": "leg_RF",
+"id": "fore_R_upper",
+"offset_a": Vector3(0, 0, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.065,
+"source": "skeleton_rest"
+}, {
+"bone_a": "fF_rad",
+"bone_b": "fF_hoof",
+"group": "leg_RF",
+"id": "fore_R_lower",
+"offset_a": Vector3(0, 0.04, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.035,
+"source": "skeleton_rest"
+}, {
+"bone_a": "hN_fem",
+"bone_b": "hN_tib",
+"group": "leg_LH",
+"id": "hind_L_upper",
+"offset_a": Vector3(0, 0, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.072,
+"source": "skeleton_rest"
+}, {
+"bone_a": "hN_mt",
+"bone_b": "hN_hoof",
+"group": "leg_LH",
+"id": "hind_L_lower",
+"offset_a": Vector3(0, 0, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.035,
+"source": "skeleton_rest"
+}, {
+"bone_a": "hF_fem",
+"bone_b": "hF_tib",
+"group": "leg_RH",
+"id": "hind_R_upper",
+"offset_a": Vector3(0, 0, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.072,
+"source": "skeleton_rest"
+}, {
+"bone_a": "hF_mt",
+"bone_b": "hF_hoof",
+"group": "leg_RH",
+"id": "hind_R_lower",
+"offset_a": Vector3(0, 0, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.035,
+"source": "skeleton_rest"
+}, {
+"bone_a": "tail2",
+"bone_b": "tail5",
+"group": "tail",
+"id": "tail_mid",
+"offset_a": Vector3(0, 0, 0),
+"offset_b": Vector3(0, 0, 0),
+"radius": 0.024,
+"source": "skeleton_rest"
+}])
+segment_masses = {
+"chest": 0.13,
+"chestb": 0.11,
+"fF_rad": 0.015,
+"fN_rad": 0.015,
+"hF_tib": 0.015,
+"hN_tib": 0.015,
+"head": 0.05,
+"hump": 0.04,
+"neck1": 0.06,
+"neck2": 0.04,
+"pelvis": 0.16,
+"spine1": 0.08,
+"spine1b": 0.08,
+"spine2": 0.09,
+"spine2b": 0.1
+}
+physical_limits = {
+"ground_penetration_tol_m": 0.008,
+"max_com_accel_m_s2": 16.0,
+"max_com_speed_m_s": 9.2,
+"max_com_vert_speed_m_s": 4.2,
+"max_duration_s": 12.0,
+"max_joint_omega_deg_s": 680.0,
+"min_duration_s": 0.25,
+"planted_hoof_drift_tol_m": 0.012,
+"rear_com_margin_min_m": -0.18,
+"source": "provisional_estimate",
+"static_com_margin_min_m": -0.035
+}
+calibration_notes = "Kangayam (Stride03 62-bone rig) profile.
+- Hoof sole offset (0.068 skel / 0.1013 m world) and rest joint angles measured from Stride03.glb.
+- Hind hip-hock-hoof range (110-150 deg), fore angle range (128-173 deg), trunk pitch (+-4 deg) calibrated against RTMPose AP-10K C16515.
+- Joint hinge directions and hind reciprocal apparatus (stifle-hock coupling) follow bovine veterinary anatomy.
+- Individual vertebral limits, abduction/twist caps, and speed/acceleration bounds are provisional estimates pending additional Kangayam clips (B35217, C17442)."

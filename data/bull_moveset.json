@@ -118,10 +118,10 @@
         "foot"
       ],
       "sided": true,
-      "windup": 0.41,
-      "active": 0.22,
+      "windup": 0.47,
+      "active": 0.16,
       "recovery": 0.67,
-      "reach": 3.5,
+      "reach": 2.4,
       "angle": 22,
       "stamina": 0.1,
       "tell": "Weight shifts forward onto the forelegs and the hind leg on the player's side cocks.",
@@ -141,7 +141,7 @@
       "chains_into": [
         "charge"
       ],
-      "source": "KICK_ACTIVE 0.41-0.63 s of 1.3 s; box 175 px behind the hips, 55 px wide; cooldown 3.5 s"
+      "source": "KICK_ACTIVE 0.47-0.63 s of 1.3 s, up to 120 px behind the hips on the committed side, cooldown 3.5 s"
     },
     "circle": {
       "phase": [
@@ -345,6 +345,87 @@
         "spin"
       ],
       "source": "TELE 0.5 + ACT 0.55; rider thrown forward along the heading"
+    },
+    "horn_lift": {
+      "phase": [
+        "foot"
+      ],
+      "sided": false,
+      "windup": 0.48,
+      "active": 0.24,
+      "recovery": 0.64,
+      "reach": 1.88,
+      "angle": 19,
+      "stamina": 0.09,
+      "cooldown": 3.8,
+      "tell": "Dips the muzzle between the knees, then drives the horns upward.",
+      "tell_clips": [],
+      "beats": [
+        "approach",
+        "grab",
+        "idle"
+      ],
+      "loses_to": [
+        "dodge_l",
+        "dodge_r",
+        "retreat"
+      ],
+      "chains_into": [],
+      "source": "Procedural BullRig pose driven by BullMoves.strike_tick"
+    },
+    "shoulder_check": {
+      "phase": [
+        "foot"
+      ],
+      "sided": true,
+      "windup": 0.44,
+      "active": 0.23,
+      "recovery": 0.58,
+      "reach": 1.2,
+      "angle": 110,
+      "stamina": 0.08,
+      "cooldown": 3.3,
+      "tell": "Leans away, pins an ear and steps across with the near shoulder.",
+      "tell_clips": [],
+      "beats": [
+        "approach",
+        "grab",
+        "idle"
+      ],
+      "loses_to": [
+        "dodge_l",
+        "dodge_r",
+        "retreat"
+      ],
+      "chains_into": [],
+      "source": "Procedural BullRig pose driven by BullMoves.strike_tick"
+    },
+    "short_rush": {
+      "phase": [
+        "foot"
+      ],
+      "sided": false,
+      "windup": 0.54,
+      "active": 0.94,
+      "recovery": 0.72,
+      "reach": 4.25,
+      "angle": 13,
+      "stamina": 0.15,
+      "cooldown": 4.6,
+      "tell": "Sits back, lowers the horns and bursts forward in a straight line.",
+      "tell_clips": [],
+      "beats": [
+        "approach",
+        "retreat",
+        "grab",
+        "idle"
+      ],
+      "loses_to": [
+        "dodge_l",
+        "dodge_r"
+      ],
+      "chains_into": [],
+      "source": "Procedural BullRig pose driven by BullMoves.strike_tick"
     }
   },
   "payoff": {
@@ -457,6 +538,39 @@
       "lean_l": 0.6,
       "lean_r": 0.6,
       "lean_fwd": -0.8
+    },
+    "horn_lift": {
+      "dodge_l": -0.75,
+      "dodge_r": -0.75,
+      "approach": 0.85,
+      "retreat": -0.65,
+      "grab": 0.7,
+      "lean_l": null,
+      "lean_r": null,
+      "lean_fwd": null,
+      "idle": 0.8
+    },
+    "shoulder_check": {
+      "dodge_l": -0.35,
+      "dodge_r": -0.8,
+      "approach": 0.45,
+      "retreat": -0.6,
+      "grab": 0.96,
+      "lean_l": null,
+      "lean_r": null,
+      "lean_fwd": null,
+      "idle": 0.6
+    },
+    "short_rush": {
+      "dodge_l": -0.9,
+      "dodge_r": -0.9,
+      "approach": 0.8,
+      "retreat": 0.25,
+      "grab": 0.55,
+      "lean_l": null,
+      "lean_r": null,
+      "lean_fwd": null,
+      "idle": 0.94
     }
   },
   "tactics": {
@@ -548,6 +662,16 @@
       "stop": {
         "intelligent": 0.5,
         "cunning": 0.3
+      },
+      "horn_lift": {
+        "bold": 0.55
+      },
+      "shoulder_check": {
+        "cunning": 0.5,
+        "intelligent": 0.3
+      },
+      "short_rush": {
+        "bold": 0.75
       }
     },
     "mood": {
@@ -590,6 +714,16 @@
       "stop": {
         "rage": -0.1,
         "tired": 0.4
+      },
+      "horn_lift": {
+        "rage": 0.4
+      },
+      "shoulder_check": {
+        "rage": 0.25
+      },
+      "short_rush": {
+        "rage": 0.45,
+        "tired": -0.6
       }
     }
   }

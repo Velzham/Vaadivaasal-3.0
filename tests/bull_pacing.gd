@@ -7,7 +7,7 @@ const PROFILES={
 	"bold":{"personality":"fierce","udal":75,"iyal":90,"arivu":40,"uravu":30},
 	"cunning":{"personality":"cunning","udal":60,"iyal":55,"arivu":90,"uravu":40},
 	"calm":{"personality":"iron","udal":70,"iyal":30,"arivu":55,"uravu":80}}
-const ATTACKS=["charge","hook","kick"]
+const ATTACKS=["charge","hook","kick"]+BullMoves.STRIKES
 const CALM=["assess","display","intimidate","rest","evade","search","circle","pivot","calm"]
 var a
 var n=0
@@ -76,6 +76,7 @@ func _physics_process(dt):
 	if st=="hook" and hook_t0>=0.0 and br.gore_open:
 		tells.append(["hook",t-hook_t0])
 		hook_t0=-1.0
+	if st in BullMoves.STRIKES and br.mv.hit and br.mv.et<br.mv.warn+dt:tells.append([st,br.mv.et])
 	if st=="kick" and br.mv.get("hit",false) and br.mv.et<BullMoves.KICK_ACTIVE.x+.01:tells.append(["kick",br.mv.et])
 	if a.launch_t>0 and not launched:
 		hits+=1
