@@ -5,6 +5,7 @@ extends SceneTree
 var gs: Node
 var out_dir: String = ""
 var current: Node = null
+var failures: int = 0
 
 func _initialize():
 	out_dir = OS.get_environment("VV_CAPTURE_DIR")
@@ -37,6 +38,10 @@ func _open_screen(scene_path: String) -> Node:
 		current.queue_free()
 		await _wait_frames(3)
 	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		failures += 1
+		push_error("visual_playthrough: missing scene " + scene_path)
+		return null
 	current = packed.instantiate()
 	root.add_child(current)
 	await _wait_frames(8)
@@ -162,5 +167,5 @@ func _run():
 		current.queue_free()
 		current = null
 	await _wait_frames(8)
-	print("VISUAL PLAYTHROUGH COMPLETE")
-	quit(0)
+	print("VISUAL PLAYTHROUGH COMPLETE failures=", failures)
+	quit(0 if failures == 0 else 1)

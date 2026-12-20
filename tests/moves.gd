@@ -163,8 +163,9 @@ func run_natural(br):
 	# Idle rider, many seeds: moves appear, nothing crashes, the round ends.
 	if a.outcome!="" or t>150.0:
 		print("LOG ",br.log)
-		print("RESULT natural PASS frames ",n," outcome ",a.outcome)
-		quit()
+		var ok=a.outcome!="" and fails.is_empty()
+		print("RESULT natural ","PASS" if ok else "FAIL"," frames ",n," outcome ",a.outcome)
+		quit(0 if ok else 1)
 
 var pw={}
 func run_power(br):

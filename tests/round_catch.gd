@@ -54,5 +54,7 @@ func _process(dt):
    button(br.ev_kind=="" or (br.ev_t>.17 and br.ev_t<.36) or br.ev_t>.55)
  if a.fall_t>0 or a.outcome!="" or n>2600:
   print("END ",mode," ",a.outcome," grips ",a.grips," survived ",br.survived," fall ",a.fall_t," side ",a.side_lock," lowest grip ",snappedf(low,.01)," lean delay ",lean_delay)
-  quit()
+  var ok=(a.grips==0 and not a.caught) if mode=="none" else a.grips>=1
+  print("RESULT round_catch ","PASS" if ok else "FAIL")
+  quit(0 if ok else 1)
  return false

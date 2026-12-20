@@ -142,3 +142,4 @@ func _finalize():
 	ok=ok and r.attack_share<=.35 and r.gap_min>=2.0 and calm_n>=starts.size() and starts.size()>=2
 	if OS.get_environment("DODGE_M") in ["","2.5"] and OS.get_environment("MIX")!="1":ok=ok and hits<=maxi(1,starts.size()/3)
 	print("RESULT ","PASS" if ok else "FAIL")
+	OS.exit_code=0 if ok else 1

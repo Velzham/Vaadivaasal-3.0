@@ -278,4 +278,4 @@ func finish(br,t:float):
 		f=FileAccess.open(out+".json",FileAccess.WRITE)
 		f.store_string(JSON.stringify(m,"  "))
 		f.close()
-	quit()
+	quit(0 if frames>0 else 1)
