@@ -26,20 +26,23 @@ unique: a seed generates its temperament, experience, wins, stamina and
 personality. The soul of the game: *my bull, trained by me, escaped everyone
 today.*
 
-## Colour Palette — Navy-Teal Dawn (working palette)
+## Colour Palette — Sunrise Crimson (working palette, Vi 21 Dec 2026)
 
-| Token | Hex | Role |
-|---|---|---|
-| Navy | `#01204E` | Deep base: night sky, arena shadow, UI surfaces |
-| Teal | `#028391` | Dawn fog, mid-shadow, secondary surfaces |
-| Cream | `#F6DCAC` | Dust, sky glow, primary text on dark |
-| Peach | `#FAA968` | Dawn light, warm mid-tones, skin/hide warmth |
-| Orange-Red | `#F85525` | Signal accent: towel, garland, flags, catch moment, danger |
+Complementary **Crimson x Cyan** plus ancient orange and gold. **Bright
+golden sunrise, not dark.** A big golden sun, luminous bone/ice-cyan world,
+crimson only as accent. Proportions are law:
 
-Mood: fresh dawn over Madurai. Dark navy-teal world, cream dust and peach sky,
-orange-red accents burning against the cool dark. Minimal colours, high
-contrast, saturated accents. This is the elder brother of kuralkalam's Candy
-Pongal Pop — same Pongal family, more heroic.
+- **Maximum:** Bone `#F5EFE0` + Ice Cyan `#18FFFF` / Cyan `#00E5FF`
+  (sky, dust, surfaces, glow).
+- **Supporting:** Ancient Orange `#D2691E` + Antique Gold `#D4AF37`
+  (towel, banners, garland, title, zari, rewards).
+- **Accents only, ~10-20%:** Signal Red `#E10600` + Dark Crimson `#8B0000`
+  (flags, title accents, catch moment, danger, primary action).
+- Ink for text on bone: Blood Black `#1A0505`.
+
+Mood: Pongal sunrise over Madurai — attractive, joyful, heroic. Never a
+dark/black image by default. This replaces Navy-Teal Dawn as the working
+palette (Vi's explicit decision, 21 Dec 2026); see Changelog.
 
 ### Palette MUST stay changeable
 
@@ -50,14 +53,19 @@ Pongal Pop — same Pongal family, more heroic.
 - Switching palette must be a one-file change. A player-selectable theme is a
   future possibility this rule protects.
 
-### Alternate theme — Crimson Noir (documented, not active)
+### Alternate themes (documented, not active)
+
+Navy-Teal Dawn (former working palette): Navy `#01204E`, Teal `#028391`,
+Cream `#F6DCAC`, Peach `#FAA968`, Orange-Red `#F85525`.
+
+Crimson Noir:
 
 Black `#050505`, Blood Black `#1A0505`, Dark Crimson `#8B0000`,
 Signal Red `#E10600`, Hot Kumkum `#FF3D00`, Marigold `#FF9100`,
 Molten Gold `#FFC400`, Neon Paddy `#00E676`, Electric Grape `#7C4DFF`,
 Bone `#F5EFE0`. Batman-Arkham direction: near-monochrome darkness, red/gold
 accents, neon paddy for success, electric grape reserved for legendary.
-Kept as a documented alternate; activating it is Vi's decision.
+Kept as documented alternates in Settings; Sunrise Crimson is the default.
 
 ## Character Style — Bull and Player
 
@@ -69,7 +77,10 @@ Stylised 3D animated-film look for both bull and player:
 - **Eyes:** large, expressive; blink and look-at are part of the style.
 - **Forms:** chunky, readable silhouettes at gameplay distance and speed.
 - **Player (Veeran):** curly black hair, cream shirt, white shorts,
-  orange-red towel streaming. Heroic, not cute-kid (that is kuralkalam).
+  ancient-orange towel streaming. Heroic, not cute-kid (that is kuralkalam).
+  **Normal human ears. No forehead marking / tilak.** In key art and gameplay
+  he **runs beside the bull catching the hump (or horn)** — he does not ride
+  the bull (Vi, 21 Dec 2026).
 - **Bull (Kangayam):** dark smooth hide with soft sheen, large curved horns,
   marigold/kumkum garland, painted horn accents in palette signal colours.
   Each seeded bull differs visibly: coat, markings, horn shape, build,
@@ -83,25 +94,35 @@ Stylised 3D animated-film look for both bull and player:
 
 ## Lighting and Mood
 
-- Dark, minimal, high-contrast, saturated. Dawn arena: deep navy-teal
-  environment, peach-cream dawn glow, dust fog in the light.
-- Strong rim light on bull and player so silhouettes read instantly.
-- Desaturated environment; saturated colour only on accents: garlands,
-  painted horns, towel, flags, UI highlights, catch moment.
-- Dust is a character: bone/cream dust clouds backlit at dawn.
-- Temple gopuram, palms, bamboo barricades, crowd banners as dark shapes
-  against the dawn — Tamil Nadu, always.
+- **Bright golden sunrise.** Big golden sun behind the gopuram, bone/ice-cyan
+  sky and glowing dust, ancient-orange and gold festival colour, crimson/red
+  accents at ~10-20%. High contrast and saturated, but luminous — never dark.
+- Strong warm rim light on bull and player so silhouettes read instantly.
+- Dust is a character: bone/cream dust clouds backlit by the sunrise.
+- Temple gopuram, palms, bamboo barricades, crowd banners in sunrise light —
+  Tamil Nadu, always.
+- Splash placeholder key art (21 Dec 2026, `revamp/art/key_art_sunrise.webp`):
+  player running beside the bull catching the hump, no forehead marking,
+  normal ears. Placeholder composition is approved; final art must match it.
 
 ## UI
 
-- Minimal. Cream/bone text on navy; orange-red for action and danger;
-  gold for rewards, badges and Sandai prices.
+- Minimal and bright. Blood-black ink text on bone; ice-cyan surfaces;
+  signal red / dark crimson for primary action and danger (accent only);
+  antique gold for rewards, badges and Sandai prices; ancient orange for
+  supporting highlights.
 - Gold-only zari embroidery accents (Kanchipuram silk) for premium surfaces:
   badges, bull profile cards, Sandai. No red in the zari.
 - Spacious layouts, everything has its place, no congestion. Tamil first,
   English supporting.
 - Bull profile card is a hero surface: seed personality, temperament,
   stamina, wins, stars — the bull as a character, not a stat block.
+- **Flow (Vi, 21 Dec 2026):** Choose Calf is a ONE-TIME first-login
+  cutscene — splash, then a POV grazing field: you stand in the grass,
+  exactly two calves run toward you, you choose one and it joins you.
+  Returning players go splash -> main screen directly with their bull and
+  ratings; the choose-calf screen never appears again (dev reset in
+  Settings only). Future: small rigged calves exactly like the concept.
 
 ## Performance Budget
 
@@ -122,3 +143,9 @@ Stylised 3D animated-film look for both bull and player:
 - 21 Dec 2026 — Art bible created by Vi's direction. Navy-Teal Dawn adopted
   as working palette (changeable via tokens); Crimson Noir documented as
   alternate. Stylised animated-film skin texture for bull and player.
+- 21 Dec 2026 — Vi changed the working palette to Sunrise Crimson
+  (complementary Crimson x Cyan + ancient orange + gold, bright golden
+  sunrise, bone/ice-cyan maximum, crimson ~10-20% accent). Navy-Teal Dawn
+  demoted to alternate. Player: runs beside bull catching hump, no forehead
+  marking, normal ears. Choose Calf is a one-time POV first-login cutscene
+  with exactly two calves running toward the player.

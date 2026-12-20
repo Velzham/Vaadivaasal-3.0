@@ -17,7 +17,7 @@ func run_all() -> void:
 	await process_frame
 	for screen_name in ["splash", "home", "choose_calf", "bull_profile", "training", "arena_select", "sandai", "profile", "settings"]:
 		router.show_screen(screen_name, {"calf": RevampData.calves(1)[0], "mode": "owner"}, false)
-		for i in 8:
+		for i in 90:
 			await process_frame
 		var img := root.get_texture().get_image()
 		img.save_png("/tmp/vv-screens/%s.png" % screen_name)

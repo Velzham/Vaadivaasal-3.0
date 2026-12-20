@@ -24,6 +24,15 @@ func run_all() -> void:
 	root.add_child(router)
 	await process_frame
 	check("starts on splash", router.current_screen_name() == "splash", router.current_screen_name())
+	check("default palette Sunrise Crimson", root.get_node("RevampTheme").tokens.theme_name == "Sunrise Crimson")
+	var Journey = load("res://revamp/data/journey_state.gd")
+	Journey.reset_for_dev()
+	check("first run before choosing", Journey.is_first_run())
+	Journey.choose_calf(RevampData.calves(2)[1])
+	check("returning after choosing", not Journey.is_first_run())
+	check("chosen calf persisted in memory", int(Journey.chosen_calf().seed) == int(RevampData.calves(2)[1].seed))
+	Journey.reset_for_dev()
+	check("dev reset restores first run", Journey.is_first_run())
 	for screen_name in ["home", "choose_calf", "bull_profile", "training", "arena_select", "sandai", "profile", "settings"]:
 		router.show_screen(screen_name, {"calf": RevampData.calves(1)[0], "mode": "owner"})
 		await process_frame
@@ -35,10 +44,13 @@ func run_all() -> void:
 	root.get_node("RevampTheme").toggle_theme()
 	await process_frame
 	await process_frame
+	check("palette switch to Navy-Teal Dawn", root.get_node("RevampTheme").tokens.theme_name == "Navy-Teal Dawn")
+	root.get_node("RevampTheme").toggle_theme()
+	await process_frame
 	check("palette switch to Crimson Noir", root.get_node("RevampTheme").tokens.theme_name == "Crimson Noir")
 	root.get_node("RevampTheme").toggle_theme()
 	await process_frame
-	check("palette switch back", root.get_node("RevampTheme").tokens.theme_name == "Navy-Teal Dawn")
+	check("palette switch back to Sunrise Crimson", root.get_node("RevampTheme").tokens.theme_name == "Sunrise Crimson")
 	check("seeded calves deterministic", RevampData.calves(3)[0].seed == RevampData.calves(3)[0].seed)
 	print("RESULT " + ("PASS" if fails.is_empty() else "FAIL %s" % str(fails)))
 	quit(0 if fails.is_empty() else 1)

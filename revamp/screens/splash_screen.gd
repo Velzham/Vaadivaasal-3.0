@@ -1,17 +1,19 @@
 extends RevampScreen
-## Splash / Title — poster composition over key art (ART_BIBLE).
+## Splash / Title — poster composition over sunrise key art (ART_BIBLE).
+## Placeholder key art (Vi, 21 Dec 2026): player runs BESIDE the bull
+## catching the hump, no forehead marking, normal human ears.
+## Flow: first run -> grazing POV choose-calf cutscene (one time only);
+## returning player -> home directly with their bull and ratings.
+
+const Journey = preload("res://revamp/data/journey_state.gd")
 
 func _init() -> void:
 	use_key_art = true
-	key_art_dim = 0.22
+	key_art_dim = 0.06
 
 func build_screen() -> void:
-	var top := VBoxContainer.new()
-	top.add_theme_constant_override("separation", 2)
-	top.add_child(RevampUI.label("வாடிவாசல்", 92, "text", true))
-	top.add_child(RevampUI.label("V A A D I V A A S A L", 58, "gold", true))
-	top.add_child(RevampUI.label("JALLIKATTU · PONGAL · 3.0", 24, "warm", true))
-	content.add_child(top)
+	var first_run: bool = Journey.is_first_run()
+	# Title lives in the placeholder key art itself; UI stays out of its way.
 	var expand := Control.new()
 	expand.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(expand)
@@ -20,14 +22,18 @@ func build_screen() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	content.add_child(row)
-	var play := RevampUI.button("▶  Enter the Arena", true, 78)
-	play.custom_minimum_size = Vector2(430, 78)
+	var play := RevampUI.button("▶  Begin — Choose Your Calf" if first_run else "▶  Enter the Arena", true, 78)
+	play.custom_minimum_size = Vector2(520, 78)
 	play.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	play.pressed.connect(func() -> void: nav("home"))
+	if first_run:
+		play.pressed.connect(func() -> void: nav("choose_calf"))
+	else:
+		var calf: Dictionary = Journey.chosen_calf()
+		play.pressed.connect(func() -> void: nav("home", {"calf": calf, "_replace": true}))
 	row.add_child(play)
-	var choose := RevampUI.button("Choose Your Calf", false, 78)
-	choose.custom_minimum_size = Vector2(360, 78)
-	choose.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	choose.pressed.connect(func() -> void: nav("choose_calf"))
-	row.add_child(choose)
+	if not first_run:
+		var calf2: Dictionary = Journey.chosen_calf()
+		var welcome := RevampUI.label("Welcome back — %s is waiting." % str(calf2.get("name", "your bull")), 22, "text", true)
+		welcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(welcome)
 	content.add_child(RevampUI.label("Velzham Game Studio", 17, "muted"))

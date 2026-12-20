@@ -12,7 +12,11 @@ everyone today.*
 
 ## Core Loop
 
-Choose calf → train → enter arenas → earn stars, badges, coins → Sandai
+First login only: splash → POV grazing field, two calves run toward you,
+choose one and it joins you → home. Returning players: splash → home
+directly with their bull and ratings (Vi, 21 Dec 2026).
+
+Choose calf (once) → train → enter arenas → earn stars, badges, coins → Sandai
 market → better bull, better gear → bigger arenas.
 
 Two mirrored ways to play, one progression economy:
@@ -33,8 +37,9 @@ Player skills grow the same way: grip, dodge, stamina, reading the bull.
 
 ## Systems
 
-- **Training:** grass-field practice becomes training — stamina runs, gate
-  rush, grip resistance — each raising specific skills for bull or player.
+- **Training:** the main arena itself is the training ground (same gate and
+  barricades, morning session) for bull AND player — Sprint Run beside the
+  bull, Hump Hold, Dodge Drill, Feed and Care.
 - **Arenas & tournaments:** local ladder, village → town → Alanganallur-level.
   Badges, stars, levels for both roles.
 - **Sandai (market):** buy/sell bulls, accessories for bull and player,
@@ -64,3 +69,5 @@ Player skills grow the same way: grip, dodge, stamina, reading the bull.
 ## Changelog
 
 - 21 Dec 2026 — Design doc created from Vi's revamp vision.
+- 21 Dec 2026 — Choose Calf is a one-time POV first-login cutscene (two calves); returning players skip it.
+- 21 Dec 2026 — Training happens in the main arena itself (same gate/barricades, morning session) for bull and player: Sprint Run beside bull, Hump Hold, Dodge Drill, Feed and Care.

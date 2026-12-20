@@ -7,12 +7,12 @@ signal navigate(screen_name: String, params: Dictionary)
 signal go_back
 signal launch_arena(mode: String)
 
-const KEY_ART := preload("res://revamp/art/key_art.webp")
+const KEY_ART := preload("res://revamp/art/key_art_sunrise.webp")
 
 var params: Dictionary = {}
 var content: VBoxContainer
 var use_key_art: bool = false
-var key_art_dim: float = 0.35
+var key_art_dim: float = 0.10
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -34,7 +34,7 @@ func _ready() -> void:
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 		var glow := ColorRect.new()
-		glow.color = Color(RevampTheme.color("secondary"), 0.35)
+		glow.color = Color(RevampTheme.color("secondary"), 0.16)
 		glow.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		glow.offset_bottom = 240
 		add_child(glow)

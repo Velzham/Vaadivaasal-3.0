@@ -23,6 +23,10 @@ func _ready() -> void:
 	show_screen("splash", {}, false)
 
 func show_screen(screen_name: String, params: Dictionary = {}, push: bool = true) -> void:
+	if params.get("_replace", false):
+		params = params.duplicate()
+		params.erase("_replace")
+		push = false
 	if not SCREEN_SCRIPTS.has(screen_name):
 		push_warning("Unknown revamp screen: " + screen_name)
 		return

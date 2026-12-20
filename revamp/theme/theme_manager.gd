@@ -1,25 +1,33 @@
 extends Node
 ## Autoload "RevampTheme": owns the active palette tokens and builds the
 ## Godot Theme for revamp screens. One-file palette switch (ART_BIBLE rule).
+## Default is Sunrise Crimson (Vi, 21 Dec 2026); old themes stay as alternates.
 
 signal theme_changed(theme_name: String)
 
-var tokens: VVPaletteTokens = VVPaletteTokens.navy_teal_dawn()
+const THEME_ORDER: Array[String] = ["Sunrise Crimson", "Navy-Teal Dawn", "Crimson Noir"]
+
+var tokens: VVPaletteTokens = VVPaletteTokens.sunrise_crimson()
 
 func color(token: String) -> Color:
 	return tokens.color(token)
 
 func set_theme_by_name(theme_name: String) -> void:
-	if theme_name == "Crimson Noir":
-		tokens = VVPaletteTokens.crimson_noir()
-	else:
-		tokens = VVPaletteTokens.navy_teal_dawn()
+	match theme_name:
+		"Navy-Teal Dawn":
+			tokens = VVPaletteTokens.navy_teal_dawn()
+		"Crimson Noir":
+			tokens = VVPaletteTokens.crimson_noir()
+		_:
+			tokens = VVPaletteTokens.sunrise_crimson()
 	theme_changed.emit(tokens.theme_name)
 
 func toggle_theme() -> void:
-	set_theme_by_name("Crimson Noir" if tokens.theme_name != "Crimson Noir" else "Navy-Teal Dawn")
+	# Cycles Sunrise Crimson -> Navy-Teal Dawn -> Crimson Noir -> Sunrise...
+	var idx := THEME_ORDER.find(tokens.theme_name)
+	set_theme_by_name(THEME_ORDER[(idx + 1) % THEME_ORDER.size()])
 
-func panel_style(bg_token: String = "card", border_token: String = "gold", radius: int = 16, border_w: int = 2) -> StyleBoxFlat:
+func panel_style(bg_token: String, border_token: String, radius: int = 16, border_w: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = color(bg_token)
 	sb.border_color = Color(color(border_token), 0.85)

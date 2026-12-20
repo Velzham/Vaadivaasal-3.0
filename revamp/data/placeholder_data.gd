@@ -23,6 +23,8 @@ static func calves(count: int = 6) -> Array[Dictionary]:
 			"speed": rng.randi_range(35, 95),
 			"strength": rng.randi_range(35, 95),
 			"intelligence": rng.randi_range(30, 95),
+			"breed": "Kangayam Bull",
+			"age": 3,
 			"wins": 0,
 			"stars": 0,
 			"level": 1,
@@ -31,7 +33,7 @@ static func calves(count: int = 6) -> Array[Dictionary]:
 	return out
 
 static func player_profile() -> Dictionary:
-	return {"name": "Veeran", "village": "Alanganallur", "level": 1, "stars": 0, "badges": 0, "coins": 1250,
+	return {"name": "Veeran", "village": "Alanganallur", "level": 1, "stars": 0, "badges": 0, "coins": 1250, "gems": 0, "xp": 35, "xp_next": 100,
 		"grip": 42, "dodge": 38, "stamina": 45, "reading": 36}
 
 static func arenas() -> Array[Dictionary]:
@@ -42,11 +44,12 @@ static func arenas() -> Array[Dictionary]:
 	]
 
 static func training_drills() -> Array[Dictionary]:
+	# Main arena = training ground for bull AND player (Vi, 21 Dec 2026).
 	return [
-		{"name": "Stamina Run", "skill": "Stamina", "desc": "Grass-field laps at dawn."},
-		{"name": "Gate Rush", "skill": "Speed", "desc": "Explode out of the vaadivaasal gate."},
-		{"name": "Grip Resistance", "skill": "Strength", "desc": "Shake the grip, keep the pride."},
-		{"name": "Reading the Bull", "skill": "Player", "desc": "Veeran learns tells and feints."},
+		{"name": "Sprint Run", "icon": "💨", "who": "Bull + Player", "skill": "Speed · Stamina", "desc": "Run beside your bull down the arena lane, gate to barricade."},
+		{"name": "Hump Hold", "icon": "🤲", "who": "Bull + Player", "skill": "Strength · Grip", "desc": "Catch the hump at the gate and hold while the bull shakes."},
+		{"name": "Dodge Drill", "icon": "🌀", "who": "Player", "skill": "Dodge · Reading", "desc": "Veeran reads the charge and dodges between the barricades."},
+		{"name": "Feed and Care", "icon": "🌾", "who": "Bull + Player", "skill": "Bond · Stamina", "desc": "Feed, groom and calm your bull in the arena shade."},
 	]
 
 static func market_items() -> Array[Dictionary]:
@@ -57,3 +60,6 @@ static func market_items() -> Array[Dictionary]:
 		{"name": "Signal Towel", "kind": "Player accessory", "price": 200},
 		{"name": "Grip Gloves", "kind": "Player accessory", "price": 350},
 	]
+
+static func daily_quest() -> Dictionary:
+	return {"title": "Hold the Bull for 8 sec", "progress": 3, "goal": 8, "reward": 50}

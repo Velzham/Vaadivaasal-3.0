@@ -10,7 +10,7 @@ static func label(text: String, size: int = 22, token: String = "text", bold: bo
 	l.add_theme_color_override("font_color", RevampTheme.color(token))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if bold:
-		l.add_theme_color_override("font_shadow_color", Color(RevampTheme.color("base"), 0.9))
+		l.add_theme_color_override("font_shadow_color", Color(RevampTheme.color("shadow"), 0.55))
 		l.add_theme_constant_override("shadow_offset_x", 2)
 		l.add_theme_constant_override("shadow_offset_y", 2)
 	return l
@@ -27,8 +27,9 @@ static func button(text: String, primary: bool = false, min_height: int = 64) ->
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("focus", hover)
-	b.add_theme_color_override("font_color", RevampTheme.color("text"))
-	b.add_theme_color_override("font_pressed_color", RevampTheme.color("base"))
+	b.add_theme_color_override("font_color", RevampTheme.color("on_accent") if primary else RevampTheme.color("text"))
+	b.add_theme_color_override("font_hover_color", RevampTheme.color("on_accent") if primary else RevampTheme.color("text"))
+	b.add_theme_color_override("font_pressed_color", RevampTheme.color("text"))
 	b.add_theme_font_size_override("font_size", 24)
 	return b
 
@@ -92,7 +93,7 @@ static func stat_bar(stat_name: String, value: int) -> VBoxContainer:
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 14)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(RevampTheme.color("base"), 0.85)
+	bg.bg_color = Color(RevampTheme.color("secondary"), 0.22)
 	bg.set_corner_radius_all(7)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = RevampTheme.color("accent") if value < 50 else RevampTheme.color("gold")
@@ -106,7 +107,9 @@ static func chip(text: String, token: String = "secondary") -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	p.add_theme_stylebox_override("panel", RevampTheme.panel_style(token, "gold", 999, 1))
-	p.add_child(label(text, 18, "text", true))
+	var l := label(text, 18, "on_accent" if token in ["accent", "danger", "crimson"] else "text", true)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	p.add_child(l)
 	return p
 
 static func spacer(height: int = 16) -> Control:
