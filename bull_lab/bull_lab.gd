@@ -154,6 +154,7 @@ void fragment(){
 func _spawn_bull():
 	bull=load("res://Stride03.glb").instantiate()
 	add_child(bull)
+	CharacterSkin.apply_bull(bull)
 	bull.scale=Vector3.ONE*SCALE
 	sk=bull.find_child("Skeleton3D",true,false)
 	rig=BullRig.new()
@@ -178,9 +179,7 @@ func _place_bull():
 func _spawn_human():
 	human=load("res://Veeran.glb").instantiate()
 	add_child(human)
-	var skin=ShaderMaterial.new()
-	skin.shader=load("res://skin.gdshader")
-	for mi in human.find_children("*","MeshInstance3D",true,false):mi.material_override=skin
+	CharacterSkin.apply_player(human)
 	human_anim=human.find_child("AnimationPlayer",true,false)
 	for a in ["Idle","Walk","Jog_Fwd","Sprint"]:
 		if human_anim.has_animation(a):human_anim.get_animation(a).loop_mode=Animation.LOOP_LINEAR

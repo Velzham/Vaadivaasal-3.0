@@ -24,6 +24,17 @@ extends Resource
 @export var ice: Color = Color("#18ffff")         # ice cyan, dominant with bone
 @export var on_accent: Color = Color("#f5efe0")   # bone text on red/crimson
 @export var shadow: Color = Color("#8b0000")      # title shadow on bright art
+# Character tokens (stylised skin/hide, docs/ART_BIBLE.md character section;
+# player reference Vi 21 Dec 2026). Same character tones in every theme.
+@export var bull_hide: Color = Color("#5a4636")       # Kangayam flank, dark smooth hide
+@export var bull_hide_dark: Color = Color("#33261d")  # cape/hump/head, leg points
+@export var bull_hide_light: Color = Color("#a07c5a") # muzzle, belly, forehead
+@export var bull_horn: Color = Color("#e8dcc0")       # bone horn
+@export var player_skin: Color = Color("#6e452a")     # warm brown skin
+@export var player_cloth: Color = Color("#141210")    # black tank + shorts
+@export var player_hair: Color = Color("#17120e")     # curly hair / moustache
+@export var dust: Color = Color("#c99a63")            # arena dust on skin/cloth/legs
+@export var marigold: Color = Color("#f59b1d")        # garland flowers
 
 func color(token: String) -> Color:
 	match token:
@@ -44,6 +55,15 @@ func color(token: String) -> Color:
 		"shadow": return shadow
 		"card": return Color(base).lerp(ice, 0.08)
 		"card_alt": return Color(base).lerp(secondary, 0.16)
+		"bull_hide": return bull_hide
+		"bull_hide_dark": return bull_hide_dark
+		"bull_hide_light": return bull_hide_light
+		"bull_horn": return bull_horn
+		"player_skin": return player_skin
+		"player_cloth": return player_cloth
+		"player_hair": return player_hair
+		"dust": return dust
+		"marigold": return marigold
 		_: return text
 
 static func sunrise_crimson() -> VVPaletteTokens:

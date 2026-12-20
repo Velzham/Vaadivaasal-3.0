@@ -111,6 +111,7 @@ func _build_viewport():
 		bull_node = load("res://Stride03.glb").instantiate()
 		bull_node.scale = Vector3.ONE * 1.12
 		pivot.add_child(bull_node)
+		CharacterSkin.apply_bull(bull_node)
 		anim = bull_node.get_node_or_null("AnimationPlayer")
 		if anim:
 			for a in anim.get_animation_list():
@@ -137,7 +138,7 @@ func _update_camera():
 	cam.look_at_from_position(Vector3(0, h, zoom_dist), Vector3(0, 0.92, 0))
 
 func set_bull_stats(b: Dictionary):
-	# Subtle scale nuance by Udal (0.98..1.16) without modifying Stride03 materials
+	# Subtle scale nuance by Udal (0.98..1.16); materials via CharacterSkin
 	if bull_node == null or b.is_empty():
 		return
 	var udal := float(b.get("udal", 50))

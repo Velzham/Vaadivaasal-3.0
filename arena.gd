@@ -1042,9 +1042,11 @@ func horn_tick(dt:float,move:Vector2,pressed:bool):
  horn_weight=smoothstep(0,1,clampf(minf(.93-horn_left,horn_left)/.19,0,1))
 
 func skin_fix():
- var sk=ShaderMaterial.new()
- sk.shader=load("res://skin.gdshader") if ResourceLoader.exists("res://skin.gdshader") else null
- for mi in veeran.find_children("*","MeshInstance3D",true,false):mi.material_override=sk
+ # Stylised animated-film reskin (docs/ART_BIBLE.md, docs/RIG_AUDIT.md):
+ # procedural vertex-colour repaint + wrap/rim shader, garland/bandana.
+ # Rig, Bull Engine and blend shapes untouched.
+ CharacterSkin.apply_bull(bull)
+ CharacterSkin.apply_player(veeran)
 
 func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot:bool=false,tint:Color=Color(.93,.66,.38)):
  var d=GPUParticles3D.new()

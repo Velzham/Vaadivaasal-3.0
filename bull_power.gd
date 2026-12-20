@@ -36,6 +36,7 @@ var rig:BroadcastCam
 func setup(bull:Node3D,tex:Texture2D):
 	var best=0
 	for m in bull.find_children("*","MeshInstance3D",true,false):
+		if not m.mesh is ArrayMesh:continue # garland/accessory primitives
 		var n=0
 		for s in m.mesh.get_surface_count():n+=m.mesh.surface_get_array_len(s)
 		if n>best:

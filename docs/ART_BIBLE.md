@@ -76,11 +76,17 @@ Stylised 3D animated-film look for both bull and player:
   (Texture of the skin, not the colour of the skin.)
 - **Eyes:** large, expressive; blink and look-at are part of the style.
 - **Forms:** chunky, readable silhouettes at gameplay distance and speed.
-- **Player (Veeran):** curly black hair, cream shirt, white shorts,
-  ancient-orange towel streaming. Heroic, not cute-kid (that is kuralkalam).
-  **Normal human ears. No forehead marking / tilak.** In key art and gameplay
-  he **runs beside the bull catching the hump (or horn)** — he does not ride
-  the bull (Vi, 21 Dec 2026).
+- **Player (Veeran):** per Vi's reference photo (21 Dec 2026,
+  `docs/northstar/player-reference.jpg`, supersedes the earlier curly-hair /
+  cream-shirt / white-shorts / orange-towel look): muscular adult Tamil
+  player, moustache, black-white zebra bandana headband (knot + tails at
+  back), black sleeveless tank, black shorts, barefoot, dust on clothes and
+  skin, thin necklace, wrist band. Heroic, not cute-kid (that is
+  kuralkalam). **Normal human ears. No forehead marking / tilak.** In key
+  art and gameplay he **runs beside the bull catching the hump (or horn)** —
+  he does not ride the bull (Vi, 21 Dec 2026). Skin texture stays stylised
+  animated-film (smooth matte, soft subsurface, expressive eyes), never
+  photoreal like the reference photo itself.
 - **Bull (Kangayam):** dark smooth hide with soft sheen, large curved horns,
   marigold/kumkum garland, painted horn accents in palette signal colours.
   Each seeded bull differs visibly: coat, markings, horn shape, build,
@@ -143,6 +149,12 @@ Stylised 3D animated-film look for both bull and player:
 - 21 Dec 2026 — Art bible created by Vi's direction. Navy-Teal Dawn adopted
   as working palette (changeable via tokens); Crimson Noir documented as
   alternate. Stylised animated-film skin texture for bull and player.
+- 21 Dec 2026 — Vi's player reference photo supersedes the earlier player
+  look: muscular adult, moustache, zebra bandana, black tank + black shorts,
+  barefoot, dust, necklace, wrist band (see Character Style; reference at
+  `docs/northstar/player-reference.jpg`). Bull style unchanged. Stylised
+  reskin + rig audit implemented same day (`revamp/skin/character_skin.gd`,
+  `docs/RIG_AUDIT.md`).
 - 21 Dec 2026 — Vi changed the working palette to Sunrise Crimson
   (complementary Crimson x Cyan + ancient orange + gold, bright golden
   sunrise, bone/ice-cyan maximum, crimson ~10-20% accent). Navy-Teal Dawn
