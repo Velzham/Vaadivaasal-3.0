@@ -253,8 +253,8 @@ func field():
  sun.shadow_enabled=true
  sun.directional_shadow_max_distance=60
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
- sun.shadow_bias=0.018
- sun.shadow_normal_bias=0.35
+ sun.shadow_bias=0.03
+ sun.shadow_normal_bias=0.65
  add_child(camera)
  rig=BroadcastCam.new(camera)
  var ground=box(Vector3(0,-0.1,0),Vector3(76,.2,52),tok("gold"))

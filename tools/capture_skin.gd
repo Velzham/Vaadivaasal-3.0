@@ -34,6 +34,8 @@ func run_all() -> void:
 	sun.light_color = pal.color("gold").lerp(Color.WHITE, 0.55)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 0.65
 	root.add_child(sun)
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -85,6 +87,18 @@ func run_all() -> void:
 	for i in 12:
 		await process_frame
 	await shot("skin_player_face")
+	# Player face close-up (round 2): bandana cloth, eyes, moustache, scoop.
+	cam.fov = 30.0
+	cam.look_at_from_position(Vector3(1.52, 1.74, 1.42), Vector3(1.35, 1.66, 0.55))
+	for i in 12:
+		await process_frame
+	await shot("skin_player_face_close")
+	cam.fov = 38.0
+	# Bull body side: cape gradient, flank, garland, dust socks.
+	cam.look_at_from_position(Vector3(-2.7, 1.20, 0.75), Vector3(0.0, 0.78, 0.0))
+	for i in 12:
+		await process_frame
+	await shot("skin_bull_body")
 	# Player back three-quarter: bandana knot/tails.
 	veeran.rotation.y = deg_to_rad(155.0)
 	cam.look_at_from_position(Vector3(1.9, 1.5, 2.2), Vector3(1.35, 1.25, 0.55))

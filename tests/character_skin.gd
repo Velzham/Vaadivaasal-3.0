@@ -21,7 +21,8 @@ func _process(_dt: float) -> bool:
 func run_all() -> void:
 	var pal = root.get_node("RevampTheme").tokens
 	for tok in ["bull_hide", "bull_hide_dark", "bull_hide_light", "bull_horn",
-			"player_skin", "player_cloth", "player_hair", "dust", "marigold"]:
+			"player_skin", "player_skin_light", "player_cloth", "player_hair",
+			"dust", "marigold"]:
 		check("token " + tok, pal.color(tok) != pal.color("text") or tok == "player_hair")
 
 	var bull = load("res://Stride03.glb").instantiate()
@@ -43,6 +44,16 @@ func run_all() -> void:
 	body.set_blend_shape_value(0, 0.5)
 	check("bull blend shape settable", absf(body.get_blend_shape_value(0) - 0.5) < 0.001)
 	check("bull stylised material", body.material_override is ShaderMaterial)
+	# Round 2: zone-mask textures drive bull albedo (smooth boundaries).
+	var bmat := body.material_override as ShaderMaterial
+	check("bull mask mode", bmat.get_shader_parameter("use_mask") == 1.0)
+	check("bull mask_a bound", bmat.get_shader_parameter("mask_a") is Texture2D)
+	check("bull mask_b bound", bmat.get_shader_parameter("mask_b") is Texture2D)
+	var barr := body.mesh.surface_get_arrays(0)
+	var bverts: PackedVector3Array = barr[Mesh.ARRAY_VERTEX]
+	var bidx: PackedInt32Array = barr[Mesh.ARRAY_INDEX]
+	print("bull verts=", bverts.size(), " tris=", bidx.size() / 3)
+	check("bull not subdivided (62k tris)", bidx.size() / 3 == 61924, str(bidx.size() / 3))
 	var eye: MeshInstance3D = bull.find_child("Eye_L", true, false)
 	check("bull eye surfaces reskinned", eye != null and eye.get_surface_override_material(1) != null)
 	check("garland attached", bull.find_child("VV_Garland", true, false) != null)
@@ -62,6 +73,36 @@ func run_all() -> void:
 	CharacterSkin.apply_player(veeran)
 	var pbody: MeshInstance3D = veeran.find_child("SuperHero_Male", true, false)
 	check("player stylised material", pbody != null and pbody.material_override is ShaderMaterial)
+	# Round 2: midpoint + adaptive boundary subdivision, analytic paint.
+	var parr := pbody.mesh.surface_get_arrays(0)
+	var pverts: PackedVector3Array = parr[Mesh.ARRAY_VERTEX]
+	var pidx: PackedInt32Array = parr[Mesh.ARRAY_INDEX]
+	var pnor: PackedVector3Array = parr[Mesh.ARRAY_NORMAL]
+	var pw: PackedFloat32Array = parr[Mesh.ARRAY_WEIGHTS]
+	print("player verts=", pverts.size(), " tris=", pidx.size() / 3)
+	check("player subdivided", pidx.size() / 3 > 72000, str(pidx.size() / 3))
+	var weights_ok := true
+	var normals_ok := true
+	var finite_ok := true
+	for v in range(0, pverts.size(), 97):
+		var sum := 0.0
+		for k in 4:
+			sum += pw[v * 4 + k]
+		if absf(sum - 1.0) > 0.01:
+			weights_ok = false
+		if absf(pnor[v].length() - 1.0) > 0.01:
+			normals_ok = false
+		if not pverts[v].is_finite():
+			finite_ok = false
+	check("player weights renormalised", weights_ok)
+	check("player normals unit", normals_ok)
+	check("player verts finite", finite_ok)
+	# Cached mesh is shared by a second instance (build once per palette).
+	var veeran2 = load("res://Veeran.glb").instantiate()
+	root.add_child(veeran2)
+	CharacterSkin.apply_player(veeran2)
+	var pbody2: MeshInstance3D = veeran2.find_child("SuperHero_Male", true, false)
+	check("player mesh cached/shared", pbody2.mesh == pbody.mesh)
 	for acc in ["VV_Bandana", "VV_Face", "VV_Necklace", "VV_WristBand"]:
 		check("accessory " + acc, veeran.find_child(acc, true, false) != null)
 	var ua := vsk.find_bone("upperarm_l")

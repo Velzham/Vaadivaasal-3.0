@@ -92,3 +92,71 @@ gl_compatibility) + `tests/character_skin.gd`.
   `revamp/theme/palette_tokens.gd` (`bull_hide*`, `bull_horn`,
   `player_skin/cloth/hair`, `dust`, `marigold`) — no hardcoded palette.
 - Legacy `skin.gdshader` is no longer referenced by arena/bull lab.
+
+## Round 2 (21 Dec 2026, Vi rejected round 1: blocky, not reference texture)
+
+Measured root causes (GLB inspection, not opinion):
+
+- **Not low-poly.** Bull body 37,447 verts / 61,924 tris, edge median
+  1.2 cm, smooth normals, 0 hard-edge positions. Player 13,364 / 18,078,
+  head alone ~6,641 tris, skin normals smooth (372 hard-edge positions,
+  all cloth/hair). Subdividing the bull would quadruple cost and endanger
+  its 36 blend shapes for nothing; it is not subdivided.
+- **Paint boundaries at triangle resolution.** Player chest-front edges
+  run to 12 cm (p90), so the round-1 tank neckline was a zigzag. Player
+  UVs cannot carry a texture: UV triangle area sums to 10.2x the atlas
+  (massive overlap, 1,440 zero-area UV tris). Bull UVs are a proper atlas
+  (area sum 0.412).
+- **Round 1 threw away bull surface detail** (flat vertex colour +
+  floored-hash speckle per 2 cm cell = faceted clay) and lit both with an
+  unlit fresnel emission rim + GGX streaks, flattening form.
+- **Accessories read as primitives** (thin zebra ring vs the reference
+  wide head cloth, bead eyes, slug moustache, candy-bead garland), and
+  the shoulder towel / dhoti skirt / hair volume fought the reference.
+
+Fixes shipped:
+
+- Bull: zone weights baked to `revamp/skin/bull_mask_a/b.png` (1024,
+  `tools/gen_skin_masks.py`, offline numpy/Pillow) — cape/muzzle/belly/
+  horn-band/dust gradients, Laplacian cavity AO, roughness variation at
+  ~3 mm texels. Shader mixes palette-token colours by weight, so the
+  palette stays one-file changeable. Normals blended 15% to welded smooth.
+- Player: one midpoint subdivision level (18k -> 72k tris) + two adaptive
+  levels only on paint-boundary triangles (79,110 tris total, cached per
+  palette, weights merged top-4 + renormalised), analytic paint (scoop
+  neckline/armhole curves, hairline, lips, dust patches, fold AO), Taubin
+  smoothing (welded, masked: fingers/toes frozen, face gentle), towel and
+  belt knot buried in rest pose (single-bone weighted), dhoti tapered +
+  hem lifted/notched toward shorts, hair volume shrunk under the bandana.
+  Authored sculpt normals kept (welded area-weighted normals zigzag with
+  retopology diagonal flips and print a herringbone pattern — measured
+  with blend 0 vs 1 captures; cloth blends 30%, skin 12%).
+- Shader: custom `light()` — wrap diffuse, backlight subsurface
+  approximation, broad matte sheen, light-gated rim, bone ambient fill
+  (custom light() drops the environment ambient term in gl_compatibility).
+- Accessories: wide slanted zebra ribbon bandana + knot + curved tails,
+  almond eyes (iris/pupil/catchlight), thick brows, wide moustache,
+  scalloped marigold garland (38 flowers) + 5 gold bells, bull eye glints.
+- Arena/capture sun shadow bias 0.018/0.35 -> 0.03/0.65 (dense subdivided
+  mesh shadow acne).
+
+Remaining gaps / exact asset spec if Vi wants closer than this:
+
+1. **Player face** is still primitive-feature close-up (disc brows/
+   moustache, googly tendency, long face, painted mouth geometry). Proper
+   fix is a new head/face mesh or sculpt: ~8-12k tris head with modelled
+   eyelids/brows/lips, clean UV atlas (single non-overlapping 0-1 layout,
+   head island >= 25% of a 1024 texture), same 65-bone rig + Head bone
+   placement, blend shapes for blink/smile if wanted.
+2. **Shorts**: dhoti pleat geometry still reads pleated at close range and
+   the waistband roll/knot bulge remains. Proper fix: shorts mesh
+   (~3-5k tris, loose above-knee, fold normals baked or modelled) skinned
+   to pelvis/thigh_l/thigh_r, replacing dhoti + towel + belt geometry.
+3. **Hair** is clump geometry; one clump can still poke at the bandana
+   edge. Proper fix: short-hair cap mesh under the bandana line.
+4. **Tank boundary** can sparkle at distance (vertex-colour edge aliasing);
+   a clean player UV atlas (above) would let the tank/shorts/dust move to
+   a mask texture like the bull and remove this entirely.
+5. Bull is close to reference texture now; seeded per-bull coat variation
+   can vary mask-token blends in `CharacterSkin.apply_bull` (not yet wired
+   to the bull seed).
