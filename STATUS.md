@@ -1,3 +1,58 @@
+# Vaadivaasal 3.0 — Current Status (single source of truth)
+
+Updated 21 December 2026. Everything below the "History" heading is an
+append-only log from older branches/worktrees — do not treat it as current.
+
+## What this repo is
+- `Velzham/Vaadivaasal-3.0`, cloned from `VaadiVaasal_GD2` branch
+  `codex/bull-reaction-grass-training` @ `06d0d4f` (now `main` here).
+- Local worktree: `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-3.0` on Katana.
+- Godot 4.8, GDScript, `gl_compatibility`, 1280x720, 120 physics ticks/sec.
+- Goal: consolidate, do not rewrite. Audit: three parallel systems (arena
+  BullAI/Brain/Tactics in px, lab BullMind/Motor in metres, motion lab)
+  held together by `arena.gd` (1,869 lines). P1 will split arena, add
+  enums/InputMap/units, and merge-or-freeze the lab stack.
+
+## Current branch
+- `fix/p0-consolidation` (P0: test exit codes + runner, arena startup race,
+  clip/asset guards, export presets incl. licences + iOS, this STATUS top).
+
+## How to run
+- Play: open in Godot 4.8, main scene `screens/splash.tscn`.
+- Tests: `tools/run_tests.sh` (imports first, sets `VV_NO_SAVE=1`, real exit
+  codes; capture harnesses bull_review/visual_playthrough/perf_baseline are
+  skipped unless named explicitly; bull_dummy is a helper, not a test).
+- Fresh clones must import once (`godot --headless --path . --import`) or
+  `class_name` types fail to parse in tests.
+
+## Known issues / decisions needed
+- **Kangayam.glb (16 MB) has zero code references**; the game loads
+  Stride03.glb (29 MB) and export excludes `Kangayam*`. DECISION NEEDED
+  (Vi): is Kangayam the future hero mesh (plan swap + rig/clip verification)
+  or dead weight (remove + duplicate textures)? Not deleted in P0.
+- Fatigue check 5 (`tests/bull_engine.gd`): historically failing on
+  `feature/bull-engine-living` (late charge top 7.40 vs 7.41 limit);
+  PASSES on this branch (P0 run 21 Dec 2026: tired top 6.8 m/s, charge
+  tops 8.1 -> 7.1 m/s). No tuning changed.
+- P0 suite 21 Dec 2026 (`tools/run_tests.sh`, Godot 4.8 headless):
+  19 pass, 2 fail, 1 helper + 3 capture harnesses skipped.
+  Pre-existing failures on `main` @ 06d0d4f (verified with and without P0
+  arena changes): `moves` MODE=toss "bull attacks again"; `grip` both
+  flanks (metrics in range; horn_samples/side_lock gate fails — investigate
+  in P1, do not loosen silently).
+- 50-70 ms first-use shader hitches (prewarm is P1).
+- Human play + physical Android/iOS performance NOT RUN.
+- Export: Android + iOS presets; licences/ now included; tests/build/tools
+  and lab scenes/review excluded. NOTE: `bull_lab/bull_rig.gd`,
+  `bull_params.gd` and motion_lab pose/profile scripts ARE used by the game
+  (class_name / .tres references) and must stay in export until P1 moves them.
+- Licence register incomplete: only Quaternius CC0 on file; TRELLIS clips,
+  Veeran, Stride03/Kangayam origin and fonts need records before release.
+- Provisional economy/design values; throw/hold rules OPEN (arena.gd).
+
+---
+## History (older branches — not current truth)
+
 ## Living bull engine · feature/bull-engine-living · 20 December 2026
 
 Branch from `06f63c5`. Not merged. Improves the existing engine; no rebuild. Phase A and Phase B done; one engine check open.
