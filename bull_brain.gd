@@ -25,6 +25,8 @@ var events=[]          # consumed by the arena each tick: "skid", "gore", "dust_
 var escaped=false
 var evade_heading=0.0
 var evade_cd=0.0
+var step_dir=Vector2.ZERO
+var step_velocity=Vector2.ZERO
 var calm=false
 var hunt_t=0.0
 var hunt_limit=16.0
@@ -506,7 +508,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if t<=0:
 				go("assess",reaction)
 		"assess":
-			# Freeze, look for Veeran.
+			# Give ground under a direct approach before committing the horns.
+			if t<=0 and alert>.5 and dp<128 and front_diff(known)<.68 and evade_cd<=0 and spd<20 and stamina>.2:
+				if ai.aggression()<.55 and rider_v.dot(hv())< -45 and ray_wall(b,-hv(),false)>65:
+					return begin_evade(known)
 			drive(0.0,dt)
 			b+=hv()*spd*dt
 			clamp_inside()
@@ -590,6 +595,17 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				act="approach"
 				go("stalk")
 		"evade":
+			if step_dir!=Vector2.ZERO:
+				# Load, step and settle without turning the back on close pressure.
+				var phase=clampf((.66-t)/.66,0,1)
+				var weight=smoothstep(.12,.46,phase)*(1.0-smoothstep(.53,.91,phase))
+				step_velocity=step_dir*(74.0*weight)
+				drive(0.0,dt)
+				b+=(hv()*spd+step_velocity)*dt
+				clamp_inside()
+				set_clip("walk",.7+.45*weight,.16)
+				if t<=0:go("assess",reaction)
+				return
 			var push=smoothstep(.08,.32,.84-t)
 			face(evade_heading,2.8,dt)
 			drive(lerpf(52.0,225.0*(1.0-.35*tired()),push),dt)
@@ -1016,6 +1032,16 @@ func open_arc(p:Vector2)->float:
 func begin_evade(p:Vector2):
 	evade_heading=open_arc(p)
 	evade_cd=1.6+.6*tired()
+	step_dir=Vector2.ZERO
+	step_velocity=Vector2.ZERO
+	if absf(spd)<20 and b.distance_to(p)<128:
+		var side=Vector2(-sin(h),cos(h))
+		var retreat=-hv() if front_diff(p)<.68 else side*signf((b-p).dot(side))
+		if retreat!=Vector2.ZERO and ray_wall(b,retreat,false)>65:
+			step_dir=retreat
+			stamina=maxf(0,stamina-.035)
+			go("evade",.66)
+			return
 	go("evade",.84)
 
 func react_blind(p:Vector2):

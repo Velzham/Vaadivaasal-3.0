@@ -567,12 +567,14 @@ func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->b
  rig_last_yaw=bull.rotation.y
  if not enabled:return false
  bull_rig.velocity=hvw*speed
+ if st=="evade":
+  bull_rig.velocity+=Vector3(brain.step_velocity.x,0,brain.step_velocity.y)*.02
  bull_rig.yaw_rate=real_w
  bull_rig.accel=hvw*accel
  bull_rig.arousal=brain.alert
  bull_rig.fatigue=brain.fatigue
  # Head carriage is the readable tell: eyes on the player, head low before and during an attack.
- bull_rig.gaze_target=veeran.position+Vector3(0,1.2,0)
+ bull_rig.gaze_target=(veeran.position if caught else world(brain.known))+Vector3(0,1.2,0)
  bull_rig.attention=clampf(brain.alert,0,1) if st!="escape" else 0.0
  var low=0.0
  match st:
@@ -1691,11 +1693,13 @@ func launch_rider(kind:String):
  var away=-hv if kind=="kick" else hv
  var side=Vector2(-hv.y,hv.x)*signf((p-b).cross(hv)) * -1.0
  launch_kind=kind
- launch_dur=c.dur
+ # Low-speed hooks displace the rider without the hang time of a running hit.
+ var strength=lerpf(.38,1.0,smoothstep(35.0,210.0,brain.spd)) if kind=="flick" else 1.0
+ launch_dur=c.dur*sqrt(strength)
  launch_from=p
- launch_to=(p+away*c.dist+(side*30.0 if kind!="kick" else Vector2.ZERO)).clamp(Vector2(30,30),Vector2(830,460))
- launch_t=c.dur
- fall_t=c.dur+c.lie
+ launch_to=(p+away*c.dist*sqrt(strength)+(side*30.0 if kind!="kick" else Vector2.ZERO)).clamp(Vector2(30,30),Vector2(830,460))
+ launch_t=launch_dur
+ fall_t=launch_dur+c.lie
  thrown=kind!="flick"
  knockdowns+=1
  vel=Vector2.ZERO
@@ -1709,7 +1713,7 @@ func launch_step(dt:float):
  launch_t=maxf(0.0,launch_t-dt)
  var u=1.0-launch_t/launch_dur
  p=launch_from.lerp(launch_to,u*(2.0-u))
- air_h=LAUNCH[launch_kind].height*4.0*u*(1.0-u)
+ air_h=LAUNCH[launch_kind].height*pow(launch_dur/LAUNCH[launch_kind].dur,2)*4.0*u*(1.0-u)
  if launch_t<=0:
   air_h=0.0
   if flight.active:flight_cue.emit("landing",world(p))
