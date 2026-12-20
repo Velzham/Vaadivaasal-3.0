@@ -98,6 +98,7 @@ const DOOR_Y=1.75
 var rig:BroadcastCam
 var power:BullPower
 var started=false
+var startup_t=-1.0
 var over_t=0.0
 var result_shown=false
 var result_recorded=false
@@ -239,7 +240,7 @@ func field():
  rig=BroadcastCam.new(camera)
  var ground=box(Vector3(0,-0.1,0),Vector3(50,.2,50),GOLD)
  var sand=ShaderMaterial.new()
- sand.shader=load("res://sand.gdshader")
+ sand.shader=load("res://sand.gdshader") if ResourceLoader.exists("res://sand.gdshader") else null
  ground.material_override=sand
  lane=box(Vector3.ZERO,Vector3(17.6,.004,1.4),RED)
  var mat=StandardMaterial3D.new()
@@ -631,8 +632,15 @@ func build_bull_tree(master:String):
  var player:AnimationPlayer=bull.get_node("AnimationPlayer")
  var lib=player.get_animation_library("")
  for f in CLIP_FILES:
+  if not ResourceLoader.exists(f):
+   push_warning("build_bull_tree: missing clip file "+f+", skipping")
+   continue
   var n=load(f).instantiate()
-  var src:AnimationPlayer=n.get_node("AnimationPlayer")
+  var src:AnimationPlayer=n.get_node_or_null("AnimationPlayer")
+  if src==null:
+   push_warning("build_bull_tree: no AnimationPlayer in "+f+", skipping")
+   n.queue_free()
+   continue
   for a in src.get_animation_list():
    if a.begins_with("Delhi") or lib.has_animation(a):continue
    lib.add_animation(a,src.get_animation(a).duplicate())
@@ -684,6 +692,9 @@ func build_bull_tree(master:String):
  emph.influence=1.0
 
 func bull_play(key:String,fade:float=.3,scale:float=1.0):
+ if not pace_paths.has(key):
+  push_warning("bull_play: unknown clip key '"+key+"', ignoring")
+  return
  if key==bull_key and absf(bull_scale-scale)<.01:return
  bull_scale=scale
  if key!=bull_key:
@@ -755,6 +766,18 @@ func bull_clip_len(key:String)->float:
  var n=bull.get_node("AnimationPlayer")
  return n.get_animation(key).length if n.has_animation(key) else 1.0
 
+
+func load_scene_guarded(path:String)->Node3D:
+ # Asset-swap safety (e.g. Kangayam): a missing scene must not crash _ready.
+ if not ResourceLoader.exists(path):
+  push_error("arena: missing scene "+path+", using empty placeholder")
+  return Node3D.new()
+ var res=load(path)
+ if res==null:
+  push_error("arena: failed to load "+path+", using empty placeholder")
+  return Node3D.new()
+ return res.instantiate()
+
 func _ready():
  practice_mode=ArenaPractice.practice
  ArenaPractice.practice=false
@@ -762,7 +785,7 @@ func _ready():
  ease_curve.add_point(Vector2(1,1),2.0,0)
  field()
  make_doors()
- bull=load("res://Stride03.glb").instantiate()
+ bull=load_scene_guarded("res://Stride03.glb")
  add_child(bull)
  bull.scale=Vector3.ONE*1.49
  var master="Delhi • Rig | Walk 1–48  Idle 61–138"
@@ -779,7 +802,7 @@ func _ready():
  active_event_title=ev_def.title if ev_def!=null else "Vaadi Vaasal"
  ai=BullAI.new(bull_uyir)
  build_bull_tree(master)
- veeran=load("res://Veeran.glb").instantiate()
+ veeran=load_scene_guarded("res://Veeran.glb")
  add_child(veeran)
  man_motion=motion_tree(veeran,{"loco":"Idle","sneak":"Walk","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","getup":"GetUp","jump":"Jump_Start"})
  veeran.rotation.y=-PI/2
@@ -943,7 +966,7 @@ func horn_tick(dt:float,move:Vector2,pressed:bool):
 
 func skin_fix():
  var sk=ShaderMaterial.new()
- sk.shader=load("res://skin.gdshader")
+ sk.shader=load("res://skin.gdshader") if ResourceLoader.exists("res://skin.gdshader") else null
  for mi in veeran.find_children("*","MeshInstance3D",true,false):mi.material_override=sk
 
 func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot:bool=false,tint:Color=Color(.93,.66,.38)):
@@ -1124,9 +1147,15 @@ func _physics_body(dt):
    draw_game(move)
    return
  if not started:
+  # No await in _physics_process: count the startup delay down in ticks so
+  # match_time/input cannot run before begin_emerge() (startup race, P0).
+  if startup_delay>0.0:
+   if startup_t<0.0:startup_t=startup_delay
+   startup_t-=dt
+   if startup_t>0.0:
+    draw_game(move)
+    return
   started=true
-  if startup_delay>=0.0:await get_tree().create_timer(startup_delay).timeout
-  if not is_inside_tree():return
   begin_emerge()
  match_time+=dt
  dash=maxf(0,dash-dt)
