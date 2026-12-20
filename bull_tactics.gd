@@ -130,7 +130,7 @@ func score(id:String,side:float,phase:String,pred:Dictionary)->Dictionary:
 	return {"id":id,"side":side,"ev":ev,"persona":persona,"mood":mood,"repeat":rep,"cost":cost,"noise":noise,"total":total}
 
 # Pick among candidates. sides: move -> allowed sides (sided moves may try both).
-func pick(phase:String,candidates:Array,sides:Dictionary={})->Dictionary:
+func pick(phase:String,candidates:Array,sides:Dictionary={},fit:Dictionary={})->Dictionary:
 	var pred=predict(phase)
 	var best={}
 	var rows=[]
@@ -139,6 +139,7 @@ func pick(phase:String,candidates:Array,sides:Dictionary={})->Dictionary:
 		var top={}
 		for s in options:
 			var r=score(id,s,phase,pred)
+			r.total+=float(fit.get(id,0.0))
 			if top.is_empty() or r.total>top.total:top=r
 		rows.append(top)
 		if best.is_empty() or top.total>best.total:best=top

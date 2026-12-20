@@ -1153,6 +1153,7 @@ func _physics_body(dt):
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
  var resisting=brain.ev_kind!=""
  var incoming=brain.hv()*brain.spd
+ var incoming_turn=brain.omega
  if caught:
   brain.grip_side=side_lock
   brain.balance_loss=maxf(imbalance,1.0-stamina)
@@ -1167,7 +1168,12 @@ func _physics_body(dt):
   ai_debug.refresh(brain,caught)
  var impulse=(brain.hv()*brain.spd-incoming).length()/maxf(dt,.001)
  var brace=clampf(move.dot(brain.threat_vec),0,1) if brain.threat>0 else 0.0
- var strain=clampf(impulse/760.0+brain.threat*.45,0,1)*(1.0-.75*brace)
+ # Tangential load rises as the outside hand reaches forward to the horn.
+ var angular=absf(brain.omega-incoming_turn)/maxf(dt,.001)
+ var lever=lerpf(.42,.78,horn_weight)*brain.tune.px_per_m
+ var load_ratio=Vector2(impulse,angular*lever).length()/760.0
+ var effort=brain.threat*.39*(1.0-.35*brain.tired())
+ var strain=clampf((load_ratio+effort)*(1.0+.28*(1.0-stamina)),0,1)*(1.0-.75*brace)
  imbalance=move_toward(imbalance,strain if caught else 0.0,dt*3.4)
  if caught and resisting and brain.ev_kind=="":
   # Resolve the final beat before awarding a win. The player can re-hold
@@ -1209,7 +1215,8 @@ func _physics_body(dt):
    if brain.survived>prev_brain_survived:
     moves_survived_total+=brain.survived-prev_brain_survived
     prev_brain_survived=brain.survived
-   stamina-=(GRIP_DRAIN+.034*imbalance)*dt
+   grip_slip=move_toward(grip_slip,imbalance,dt*(1.25 if imbalance>grip_slip else .65))
+   stamina-=(GRIP_DRAIN+.034*grip_slip)*dt
    if brain.survived>=HOLD_EVENTS and stamina>0:
     caught=false
     p=b+Vector2(-hvp.y,hvp.x)*side_lock*40
@@ -1263,6 +1270,7 @@ func _physics_body(dt):
    var shaft=Vector3(-.108,1.156,.663) if flank>0 else Vector3(.097,1.156,.63)
    horn_local=bull_skel.get_bone_global_rest(horn_bone).affine_inverse()*shaft
    hump_follow=Vector3.ZERO
+   grip_slip=0.0
    grips+=1
    taps=0
    grip_grace=.68
@@ -1326,6 +1334,7 @@ func separate_body(forward:Vector2)->bool:
 
 var brushed=false
 var imbalance=0.0
+var grip_slip=0.0
 
 func begin_emerge():
  brain=BullBrain.new(ai,speed_mult)
@@ -1489,7 +1498,7 @@ func draw_game(move):
   hand_ik.strain=imbalance
   hand_ik.lift=sin(PI*clampf((brain.ev_t-BullBrain.TELE)/.36,0,1)) if brain.ev_kind=="buck" else 0.0
   hand_ik.load_back=lerpf(hand_ik.load_back,clampf(accel*.002+side*omega*.011,-.07,.07),.15)
-  var slide=clampf(imbalance*.6+maxf(0,.45-stamina),0,1)
+  var slide=clampf(grip_slip*.6+maxf(0,.45-stamina),0,1)
   slip-=recoil*.06+slide*.24
   rise-=slide*.065
   rise+=absf(recoil)*.08

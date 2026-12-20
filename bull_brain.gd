@@ -303,7 +303,11 @@ func start_fight():
 		# Anticipation: expected payoff against the rider's predicted lean, with traits, mood and repetition.
 		var sides={}
 		for k in scores:sides[k]=[1.0,-1.0] if room else [grip_side]
-		var pick=tactics.pick("hump",scores.keys(),sides)
+		var fit={}
+		for k in scores:
+			fit[k]=.38*float(scores[k])+.35*float(pref.get("f_"+k,0.0))
+		if spd<40:fit.stop-=.65
+		var pick=tactics.pick("hump",scores.keys(),sides,fit)
 		ev_kind=pick.id
 		aim=pick.side
 	else:
@@ -745,13 +749,15 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			if ev_kind=="":
 				ev_gap-=dt
 				# Load the shoulders on contact and bleed off charge momentum.
-				drive(75.0*speed_mult,dt)
+				var surge=survived>0 and wall_dist()>155 and balance>.6
+				var burst=95.0*(1.0-tired())*smoothstep(.06,.34,ev_gap)
+				drive((75.0+(burst if surge else 0.0))*speed_mult,dt)
 				var weave=sin(spin*1.7)*.55
 				if hunt_t>hunt_limit:
 					face((Vector2(tune.exit_x+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
 				else:
 					face(h+weave if b.x<620.0 else (Vector2(380.0,245.0)-b).angle(),1.0,dt)
-				set_clip("carry",.6,.16)
+				set_clip("carry",clampf(spd/125.0,.55,1.32),.16)
 				if ev_gap<=0.0:
 					start_fight()
 			else:
