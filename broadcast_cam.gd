@@ -1,13 +1,17 @@
 class_name BroadcastCam
 extends RefCounted
-# TV telecast camera. A fixed tower camera above the middle of the long rail pans, tilts and zooms its lens like a
-# football or cricket broadcast. A low iso camera is cut to for impacts. The tower position is fixed, so
-# screen up is always the same world direction. screen_to_world() maps keys and stick to it.
+# TV telecast camera (north star 10, Vi 21 Dec 2026). The tower sits DIRECTLY
+# STRAIGHT on the Vaadivaasal lane axis (z=0) beyond the exit, high like a
+# sports telecast, looking west down the wide straight lane to the gate and
+# gopuram. The bull runs gate -> exit, toward the camera end. Default shot is
+# the wide telecast; the lens zooms in ONLY on action (catch/hold, hit, toss)
+# and returns to wide. A low iso camera is cut to for impacts. The tower
+# position is fixed, so screen up is always toward the gate.
 # Units: metres (arena px x 0.02), seconds. fov is horizontal degrees.
-const TOWER=Vector3(16.0,11.5,8.5)   # south-east, on the open east end beside the south wall, looking west down the run
-const FOV_WIDE=50.0
-const FOV_MED=27.0
-const FOV_TIGHT=15.0
+const TOWER=Vector3(23.5,9.5,0.0)   # on the lane axis beyond the exit, straight down the run
+const FOV_WIDE=58.0
+const FOV_MED=30.0
+const FOV_TIGHT=16.0
 const CUT_DIST=11.0       # iso camera distance from the action
 const CUT_HEIGHT=4.2
 
@@ -48,9 +52,10 @@ func _init(c:Camera3D):
 func cut(b:Vector3,p:Vector3,hv:Vector3,secs:float):
 	var c=(b+p)*.5
 	var n=Vector3(-hv.z,0,hv.x)
-	# Stay on the tower side (low rail) so the far crowd is the backdrop.
-	var side=1.0 if n.z*signf(TOWER.z)>0.0 else -1.0
-	if absf(n.z)<.35:side=1.0 if n.x*signf(TOWER.x)>0.0 else -1.0
+	# Action zoom: stay inside the rails, on the side with room (south by
+	# default) so the far crowd is the backdrop.
+	var side=-1.0 if c.z>1.5 else 1.0
+	if absf(n.z)<.35:side=-1.0 if c.z>1.5 else 1.0
 	cut_pos=c+n*side*CUT_DIST+Vector3(0,CUT_HEIGHT,0)
 	cut_pos.x=clampf(cut_pos.x,Gallery.X0+.5,Gallery.X1-.5)
 	cut_pos.z=clampf(cut_pos.z,-(Gallery.RAIL_Z-.7),Gallery.RAIL_Z-.7)   # inside the rails, never in the galleries
@@ -69,8 +74,9 @@ func plan(s:Dictionary)->Dictionary:
 	var mid=(b+p)*.5+Vector3(0,.8,0)
 	var out={"look":mid,"fov":FOV_WIDE,"rate":2.6,"zoom":1.8,"shot":"wide"}
 	if not s.started:
-		out.look=Vector3(-6.0,1.2,0)
-		out.fov=FOV_WIDE+4.0
+		# Establishing telecast: whole wide lane, gate centred at the far end.
+		out.look=Vector3(-4.5,3.0,0)
+		out.fov=FOV_WIDE
 		return out
 	if s.caught:
 		# The hold: tight on the pair at hump height, with a slow breathing push.
@@ -91,20 +97,25 @@ func plan(s:Dictionary)->Dictionary:
 		"emerge","brake":
 			# Establish the entrance. The gate stays in frame as the bull bursts out.
 			out.look=Vector3(b.x+2.5,1.3,b.z)
-			out.fov=36.0
+			out.fov=42.0
 			out.rate=3.5
 			out.shot="gate"
 		"charge","escape":
 			var lead=1.6+s.spd*.28
 			out.look=b+hv*lead+Vector3(0,.9,0)
 			if d<9.0:out.look=out.look.lerp(mid,.35)
-			out.fov=lerpf(33.0,26.0,clampf(s.spd/8.0,0,1))
+			out.fov=lerpf(40.0,34.0,clampf(s.spd/8.0,0,1))
+			if s.st=="escape":
+				# Bull running at the tower: track it directly, no lead, or the
+				# fit solver blows the lens wide as it nears the camera.
+				out.look=b+Vector3(0,.9,0)
+				out.fov=30.0
 			out.rate=6.5
 			out.zoom=2.4
 			out.shot="track"
 		"windup","display","intimidate","kick","circle","hook","toss","counter":
 			out.look=b.lerp(p,.3 if d<7.0 else 0.0)+Vector3(0,.9,0)
-			out.fov=FOV_MED-(4.0 if s.st in ["windup","hook","kick","toss"] else 0.0)
+			out.fov=FOV_MED+4.0-(6.0 if s.st in ["windup","hook","kick","toss"] else 0.0)
 			out.rate=4.2
 			out.zoom=2.6
 			out.shot="close"
@@ -114,7 +125,10 @@ func plan(s:Dictionary)->Dictionary:
 			out.rate=3.6
 			out.shot="mid"
 		_:
-			out.fov=clampf(FOV_MED+d*1.3,FOV_MED+3.0,FOV_WIDE)
+			# No action: stay on the wide telecast, look held near the lane axis
+			# so the shot stays directly straight like the north-star image.
+			out.look=Vector3(clampf(mid.x,-6.0,6.0),2.2,clampf(mid.z,-2.2,2.2))
+			out.fov=FOV_WIDE
 			out.rate=2.6
 			out.shot="wide"
 	return out

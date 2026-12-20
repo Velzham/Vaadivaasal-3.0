@@ -189,6 +189,12 @@ const TEAL=VVTheme.HEX_TEAL
 const GOLD=VVTheme.HEX_GOLD
 const RED=VVTheme.HEX_RED
 const IVORY=VVTheme.HEX_IVORY
+# North-star arena colours come from the palette tokens (Sunrise Crimson,
+# docs/ART_BIBLE.md): bone + ice cyan maximum, ancient orange + gold
+# supporting, crimson accents. One-file palette switch via RevampTheme.
+var pal:VVPaletteTokens=VVPaletteTokens.sunrise_crimson()
+func tok(token:String)->String:
+ return pal.color(token).to_html(false)
 
 func box(pos:Vector3,size:Vector3,color:String):
  var obj=MeshInstance3D.new()
@@ -210,37 +216,54 @@ var last_call=""
 var cheer=0.0
 
 func field():
+ pal=RevampTheme.tokens
  var env=WorldEnvironment.new()
  env.environment=Environment.new()
  env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.environment.ambient_light_color=Color(VVTheme.HEX_LIGHT_AMBIENT)
- env.environment.ambient_light_energy=.40
+ env.environment.ambient_light_color=pal.color("base")
+ env.environment.ambient_light_energy=.55
  var sky=Sky.new()
  var sky_m=ProceduralSkyMaterial.new()
- sky_m.sky_top_color=Color("4f8fa8")
- sky_m.sky_horizon_color=Color("f2c48a")
- sky_m.ground_horizon_color=Color("d79a5c")
- sky_m.ground_bottom_color=Color("b57a44")
+ # Bright golden sunrise: ice-cyan sky over bone/gold horizon (Art Bible).
+ sky_m.sky_top_color=pal.color("ice").lerp(pal.color("secondary"),.45)
+ sky_m.sky_horizon_color=pal.color("base").lerp(pal.color("ice"),.38)
+ sky_m.ground_horizon_color=pal.color("gold").lerp(pal.color("base"),.45)
+ sky_m.ground_bottom_color=pal.color("warm").darkened(.25)
+ sky_m.sky_energy_multiplier=1.15
  sky.sky_material=sky_m
  env.environment.sky=sky
  env.environment.background_mode=Environment.BG_SKY
+ env.environment.fog_enabled=true
+ env.environment.fog_light_color=pal.color("base").lerp(pal.color("ice"),.3)
+ env.environment.fog_light_energy=.7
+ env.environment.fog_density=.005
+ env.environment.fog_sky_affect=.35
+ env.environment.adjustment_enabled=true
+ env.environment.adjustment_brightness=1.04
+ env.environment.adjustment_saturation=1.12
  add_child(env)
  var sun=DirectionalLight3D.new()
  add_child(sun)
- sun.rotation_degrees=Vector3(-41,-128,0)
- sun.light_color=Color(VVTheme.HEX_LIGHT_SUN)
- sun.light_energy=.72
- sun.shadow_opacity=.77
+ # Sunrise behind the gate/gopuram (west), long shadows down the lane toward
+ # the tower camera; warm rim on bull and player, ambient bone fill.
+ sun.rotation_degrees=Vector3(-27,-79,0)
+ sun.light_color=pal.color("gold").lerp(pal.color("base"),.45)
+ sun.light_energy=1.05
+ sun.shadow_opacity=.62
  sun.shadow_enabled=true
- sun.directional_shadow_max_distance=38
+ sun.directional_shadow_max_distance=60
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
  sun.shadow_bias=0.018
  sun.shadow_normal_bias=0.35
  add_child(camera)
  rig=BroadcastCam.new(camera)
- var ground=box(Vector3(0,-0.1,0),Vector3(50,.2,50),GOLD)
+ var ground=box(Vector3(0,-0.1,0),Vector3(76,.2,52),tok("gold"))
  var sand=ShaderMaterial.new()
  sand.shader=load("res://sand.gdshader") if ResourceLoader.exists("res://sand.gdshader") else null
+ sand.set_shader_parameter("bone",pal.color("base"))
+ sand.set_shader_parameter("warm",pal.color("warm"))
+ sand.set_shader_parameter("gold",pal.color("gold"))
+ sand.set_shader_parameter("crimson",pal.color("crimson"))
  ground.material_override=sand
  lane=box(Vector3.ZERO,Vector3(17.6,.004,1.4),RED)
  var mat=StandardMaterial3D.new()
@@ -249,6 +272,7 @@ func field():
  lane.cast_shadow=0
  Gallery.build(self)
  make_gate()
+ make_sunrise_backdrop()
  if practice_mode:
   ground.material_override=StandardMaterial3D.new()
   ground.material_override.albedo_color=Color("42652f")
@@ -257,6 +281,38 @@ func field():
   lane.visible=false
   for child in get_children():
    if child.name in ["Gallery", "Gate"]:child.visible=false
+
+func make_sunrise_backdrop():
+ # Golden sun disc behind the gopuram + palms beyond the stands + exit
+ # markers framing the foreground (north-star telecast composition).
+ var disc=MeshInstance3D.new()
+ var sm=SphereMesh.new()
+ sm.radius=4.6
+ sm.height=9.2
+ sm.radial_segments=24
+ sm.rings=12
+ disc.mesh=sm
+ var dm=StandardMaterial3D.new()
+ dm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ dm.albedo_color=pal.color("gold").lerp(pal.color("base"),.35)
+ disc.material_override=dm
+ disc.position=Vector3(-32,12.0,10)
+ disc.scale=Vector3(.18,1,1)
+ disc.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ add_child(disc)
+ for spot in [[-16,-13],[-13,13.5],[-4,-14.5],[6,14.5],[14,-14],[17,13]]:
+  var px=float(spot[0]);var pz=float(spot[1])
+  var trunk=box(Vector3(px,2.6,pz),Vector3(.34,5.4,.34),"744629")
+  trunk.rotation.z=.1*signf(pz)
+  for k in 6:
+   var frond=box(Vector3(px,5.6,pz),Vector3(3.4,.09,.5),"527c3d")
+   frond.rotation.y=k*PI/3.0
+   frond.rotation.z=.42
+ for j in [-1,1]:
+  box(Vector3(12.9,1.7,j*7.4),Vector3(.3,3.4,.3),"744629")
+  box(Vector3(12.9,3.55,j*7.4),Vector3(.42,.3,.42),tok("gold"))
+  var eflag=box(Vector3(12.35,3.05,j*7.4),Vector3(1.1,.62,.05),tok("accent"))
+  eflag.rotation.y=j*.15
 
  # Batch static rails and decorations by material. The clay and charge lane stay independent.
  for material in materials.values():
@@ -293,59 +349,75 @@ func morph_tracks(actor:Node3D,clip_name:String,weights:Dictionary):
   for i in vals.size():clip.track_insert_key(idx,i/30.0,float(vals[i]))
 
 func make_gate():
- # Vaadivaasal. A tall gopuram-style gate with a name board, a chute behind it and a wide timber door.
+ # Vaadivaasal gate, north-star remodel: wide opening on the lane axis,
+ # stepped gopuram tower behind it against the sunrise, crimson name board
+ # with gold Tamil/English, garland swags and hanging banners. The bull
+ # bursts out here and runs the straight lane to the exit/camera end.
  var x=-9.85
+ var bone=tok("base");var warm=tok("warm");var gold=tok("gold")
+ var crimson=tok("crimson");var accent=tok("accent");var ice=tok("ice")
  for j in [-1,1]:
   # Timber refuge posts, rope bindings and outer pen.
-  box(Vector3(x+.68,1.32,j*2.02),Vector3(.31,2.64,.31),"744629")
+  box(Vector3(x+.68,1.32,j*2.9),Vector3(.31,2.64,.31),"744629")
   for y in [.62,.73,1.72,1.83,2.42]:
-   box(Vector3(x+.68,y,j*2.02),Vector3(.35,.074,.35),"d29d52")
+   box(Vector3(x+.68,y,j*2.9),Vector3(.35,.074,.35),gold)
   for k in 5:
-   box(Vector3(x-k, .76,j*3.55),Vector3(.16,1.52,.16),"744629")
+   box(Vector3(x-k,.76,j*4.6),Vector3(.16,1.52,.16),"744629")
   for y in [.46,1.22]:
-   box(Vector3(x-2,y,j*3.55),Vector3(4.15,.13,.13),"b97946")
-  box(Vector3(x,.76,j*4.35),Vector3(.34,1.52,3.1),TEAL)
-  box(Vector3(x,1.51,j*4.35),Vector3(.46,.12,3.1),GOLD)
-  box(Vector3(x,2.1,j*2.35),Vector3(.9,4.2,.9),TEAL)
-  box(Vector3(x,.2,j*2.35),Vector3(1.3,.4,1.3),GOLD)
-  box(Vector3(x,4.32,j*2.35),Vector3(1.15,.28,1.15),GOLD)
-  for h in [1.1,2.5,3.7]:
-   box(Vector3(x,h,j*2.35),Vector3(1.02,.14,1.02),GOLD)
-  box(Vector3(x-2.0,.95,j*2.15),Vector3(4.2,1.9,.3),"744629")
-  box(Vector3(x-2.0,1.95,j*2.15),Vector3(4.3,.12,.42),GOLD)
- box(Vector3(x-4.1,.95,0),Vector3(.3,1.9,4.6),"744629")
- box(Vector3(x,4.65,0),Vector3(1.0,.55,5.8),RED)
- box(Vector3(x,5.0,0),Vector3(1.1,.14,6.0),GOLD)
- box(Vector3(x,5.75,0),Vector3(.32,1.3,5.4),"163d38")
- box(Vector3(x,6.45,0),Vector3(.5,.14,5.6),GOLD)
- box(Vector3(x,6.8,0),Vector3(.8,.55,3.8),RED)
- box(Vector3(x,7.3,0),Vector3(.6,.45,2.3),GOLD)
- box(Vector3(x,7.75,0),Vector3(.3,.5,.3),GOLD)
- for i in range(-10,11):
-  box(Vector3(x+.58,4.28-.1*abs(sin(i*.9)),i*.26),Vector3(.05,.24,.15),GOLD if i%3==0 else "36622a")
-  box(Vector3(x-.58,4.28-.1*abs(sin(i*.9)),i*.26),Vector3(.05,.24,.15),GOLD if i%3==0 else "36622a")
+   box(Vector3(x-2,y,j*4.6),Vector3(4.15,.13,.13),"b97946")
+  # Flanking walls and gate pillars.
+  box(Vector3(x,.85,j*5.6),Vector3(.4,1.7,3.4),crimson)
+  box(Vector3(x,1.78,j*5.6),Vector3(.52,.14,3.4),gold)
+  box(Vector3(x,2.35,j*3.15),Vector3(1.05,4.7,1.05),warm)
+  box(Vector3(x,.25,j*3.15),Vector3(1.45,.5,1.45),gold)
+  box(Vector3(x,4.85,j*3.15),Vector3(1.3,.3,1.3),gold)
+  for h in [1.2,2.7,4.0]:
+   box(Vector3(x,h,j*3.15),Vector3(1.18,.16,1.18),crimson)
+  # Hanging banner on each pillar (bone / ice, gold trim).
+  box(Vector3(x+.58,3.1,j*3.15),Vector3(.06,2.5,.78),bone if j<0 else ice)
+  box(Vector3(x+.58,4.42,j*3.15),Vector3(.08,.18,.9),gold)
+  box(Vector3(x-2.0,.95,j*2.9),Vector3(4.2,1.9,.3),"744629")
+  box(Vector3(x-2.0,1.95,j*2.9),Vector3(4.3,.12,.42),gold)
+ box(Vector3(x-4.1,.95,0),Vector3(.3,1.9,6.0),"744629")
+ # Name board + stepped gopuram tiers rising behind the gate.
+ box(Vector3(x,5.25,0),Vector3(1.05,.95,7.6),crimson)
+ box(Vector3(x,5.82,0),Vector3(1.15,.16,7.8),gold)
+ var tiers=[[6.9,6.6,warm],[7.8,5.4,crimson],[8.7,4.2,warm],[9.55,3.1,crimson],[10.3,2.1,warm]]
+ for t in tiers:
+  box(Vector3(x-.35,float(t[0]),0),Vector3(.9,.82,float(t[1])),t[2])
+  box(Vector3(x-.35,float(t[0])+.48,0),Vector3(1.0,.14,float(t[1])+.25),gold)
+  for j in [-1,1]:
+   box(Vector3(x-.35,float(t[0])+.72,j*(float(t[1])*.5-.25)),Vector3(.34,.42,.34),gold)
+ box(Vector3(x-.35,11.15,0),Vector3(.42,.75,.42),gold)
+ box(Vector3(x-.35,11.7,0),Vector3(.2,.4,.2),accent)
+ # Garland swags across the gate face (gold / ancient orange marigold).
+ for i in range(-14,15):
+  var gz=i*.27
+  var gy=4.62-.34*abs(sin(i*.42))
+  box(Vector3(x+.6,gy,gz),Vector3(.07,.26,.17),gold if i%2==0 else warm)
+  box(Vector3(x+.6,gy-.3,gz),Vector3(.06,.2,.14),accent if i%3==0 else warm)
  var font=SystemFont.new()
  font.font_names=PackedStringArray(["Tamil Sangam MN","Noto Sans Tamil","Latha","Nirmala UI"])
  for face in [1,-1]:
-  for line in [["வாடிவாசல்",150,5.95],["VAADIVAASAL",60,5.25]]:
+  for line in [["வாடிவாசல்",150,5.42],["VAADIVAASAL",56,4.92]]:
    var l=Label3D.new()
    l.text=line[0]
    l.font=font
    l.font_size=line[1]
    l.pixel_size=.0062
-   l.modulate=Color(GOLD)
-   l.outline_modulate=Color(VVTheme.DEEP)
+   l.modulate=Color(gold)
+   l.outline_modulate=Color(crimson)
    l.outline_size=14
    l.shaded=false
    l.double_sided=false
-   l.position=Vector3(x+face*.2,line[2],0)
+   l.position=Vector3(x+face*.58,line[2],0)
    l.rotation.y=PI/2 if face==1 else -PI/2
    add_child(l)
 
 func make_doors():
  # Vaadivaasal: the single gate, on the left. The far side is open.
  var m=StandardMaterial3D.new()
- m.albedo_color=Color("69351e")
+ m.albedo_color=pal.color("warm").lightened(.15)
  m.roughness=.9
  var d=MeshInstance3D.new()
  var bm=BoxMesh.new()
@@ -358,11 +430,11 @@ func make_doors():
  for z in [-1.4,-.47,.47,1.4]:
   var plank=box(Vector3(-9.95,DOOR_Y,z),Vector3(.1,3.5,.12),"43210f")
   plank.reparent(d)
-  plank.position=Vector3(-.1,0,z)
+  plank.position=Vector3(.14,0,z)
  for h in [-1.1,1.1]:
   var band=box(Vector3(-9.95,DOOR_Y+h,0),Vector3(.12,.16,3.8),GOLD)
   band.reparent(d)
-  band.position=Vector3(-.1,h,0)
+  band.position=Vector3(.14,h,0)
 
 func door_open(side:int,amount:float):
  doors[side].position.y=DOOR_Y+3.7*clampf(amount,0,1)
@@ -829,10 +901,15 @@ func _ready():
  alert_lbl.visible=false
  for y in [0,670]:
   var bar=ColorRect.new()
-  bar.color=VVTheme.BAR_BG
+  bar.color=Color(pal.color("text"),.82)
   bar.size=Vector2(1280,50)
   bar.position.y=y
   overlay.add_child(bar)
+  var strip=ColorRect.new()
+  strip.color=pal.color("gold")
+  strip.size=Vector2(1280,3)
+  strip.position.y=47 if y==0 else 670
+  overlay.add_child(strip)
  for label in [hud,cue]:
   overlay.add_child(label)
   label.position.y=9 if label==hud else 679
@@ -1200,7 +1277,7 @@ func _physics_body(dt):
   if launch_t>0:launch_step(dt)
   else:
    vel=vel.move_toward(Vector2.ZERO,(560.0 if thrown else 900.0)*dt)
-   p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
+   p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
  else:
   if cut_t>0:
    var forward=brain.hv()
@@ -1220,7 +1297,7 @@ func _physics_body(dt):
     if vel.length()<28 or move.length()>.1:recovering_step=false
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
    vel=vel.move_toward(tv,rate*dt)
-  p=(p+vel*dt).clamp(Vector2(30,30),Vector2(830,460))
+  p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
  # --- bull
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
  var resisting=brain.ev_kind!=""
@@ -1301,7 +1378,7 @@ func _physics_body(dt):
     thrown_count+=1
     # Release along the last impulse and carry momentum into the fall.
     var outward=Vector2(-hvp.y,hvp.x)*side_lock
-    p=(b+outward*38).clamp(Vector2(30,30),Vector2(830,460))
+    p=(b+outward*38).clamp(Vector2(30,0),Vector2(830,490))
     vel=outward*(105+50*imbalance)+hvp*minf(brain.spd,90.0)
     jump_t=0.0
     missed=true
@@ -1315,11 +1392,11 @@ func _physics_body(dt):
    caught=false
    announce("RELEASE","Veeran lets go")
    var clear=Vector2(-hvp.y,hvp.x)*side_lock
-   p=(b+clear*40).clamp(Vector2(30,30),Vector2(830,460))
+   p=(b+clear*40).clamp(Vector2(30,0),Vector2(830,490))
    vel=hvp*minf(115,brain.spd*.72)+clear*(sqrt(630.0*54.0*brain.reach)+25*imbalance)
    # At the rail redirect the recovery stride behind the shoulder.
    var stride_end=p+vel*vel.length()/630.0
-   if stride_end!=stride_end.clamp(Vector2(30,30),Vector2(830,460)):
+   if stride_end!=stride_end.clamp(Vector2(30,0),Vector2(830,490)):
     vel=clear*35-hvp*sqrt(630.0*88.0*brain.reach)
    recovering_step=true
    cooldown=maxf(cooldown,.24+.3*imbalance)
@@ -1416,7 +1493,7 @@ func separate_body(forward:Vector2)->bool:
   brushed=true
   var sign_y=-1.0 if gap.dot(across)<0 else 1.0
   vel+=across*sign_y*maxf(0,minf(175,brain.spd*.55)-sign_y*vel.dot(across))
- p=(b+axis*local.x+across*local.y).clamp(Vector2(30,30),Vector2(830,460))
+ p=(b+axis*local.x+across*local.y).clamp(Vector2(30,0),Vector2(830,490))
  return hit
 
 var brushed=false
@@ -1734,7 +1811,7 @@ func draw_game(move):
  touch.horn_mode=caught
  touch.dodge_ready=horn_open() if caught else cooldown<=0
  touch.queue_redraw()
- hud.text="%s  •  %s    |    HOLD THE BULL BEFORE IT ESCAPES    |    %d FPS" % [active_event_title,active_bull_name,Engine.get_frames_per_second()]
+ hud.text="● LIVE   %s  •  %s    |    HOLD THE BULL    |    %02d:%02d" % [active_event_title,active_bull_name,int(match_time)/60,int(match_time)%60]
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
@@ -1789,7 +1866,7 @@ func launch_rider(kind:String):
  var strength=lerpf(.38,1.0,smoothstep(35.0,210.0,brain.spd)) if kind=="flick" else 1.0
  launch_dur=c.dur*sqrt(strength)
  launch_from=p
- launch_to=(p+away*c.dist*sqrt(strength)+(side*30.0 if kind!="kick" else Vector2.ZERO)).clamp(Vector2(30,30),Vector2(830,460))
+ launch_to=(p+away*c.dist*sqrt(strength)+(side*30.0 if kind!="kick" else Vector2.ZERO)).clamp(Vector2(30,0),Vector2(830,490))
  launch_t=launch_dur
  fall_t=launch_dur+c.lie
  thrown=kind!="flick"

@@ -7,7 +7,7 @@ const EXIT_X=850.0
 const RING_X=830.0   # the bull stays inside unless it is escaping
 const GATE_X=170.0
 const STOP_X=340.0   # where the bull comes to rest after bursting out
-const Y_MIN=48.0
+const Y_MIN=48.0   # bull play width z -3.94..3.94 m; rails/stands remodelled wide around it
 const Y_MAX=442.0
 
 var ai:BullAI
