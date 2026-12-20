@@ -23,6 +23,8 @@ var cfade=.3
 var yaw_bump=0.0       # visual only, radians
 var events=[]          # consumed by the arena each tick: "skid", "gore", "dust_burst"
 var escaped=false
+var evade_heading=0.0
+var evade_cd=0.0
 var calm=false
 var hunt_t=0.0
 var hunt_limit=16.0
@@ -407,6 +409,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 	var work=.009+.045*absf(spd)/400.0
 	if st=="carry":work+=.052
 	fatigue=minf(1.0,fatigue+dt*work/(.65+ai.stamina()))
+	evade_cd=maxf(0.0,evade_cd-dt)
 	hook_cd=maxf(0.0,hook_cd-dt)
 	charge_cd=maxf(0.0,charge_cd-dt)
 	gait_t+=dt
@@ -580,15 +583,17 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				act="approach"
 				go("stalk")
 		"evade":
-			# Step away from a rider at the flank, then turn to face him.
-			drive(lerpf(150.0,230.0,ag),dt)
-			face((b-p).angle(),2.5,dt)
+			var push=smoothstep(.08,.32,.84-t)
+			face(evade_heading,2.8,dt)
+			drive(lerpf(52.0,225.0*(1.0-.35*tired()),push),dt)
 			b+=hv()*spd*dt
 			clamp_inside()
 			move_clip()
-			if t<=0 or wall_dist()<50.0:
-				turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
-				go("pivot",.9)
+			if t<=0 or (t<.45 and wall_dist()<50.0):
+				if hv().x>.55 and dp>135 and (hunt_t>hunt_limit*.45 or tired()>.5):
+					return begin_escape()
+				think_t=0.0
+				go("stalk")
 		"display":
 			drive(0.0,dt)
 			b+=hv()*spd*dt
@@ -898,6 +903,12 @@ func decide(p:Vector2,d:float,dp:float,a:float)->String:
 	var bored=.15*looks
 	var in_range=d<250.0+90.0*ag and diff<.6
 	var o={}
+	# A closing flank is pressure to leave, especially after a failed defence.
+	if evade_cd<=0 and dp<185 and fd>.75 and alert>=.5 and stamina>.18:
+		var pressure=clampf(-away/180.0,0,1)
+		var space=ray_wall(b,Vector2.from_angle(open_arc(p)),false)
+		if space>105 and (pressure>.15 or dp<110):
+			o["evade"]=[.55+.3*pressure+.2*(1.0-ag)+.12*miss,space/180.0,stamina,0.0]
 	o["approach"]=[clampf((d-200.0)/300.0,0,1)*.6+.1+.2*float(not in_range),1.0,1.0-.3*tr,0.0]
 	if d>260.0 and stamina>.4:o["pursue"]=[clampf((d-260.0)/260.0,0,1)*.7+clampf(away/200.0,0,.3),1.0-diff/PI,stamina,0.0]
 	o["observe"]=[.2+.35*float(d>380.0)+.3*tr+.25*float(looks==0)-.3*urge-bored,1.0,1.0,clampf(1.0-dp/160.0,0,1)]
@@ -941,6 +952,8 @@ func commit(pick:String,p:Vector2)->bool:
 				act=pick
 				act_t=0.0
 			return false
+		"evade":
+			begin_evade(p)
 		"observe":
 			looks+=1
 			go("assess",reaction+.6)
@@ -975,6 +988,25 @@ func commit(pick:String,p:Vector2)->bool:
 	return true
 
 # A rider lingers at the blind flank. Choose kick, spin-and-hook or step away by the same scoring.
+# Sample reachable arcs once on commitment. Keep the line through the blind spot.
+func open_arc(p:Vector2)->float:
+	var away=(b-p).normalized()
+	var best=-INF
+	var heading=h
+	for offset in [-1.12,-.55,0.0,.55,1.12]:
+		var dir=Vector2.from_angle(h+offset)
+		var room=minf(ray_wall(b,dir,false),220.0)
+		var score=room+100.0*dir.dot(away)+dir.dot(hv())*absf(spd)*.35
+		if score>best:
+			best=score
+			heading=h+offset
+	return heading
+
+func begin_evade(p:Vector2):
+	evade_heading=open_arc(p)
+	evade_cd=1.6+.6*tired()
+	go("evade",.84)
+
 func react_blind(p:Vector2):
 	var o={"counter":[.55+.25*confidence,1.0,1.0-.4*tired(),0.0],
 		"evade":[.3+.4*stress+.3*clampf(float(model.grips)/3.0,0,1),clampf(wall_dist()/200.0,0,1),1.0,0.0]}
@@ -996,7 +1028,7 @@ func react_blind(p:Vector2):
 	note("act_"+best)
 	if best=="kick" and BullMoves.try_kick(self,p):return
 	if best=="evade":
-		go("evade",.7)
+		begin_evade(p)
 		return
 	turn_dir=1.0 if wrap_a(ang_to(p)-h)>0 else -1.0
 	go("counter",.5)
