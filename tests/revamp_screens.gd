@@ -33,14 +33,14 @@ func run_all() -> void:
 	check("chosen calf persisted in memory", int(Journey.chosen_calf().seed) == int(RevampData.calves(2)[1].seed))
 	Journey.reset_for_dev()
 	check("dev reset restores first run", Journey.is_first_run())
-	for screen_name in ["home", "choose_calf", "bull_profile", "training", "arena_select", "sandai", "profile", "settings"]:
+	for screen_name in ["home", "choose_calf", "bull_profile", "training", "arena_select", "sandai", "profile", "settings", "gameplay", "victory", "pause"]:
 		router.show_screen(screen_name, {"calf": RevampData.calves(1)[0], "mode": "owner"})
 		await process_frame
 		await process_frame
 		check("screen loads: " + screen_name, router.current_screen_name() == screen_name and router.get_child_count() > 0)
 	router.go_back()
 	await process_frame
-	check("back navigation", router.current_screen_name() == "profile", router.current_screen_name())
+	check("back navigation", router.current_screen_name() == "victory", router.current_screen_name())
 	root.get_node("RevampTheme").toggle_theme()
 	await process_frame
 	await process_frame
@@ -52,5 +52,11 @@ func run_all() -> void:
 	await process_frame
 	check("palette switch back to Sunrise Crimson", root.get_node("RevampTheme").tokens.theme_name == "Sunrise Crimson")
 	check("seeded calves deterministic", RevampData.calves(3)[0].seed == RevampData.calves(3)[0].seed)
+	# Navigation audit: no revamp/arena code may route to old screens/home.
+	for path in ["res://revamp/screens/router.gd", "res://arena.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check("no old route in " + path, not src.contains("res://home.tscn") and not src.contains("res://screens/"))
+	var gs_src := FileAccess.get_file_as_string("res://game_state.gd")
+	check("GameState legacy redirect guard", gs_src.contains("_revamp_redirect"))
 	print("RESULT " + ("PASS" if fails.is_empty() else "FAIL %s" % str(fails)))
 	quit(0 if fails.is_empty() else 1)

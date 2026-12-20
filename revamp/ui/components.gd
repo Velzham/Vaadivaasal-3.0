@@ -116,3 +116,31 @@ static func spacer(height: int = 16) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, height)
 	return c
+
+static func glass_card(alpha: float = 0.88) -> PanelContainer:
+	# Bone panel over north-star art, gold zari border (concept cards).
+	var p := PanelContainer.new()
+	var sb := RevampTheme.panel_style("card", "gold", 18, 2)
+	sb.bg_color = Color(sb.bg_color, alpha)
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return p
+
+static func dark_panel(alpha: float = 0.82) -> PanelContainer:
+	# Blood-black broadcast panel (pause/settings/gameplay concepts).
+	var p := PanelContainer.new()
+	var sb := RevampTheme.panel_style("text", "gold", 18, 2)
+	sb.bg_color = Color(sb.bg_color, alpha)
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return p
+
+static func gold_title(text: String, size: int = 52) -> Label:
+	var l := label(text, size, "gold", true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+static func nav_button(text: String, primary: bool = false, min_height: int = 72) -> Button:
+	var b := button(text, primary, min_height)
+	b.add_theme_font_size_override("font_size", 26)
+	return b

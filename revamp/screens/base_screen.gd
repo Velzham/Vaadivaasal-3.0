@@ -13,11 +13,25 @@ var params: Dictionary = {}
 var content: VBoxContainer
 var use_key_art: bool = false
 var key_art_dim: float = 0.10
+## North-star concept background (docs/NORTH_STAR.md), e.g. "03-home".
+var northstar: String = ""
+var northstar_dim: float = 0.16
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = RevampTheme.build_theme()
-	if use_key_art:
+	if northstar != "":
+		var art := TextureRect.new()
+		art.texture = load("res://revamp/art/northstar/%s.webp" % northstar)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(art)
+		var ndim := ColorRect.new()
+		ndim.color = Color(RevampTheme.color("base"), northstar_dim)
+		ndim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(ndim)
+	elif use_key_art:
 		var art := TextureRect.new()
 		art.texture = KEY_ART
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -98,10 +98,10 @@ static func header_bar(title_text: String, gs: Node, show_back: bool = true, sho
 	stats_box.add_child(coin_pill)
 
 	if show_home:
-		var home_btn := button(TranslationServer.translate("BTN_HOME"), func(): gs.reset_nav_to("res://home.tscn"), "SubtleButton", Vector2(96, 42))
+		var home_btn := button(TranslationServer.translate("BTN_HOME"), func(): gs.reset_nav_to("res://revamp/main.tscn"), "SubtleButton", Vector2(96, 42))
 		hbox.add_child(home_btn)
 
-	var set_btn := button(TranslationServer.translate("BTN_SETTINGS"), func(): gs.go_to("res://screens/settings.tscn"), "SubtleButton", Vector2(108, 42))
+	var set_btn := button(TranslationServer.translate("BTN_SETTINGS"), func(): Engine.set_meta("revamp_start", "settings"); gs.reset_nav_to("res://revamp/main.tscn"), "SubtleButton", Vector2(108, 42))
 	hbox.add_child(set_btn)
 
 	return bar

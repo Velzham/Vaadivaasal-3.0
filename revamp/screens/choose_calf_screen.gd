@@ -14,10 +14,13 @@ var _chosen: Dictionary = {}
 var _banner: PanelContainer
 var _prompt: Label
 
+func _init() -> void:
+	northstar = "02-choose-calf-pov"
+
 func build_screen() -> void:
 	content.add_child(RevampUI.header("The Grazing Field", "First morning. You stand in the grass — two calves are running to you. Choose one.", back))
 	_field = Control.new()
-	_field.custom_minimum_size = Vector2(0, 440)
+	_field.custom_minimum_size = Vector2(0, 360)
 	_field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_field.clip_contents = true
 	content.add_child(_field)
@@ -28,7 +31,7 @@ func build_screen() -> void:
 	_prompt = RevampUI.label("Tap the calf your heart chooses…", 26, "crimson", true)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(_prompt)
-	_banner = RevampUI.card()
+	_banner = RevampUI.glass_card()
 	_banner.visible = false
 	content.add_child(_banner)
 
@@ -59,7 +62,7 @@ func _build_field() -> void:
 	_field.add_child(grass)
 
 func _make_calf(calf: Dictionary, side: float) -> void:
-	var card := RevampUI.card()
+	var card := RevampUI.glass_card()
 	card.custom_minimum_size = Vector2(300, 236)
 	card.size = Vector2(300, 236)
 	var v := VBoxContainer.new()

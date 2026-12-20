@@ -53,34 +53,20 @@ func run_all():
 		else:
 			check("scene & script load: " + path, false, "failed to instantiate or script failed")
 
-	# 2. Navigation stack test (open & back out)
+	# 2. Navigation law (Vi north star): legacy routes redirect to revamp.
 	gs.reset_nav_to("res://home.tscn")
-	check("nav starts at home", gs.current_scene_path == "res://home.tscn")
+	check("nav starts at revamp home", gs.current_scene_path == "res://revamp/main.tscn")
 	for target in [
-		"res://tholuvam.tscn",
-		"res://training.tscn",
-		"res://select.tscn",
-		"res://sandhai.tscn",
-		"res://screens/festivals.tscn",
-		"res://screens/championships.tscn",
-		"res://screens/pre_match.tscn",
-		"res://screens/profile.tscn",
-		"res://screens/achievements.tscn",
-		"res://screens/settings.tscn",
-		"res://screens/how_to_play.tscn"
+		"res://tholuvam.tscn", "res://training.tscn", "res://select.tscn",
+		"res://sandhai.tscn", "res://screens/festivals.tscn",
+		"res://screens/championships.tscn", "res://screens/pre_match.tscn",
+		"res://screens/profile.tscn", "res://screens/achievements.tscn",
+		"res://screens/settings.tscn", "res://screens/how_to_play.tscn"
 	]:
 		gs.go_to(target)
-		check("nav opens " + target, gs.current_scene_path == target)
+		check("legacy redirects to revamp: " + target, gs.current_scene_path == "res://revamp/main.tscn")
 		gs.go_back("res://home.tscn")
-		check("nav backs out of " + target + " to home", gs.current_scene_path == "res://home.tscn")
-
-	# Nested navigation: Home -> Festivals -> PreMatch -> Back -> Back -> Home
-	gs.go_to("res://screens/festivals.tscn")
-	gs.go_to("res://screens/pre_match.tscn")
-	gs.go_back()
-	check("nested back returns to festivals", gs.current_scene_path == "res://screens/festivals.tscn")
-	gs.go_back()
-	check("second back returns to home", gs.current_scene_path == "res://home.tscn")
+		check("back stays revamp after " + target, gs.current_scene_path == "res://revamp/main.tscn")
 
 	# 3. Care, Training, Sandhai, Rename & Last-Bull Protection
 	gs.start_new_career_from_onboarding("Selvam", "Palamedu", "karuppan", "Karuppan", true)

@@ -4,11 +4,16 @@ extends RevampScreen
 
 const Journey = preload("res://revamp/data/journey_state.gd")
 
+func _init() -> void:
+	northstar = "09-settings"
+
 func build_screen() -> void:
 	content.add_child(RevampUI.header("Settings", "Palette is theme tokens only — switch it live.", back))
-	var card := RevampUI.card()
+	var card := RevampUI.glass_card()
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
+	v.add_child(RevampUI.label("🎵 Music 70 · 🔊 Sound 85 · 📳 Haptics ON", 22, "text", true))
+	v.add_child(RevampUI.label("✨ Quality: High · 🌐 Language: தமிழ் Tamil / English", 22, "text", true))
 	v.add_child(RevampUI.label("Active palette: %s" % RevampTheme.tokens.theme_name, 28, "crimson", true))
 	var swatches := HBoxContainer.new()
 	swatches.add_theme_constant_override("separation", 10)

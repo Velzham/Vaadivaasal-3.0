@@ -12,6 +12,9 @@ const SCREEN_SCRIPTS := {
 	"sandai": preload("res://revamp/screens/sandai_screen.gd"),
 	"profile": preload("res://revamp/screens/profile_screen.gd"),
 	"settings": preload("res://revamp/screens/settings_screen.gd"),
+	"gameplay": preload("res://revamp/screens/gameplay_screen.gd"),
+	"victory": preload("res://revamp/screens/victory_screen.gd"),
+	"pause": preload("res://revamp/screens/pause_screen.gd"),
 }
 
 var _stack: Array[Dictionary] = []
@@ -20,7 +23,14 @@ var _current: Control
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	RevampTheme.theme_changed.connect(_on_theme_changed)
-	show_screen("splash", {}, false)
+	# Arena returns here via Engine meta (never old home/pre-match).
+	var start := "splash"
+	if Engine.has_meta("revamp_start"):
+		start = str(Engine.get_meta("revamp_start"))
+		Engine.remove_meta("revamp_start")
+		if not SCREEN_SCRIPTS.has(start):
+			start = "home"
+	show_screen(start, {}, false)
 
 func show_screen(screen_name: String, params: Dictionary = {}, push: bool = true) -> void:
 	if params.get("_replace", false):

@@ -865,7 +865,7 @@ func _ready():
   get_tree().paused=false
   get_tree().reload_current_scene(),func():
   get_tree().paused=false
-  GameState.reset_nav_to("res://home.tscn"))
+  Engine.set_meta("revamp_start","home");get_tree().change_scene_to_file("res://revamp/main.tscn"))
  overlay.add_child(pause_overlay)
  draw_game(Vector2.ZERO)
 
@@ -1482,7 +1482,7 @@ func show_result():
    if won and audio.has_method("play_victory"):audio.play_victory()
    elif not won and audio.has_method("play_defeat"):audio.play_defeat()
  var res=MatchResultOverlay.new()
- res.setup(rw,func():GameState.go_to("res://screens/pre_match.tscn",false),func():GameState.reset_nav_to("res://home.tscn"))
+ res.setup(rw,func():Engine.set_meta("revamp_start","victory");get_tree().change_scene_to_file("res://revamp/main.tscn"),func():Engine.set_meta("revamp_start","home");get_tree().change_scene_to_file("res://revamp/main.tscn"))
  overlay.add_child(res)
 
 func world(pos):

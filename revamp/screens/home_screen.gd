@@ -8,8 +8,9 @@ extends RevampScreen
 const Journey = preload("res://revamp/data/journey_state.gd")
 
 func _init() -> void:
+	northstar = "03-home"
 	use_key_art = true
-	key_art_dim = 0.04
+	northstar_dim = 0.10
 
 func build_screen() -> void:
 	var profile := RevampData.player_profile()
@@ -33,7 +34,7 @@ func build_screen() -> void:
 func _top_bar(profile: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	var player := RevampUI.card()
+	var player := RevampUI.glass_card()
 	player.custom_minimum_size = Vector2(420, 0)
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 2)
@@ -44,7 +45,7 @@ func _top_bar(profile: Dictionary) -> HBoxContainer:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
-	var coins := RevampUI.card()
+	var coins := RevampUI.glass_card()
 	coins.add_child(RevampUI.label("🪙 %d    💎 %d" % [profile.coins, profile.gems], 26, "crimson", true))
 	row.add_child(coins)
 	var settings := RevampUI.button("⚙", false, 64)
@@ -55,7 +56,7 @@ func _top_bar(profile: Dictionary) -> HBoxContainer:
 	return row
 
 func _bull_card(calf: Dictionary) -> PanelContainer:
-	var card := RevampUI.card()
+	var card := RevampUI.glass_card()
 	card.custom_minimum_size = Vector2(350, 0)
 	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var v := VBoxContainer.new()
@@ -96,7 +97,7 @@ func _bottom_bar(calf: Dictionary) -> HBoxContainer:
 		b.pressed.connect(func() -> void: nav(target, p))
 		row.add_child(b)
 	var quest := RevampData.daily_quest()
-	var qcard := RevampUI.card()
+	var qcard := RevampUI.glass_card()
 	qcard.custom_minimum_size = Vector2(260, 84)
 	var qv := VBoxContainer.new()
 	qv.add_theme_constant_override("separation", 4)

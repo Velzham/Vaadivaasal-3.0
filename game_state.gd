@@ -952,7 +952,38 @@ func update_setting(key: String, value):
 	save()
 
 # Navigation helpers
+
+## Revamp north-star guard (Vi, 21 Dec 2026): old screens are unreachable.
+## Any legacy route redirects into the revamp router instead.
+func _revamp_redirect(scene_path: String) -> bool:
+	var map := {
+		"res://home.tscn": "home",
+		"res://screens/splash.tscn": "splash",
+		"res://screens/onboarding.tscn": "choose_calf",
+		"res://screens/settings.tscn": "settings",
+		"res://screens/profile.tscn": "profile",
+		"res://screens/achievements.tscn": "profile",
+		"res://screens/pre_match.tscn": "arena_select",
+		"res://screens/festivals.tscn": "arena_select",
+		"res://screens/championships.tscn": "arena_select",
+		"res://screens/how_to_play.tscn": "training",
+		"res://screens/training_activity.tscn": "training",
+		"res://tholuvam.tscn": "bull_profile",
+		"res://training.tscn": "training",
+		"res://select.tscn": "arena_select",
+		"res://sandhai.tscn": "sandai",
+	}
+	if map.has(scene_path):
+		nav_stack.clear()
+		current_scene_path = "res://revamp/main.tscn"
+		Engine.set_meta("revamp_start", map[scene_path])
+		get_tree().change_scene_to_file("res://revamp/main.tscn")
+		return true
+	return false
+
 func go_to(scene_path: String, push_history: bool = true):
+	if _revamp_redirect(scene_path):
+		return
 	if push_history and current_scene_path != "" and current_scene_path != scene_path:
 		if nav_stack.is_empty() or nav_stack.back() != current_scene_path:
 			nav_stack.append(current_scene_path)
@@ -961,17 +992,21 @@ func go_to(scene_path: String, push_history: bool = true):
 	current_scene_path = scene_path
 	get_tree().change_scene_to_file(scene_path)
 
-func go_back(fallback: String = "res://home.tscn"):
+func go_back(fallback: String = "res://revamp/main.tscn"):
 	var target := fallback
 	while not nav_stack.is_empty():
 		var candidate: String = nav_stack.pop_back()
 		if candidate != current_scene_path and ResourceLoader.exists(candidate):
 			target = candidate
 			break
+	if _revamp_redirect(target):
+		return
 	current_scene_path = target
 	get_tree().change_scene_to_file(target)
 
 func reset_nav_to(scene_path: String):
+	if _revamp_redirect(scene_path):
+		return
 	nav_stack.clear()
 	current_scene_path = scene_path
 	get_tree().change_scene_to_file(scene_path)

@@ -5,8 +5,9 @@ extends RevampScreen
 ## drill-specific rules/scoring are pillar 2/3.
 
 func _init() -> void:
+	northstar = "04-training-grounds"
 	use_key_art = true
-	key_art_dim = 0.34
+	northstar_dim = 0.30
 
 func build_screen() -> void:
 	var calf: Dictionary = params.get("calf", RevampData.calves(1)[0])
@@ -23,12 +24,13 @@ func build_screen() -> void:
 	grid.add_theme_constant_override("v_separation", 16)
 	content.add_child(grid)
 	for drill in RevampData.training_drills():
-		var card := RevampUI.card()
+		var card := RevampUI.glass_card()
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 8)
 		v.add_child(RevampUI.label("%s  %s" % [drill.icon, drill.name], 32, "crimson", true))
 		v.add_child(RevampUI.label("Trains: %s · Raises: %s" % [drill.who, drill.skill], 20, "warm", true))
 		v.add_child(RevampUI.label(drill.desc, 20, "muted"))
+		v.add_child(RevampUI.label("⚡ Energy 20 · Best —", 18, "gold", true))
 		var start := RevampUI.button("Start Drill in Arena  ▶", true, 56)
 		start.pressed.connect(func() -> void: launch_arena.emit("training"))
 		v.add_child(start)
