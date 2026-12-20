@@ -2,11 +2,12 @@ config_version=5
 [application]
 config/name="Vaadi Vaasal • Jallikattu"
 config/icon="res://icon.svg"
-run/main_scene="res://screens/splash.tscn"
+run/main_scene="res://revamp/main.tscn"
 [autoload]
 Audio="*res://scripts/audio_manager.gd"
 GameState="*res://game_state.gd"
 ArenaPractice="*res://scripts/arena_practice.gd"
+RevampTheme="*res://revamp/theme/theme_manager.gd"
 
 [internationalization]
 locale/fallback="en"
