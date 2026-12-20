@@ -184,4 +184,16 @@ func _initialize():
 	br=make(BOLD,"loyal",3);dm=BullDummy.new()
 	m=run(br,dm,20.0)
 	check("A10 bull leaves by the open side and crosses the exit threshold",br.escaped and br.b.x>=t.exit_x and m.max_acc<=lim_acc,"x %.0f px at %.1f s" % [br.b.x,m.time])
+	# Commit away from pressure, even if Veeran changes sides mid-stride.
+	br=make(CALM,"balanced",13)
+	br.b=Vector2(420,245)
+	br.h=0.0
+	br.spd=0.0
+	var flank=br.b+Vector2(0,85)
+	br.begin_evade(flank)
+	var line=br.evade_heading
+	for i in 60:br.tick(DT,Vector2(420,160),false)
+	check("A11 flank evasion commits to a clear arc",line<0 and br.h<0 and br.b.y<245 and br.st=="evade")
+	br.b=Vector2(420,br.Y_MIN+8)
+	check("A12 evade respects the near rail",br.open_arc(br.b+Vector2(0,85))>=0)
 	quit(int(failed))

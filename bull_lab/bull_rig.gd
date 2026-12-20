@@ -806,7 +806,7 @@ func _body(sk:Skeleton3D,X:Transform3D,v:Vector3,v_long:float,a_long:float,dt:fl
 	pose.origin+=Vector3(_lat/_s,dy,sway.y/_s)
 	pose.basis=Basis(ZF,_roll)*Basis(Vector3.RIGHT,-pitch)*pose.basis
 	sk.set_bone_global_pose(com,pose)
-	return {"pitch":pitch,"move_w":move_w,"ww":ww,"wt":wt,"wg":wg,"load":load,"duty":duty}
+	return {"drive":maxf(0.0,drive_accel),"pitch":pitch,"move_w":move_w,"ww":ww,"wt":wt,"wg":wg,"load":load,"duty":duty}
 
 # Lower both girdles together to preserve pitch. Use the actual shoulder
 # after scapular rotation and the fetlock target rather than rest heights.
@@ -855,6 +855,10 @@ func _spine(sk:Skeleton3D,body:Dictionary,v_long:float,dt:float):
 	for b in share:
 		_rot_bone(sk,b,Vector3.UP,_bend*share[b]*1.35)
 		if b.begins_with("spine"):_rot_bone(sk,b,Vector3.RIGHT,flex*0.5)
+	# Transfer braking load to the planted foreleg and propulsion to the rear.
+	var brake=_brace*body.move_w
+	_rot_bone(sk,"chest",ZF,.048*brake*(body.load[1]-body.load[0]))
+	_rot_bone(sk,"pelvis",ZF,.032*body.drive*body.move_w*(body.load[3]-body.load[2]))
 	# Breathing lifts the ribcage a little.
 	_rot_bone(sk,"chest",Vector3.RIGHT,-0.012*sin(_breath)*(0.5+fatigue))
 
@@ -885,10 +889,16 @@ func _head(sk:Skeleton3D,X:Transform3D,body:Dictionary,v_long:float,dt:float):
 		_gz_hold=P.gaze_hold*(0.6+0.8*_rng.randf())*(1.0-0.5*arousal)
 	elif _gz_hold<=0.0 and (desired-_gz_goal).length()>0.02 and attention>0.5:
 		_gz_goal=_gz_goal.lerp(desired,0.35)
-	for a in 2:
-		var r=_spring(_gz[a],_gzv[a],_gz_goal[a],P.gaze_freq*(1.0+0.6*arousal),0.72,dt)
-		_gz[a]=r.x
-		_gzv[a]=r.y
+	# Exact damped response for both gaze axes, including long mobile frames.
+	var w=TAU*P.gaze_freq*(1.0+.6*arousal)
+	var decay=.72*w
+	var wd=maxf(.001,w*sqrt(1.0-.72*.72))
+	var c=cos(wd*dt)
+	var s=sin(wd*dt)/wd
+	var attenuation=exp(-decay*dt)
+	var offset=_gz-_gz_goal
+	_gz=_gz_goal+attenuation*(offset*c+(_gzv+offset*decay)*s)
+	_gzv=attenuation*(_gzv*c-(_gzv*decay+offset*w*w)*s)
 	var yaw=_gz.x+P.turn_lead*clampf(yaw_rate,-2.5,2.5)
 	var pitch=_gz.y+P.alert_head_up*arousal*(1.0-threat)-P.threat_head_low*threat-0.12*fatigue
 	pitch-=P.head_stabilise*body.pitch

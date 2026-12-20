@@ -242,6 +242,9 @@ func face(target:float,rate:float,dt:float):
 	rate*=agility*(1.0-tune.fatigue_turn*tired())
 	var cap=minf(rate,minf(tune.pivot_rate*agility,tune.a_lat*agility*(.6+.4*balance)/maxf(absf(spd),1.0)))
 	var d=wrap_a(target-h)
+	# Start unloading the outside legs while there is still room to stop turning.
+	if st in ["pivot","evade","counter","assess","rest","escape"]:
+		cap=minf(cap,sqrt(2.0*tune.ang_accel*absf(d)))
 	omega=clampf(move_toward(omega,clampf(d/dt,-cap,cap),tune.ang_accel*dt),-cap,cap)
 	var step=omega*dt
 	if absf(step)>=absf(d) and signf(step)==signf(d):
@@ -646,7 +649,9 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					go("charge",2.8)
 					events.append("dust_burst")
 		"charge":
-			var cs=(310.0+26.0*charges+50.0*ag)*speed_mult
+			# Repeated rushes no longer raise the target indefinitely as reserves fall.
+			var cs=(310.0+26.0*mini(charges,3)+50.0*ag)*speed_mult
+			cs*=1.0-.16*tired()
 			drive(cs,dt)
 			# Curving charge: it keeps steering toward the rider, less when it is nearly on him (committed).
 			# Learned habit: shift the line toward the side this rider keeps dodging to. Bounded, so a changed habit beats it.
@@ -780,12 +785,12 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
 						set_clip("horn_sweep",1.1,.1)
 					"spin":
-						drive(45.0*speed_mult,dt)
-						if ev_t>=TELE*.6:
-							# Load the supporting diagonal before swinging the hindquarters. A planted pivot: only at low speed.
-							var swing=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))
-							h=wrap_a(h+turn_dir*minf(4.25*agility,tune.a_lat/maxf(spd,1.0))*swing*dt)
-							if swing>.5:drive(0.0,dt)
+						# Plant before peak rotation and step out as the diagonal unloads.
+						var swing=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))
+						drive(45.0*speed_mult*(1.0-smoothstep(.0,.55,swing)),dt)
+						omega=turn_dir*minf(4.25*agility,tune.a_lat/maxf(spd,1.0))*swing
+						h=wrap_a(h+omega*dt)
+						_faced=true
 						set_clip("buck",1.2,.1)
 					"stop":
 						drive(0.0 if ev_t>=TELE else maxf(spd-150.0*dt,0.0),dt)
@@ -1017,6 +1022,7 @@ func react_blind(p:Vector2):
 	var o={"counter":[.55+.25*confidence,1.0,1.0-.4*tired(),0.0],
 		"evade":[.3+.4*stress+.3*clampf(float(model.grips)/3.0,0,1),clampf(wall_dist()/200.0,0,1),1.0,0.0]}
 	if not BullMoves.busy(self) and mv.kick_cd<=0.0 and BullMoves.rear_zone(self,p):o["kick"]=[.8,1.0,1.0-.4*tired(),0.0]
+	if evade_cd>0.0:o.erase("evade")
 	var best="counter"
 	var bu=-INF
 	var tac=foot_tactics(o.keys(),p)
