@@ -27,6 +27,9 @@ render_mode diffuse_lambert, specular_disabled;
 uniform vec4 albedo_tint : source_color = vec4(1.0);
 uniform float roughness_override = -1.0;
 uniform float use_mask = 0.0;
+uniform float use_texture = 0.0;
+uniform sampler2D albedo_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D mask_a : filter_linear_mipmap, repeat_disable;
 uniform sampler2D mask_b : filter_linear_mipmap, repeat_disable;
 uniform vec4 col_base : source_color = vec4(0.35, 0.27, 0.21, 1.0);
@@ -47,7 +50,11 @@ uniform float ambient_amount = 0.30;
 void fragment() {
 	vec3 base;
 	float rough;
-	if (use_mask > 0.5) {
+	if (use_texture > 0.5) {
+		// Blender-baked albedo/roughness (art/build_blender_textures.py).
+		base = texture(albedo_tex, UV).rgb * albedo_tint.rgb;
+		rough = texture(roughness_tex, UV).g;
+	} else if (use_mask > 0.5) {
 		vec4 ma = texture(mask_a, UV);
 		vec4 mb = texture(mask_b, UV);
 		base = col_base.rgb;

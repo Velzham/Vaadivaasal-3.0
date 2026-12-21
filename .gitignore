@@ -12,3 +12,9 @@ build/
 *.log
 .import/
 build/
+# Blender working files / intermediates (textured GLBs + textures are committed)
+art/*.blend
+art/*.blend1
+art/*_textured.glb
+art/*.png
+art/textures/

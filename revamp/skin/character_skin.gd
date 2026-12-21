@@ -51,6 +51,10 @@ const SKIN_SHADER := "res://revamp/skin/stylised_skin.gdshader"
 const ZEBRA_SHADER := "res://revamp/skin/zebra_cloth.gdshader"
 const BULL_MASK_A := "res://revamp/skin/bull_mask_a.png"
 const BULL_MASK_B := "res://revamp/skin/bull_mask_b.png"
+const BULL_ALBEDO := "res://revamp/skin/textures/bull_albedo.png"
+const BULL_ROUGH := "res://revamp/skin/textures/bull_roughness.png"
+const PLAYER_ALBEDO := "res://revamp/skin/textures/veeran_albedo.png"
+const PLAYER_ROUGH := "res://revamp/skin/textures/veeran_roughness.png"
 
 # Built meshes are cached per palette: subdivision/Taubin run once per
 # process, arena + preview + lab share the result.
@@ -102,6 +106,39 @@ static func _skin_mat(pal: VVPaletteTokens, use_mask: bool) -> ShaderMaterial:
 		m.set_shader_parameter("rim_amount", 0.08)
 		m.set_shader_parameter("spec_amount", 0.06)
 		m.set_shader_parameter("wrap_amount", 0.42)
+	return m
+
+
+
+# Imported texture if available; raw-file fallback so a fresh checkout
+# (textures not yet imported by the editor) still renders correctly.
+static func _load_tex(path: String) -> Texture2D:
+	var t: Texture2D = load(path) as Texture2D
+	if t != null:
+		return t
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	if img == null:
+		return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+# Blender-textured body material: keep baked albedo/roughness, apply only
+# stylised wrap/SSS lighting. No vertex repaint (would misclassify the
+# final Blender colours) and no mesh rebuild (rig/blend shapes untouched).
+static func _tex_mat(pal: VVPaletteTokens, albedo: String, rough_tex: String,
+		sss: float, rim: float, spec: float, wrap: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(SKIN_SHADER)
+	m.set_shader_parameter("use_texture", 1.0)
+	m.set_shader_parameter("albedo_tex", _load_tex(albedo))
+	m.set_shader_parameter("roughness_tex", _load_tex(rough_tex))
+	m.set_shader_parameter("sss_color", pal.color("warm"))
+	m.set_shader_parameter("ambient_color", pal.color("base"))
+	m.set_shader_parameter("ambient_amount", 0.22)
+	m.set_shader_parameter("sss_amount", sss)
+	m.set_shader_parameter("rim_amount", rim)
+	m.set_shader_parameter("spec_amount", spec)
+	m.set_shader_parameter("wrap_amount", wrap)
 	return m
 
 
@@ -250,19 +287,12 @@ static func apply_bull(root: Node3D) -> void:
 	root.set_meta("vv_skin_bull", true)
 	var pal := _pal()
 	var skel: Skeleton3D = root.find_child("Skeleton3D", true, false)
-	var mat := _skin_mat(pal, true)
+	var mat := _tex_mat(pal, BULL_ALBEDO, BULL_ROUGH, 0.18, 0.09, 0.10, 0.45)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_i := mi as MeshInstance3D
 		if mesh_i.name.begins_with("Eye"):
 			_reskin_eye(mesh_i, pal)
 			continue
-		var key := _key_for(pal)
-		if _bull_mesh == null or _cache_key != key:
-			_bull_mesh = _build_bull_mesh(mesh_i.mesh as ArrayMesh)
-			_cache_key = key
-			_player_mesh = null
-		if _bull_mesh:
-			mesh_i.mesh = _bull_mesh
 		mesh_i.material_override = mat
 	_add_garland(root, skel, pal)
 	_add_bull_catchlights(skel, pal)
@@ -487,17 +517,9 @@ static func apply_player(root: Node3D) -> void:
 	root.set_meta("vv_skin_player", true)
 	var pal := _pal()
 	var skel: Skeleton3D = root.find_child("Skeleton3D", true, false)
-	var mat := _skin_mat(pal, false)
-	var key := _key_for(pal)
+	var mat := _tex_mat(pal, PLAYER_ALBEDO, PLAYER_ROUGH, 0.16, 0.08, 0.06, 0.42)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_i := mi as MeshInstance3D
-		if _player_mesh == null or _cache_key != key:
-			_player_mesh = _build_player_mesh(mesh_i.mesh as ArrayMesh, _bone_names(skel), pal)
-			_cache_key = key
-			_bull_mesh = null
-		if _player_mesh:
-			mesh_i.mesh = _player_mesh
-		mesh_i.material_override = mat
+		(mi as MeshInstance3D).material_override = mat
 	_add_player_accessories(root, skel, pal)
 
 
