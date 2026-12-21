@@ -33,9 +33,9 @@ def srgb(h):
 # skin, plum-brown painted shadows, golden highlights), mapped onto the
 # existing character design (player brown skin/black kit, dark bull).
 P = {
-    "skin_shadow": srgb("#40261a"), "skin": srgb("#6e452a"),
-    "skin_light": srgb("#96683f"), "skin_high": srgb("#b98a5c"),
-    "cheek": srgb("#a85f45"), "rose_shadow": srgb("#6e3a30"),
+    "skin_shadow": srgb("#403026"), "skin": srgb("#7d5a40"),
+    "skin_light": srgb("#a37d58"), "skin_high": srgb("#c4a37e"),
+    "cheek": srgb("#a8785c"), "rose_shadow": srgb("#6b463c"),
     "cloth": srgb("#14100d"), "cloth_light": srgb("#2e241d"),
     "hair": srgb("#17120e"), "hair_sheen": srgb("#553a26"),
     "dust": srgb("#c99a63"), "warm": srgb("#f85525"),
@@ -187,16 +187,16 @@ def paint_player(p, n, w):
         c = mix(c, P["skin_shadow"], nostril * 0.55)
         # lips: fuller lower lip, mouth line shadow above chin
         lip = math.exp(-(x/0.026)**2) * math.exp(-((y-1.622)/0.010)**2) * sstep(0.06, 0.095, z)
-        c = mix(c, mix(P["cheek"], P["skin"], 0.35), lip * 0.34)
-        mouth = math.exp(-(x/0.030)**2) * math.exp(-((y-1.630)/0.004)**2) * sstep(0.07, 0.10, z)
-        c = mix(c, P["skin_shadow"], mouth * 0.28)
+        c = mix(c, mix(P["cheek"], P["skin"], 0.70), lip * 0.07)
+        mouth = math.exp(-(x/0.042)**2) * math.exp(-((y-1.630)/0.004)**2) * sstep(0.07, 0.10, z)
+        c = mix(c, P["skin_shadow"], mouth * 0.42)
         # eye sockets + under-eye soft shadow
         sock = math.exp(-((abs(x)-0.037)/0.026)**2) * math.exp(-((y-1.712)/0.019)**2) * sstep(0.04, 0.08, z)
         c = mix(c, P["rose_shadow"], sock * 0.16)
         under = math.exp(-((abs(x)-0.038)/0.024)**2) * math.exp(-((y-1.694)/0.009)**2) * sstep(0.05, 0.085, z)
         c = mix(c, P["cheek"], under * 0.14)
         brow = math.exp(-((abs(x)-0.039)/0.029)**2) * math.exp(-((y-1.734)/0.009)**2) * sstep(0.05, 0.085, z)
-        c = mix(c, P["hair"], brow * 0.50)
+        c = mix(c, P["rose_shadow"], brow * 0.18)  # socket shade only; brow is ONE accessory
         # jaw shadow + chin highlight (form modelling)
         jaw = math.exp(-((abs(x)-0.058)/0.026)**2) * math.exp(-((y-1.588)/0.024)**2)
         c = mix(c, P["rose_shadow"], jaw * 0.34)
@@ -205,6 +205,12 @@ def paint_player(p, n, w):
         # ear inner rose (normal human ears)
         ear = math.exp(-((abs(x)-0.098)/0.014)**2) * math.exp(-((y-1.700)/0.028)**2) * sstep(-0.03, 0.02, z)
         c = mix(c, P["cheek"], ear * 0.40)
+        # stubble beard (face reference): jaw, chin, lower cheeks.
+        # Speckle is fine grain at low contrast, never a solid mask.
+        stub_zone = sstep(1.645, 1.615, y) * sstep(1.545, 1.575, y) * sstep(-0.045, 0.01, z)
+        stub_zone *= 1.0 - math.exp(-(x/0.034)**2) * math.exp(-((y-1.622)/0.016)**2)  # keep lips clean
+        grain = 0.55 + 0.45 * noise3((x*260.0, y*260.0, z*260.0))
+        c = mix(c, P["hair"], clamp(stub_zone * grain * 0.42))
     # warm dust low on legs/feet, soft strokes only
     if y < 0.55:
         dw = sstep(0.55, 0.05, y) * (0.16 + 0.26 * brush(p, 6, 6, 6))
@@ -488,6 +494,10 @@ if MODE == "player":
             bmesh.ops.delete(bm, geom=[bm.verts[i] for i in kill], context="VERTS")
             bm.to_mesh(obj.data); bm.free()
             print("TOWEL REMOVED verts", len(kill))
+    keymap = {}
+    if src:
+        for v, a in acc.items():
+            keymap[v] = key_of(tuple(a[i]/a[3] for i in range(3)))
     for poly in obj.data.polygons: poly.use_smooth = True
     # Face geometry (small-piece round): authored mouth lobes protrude
     # to z=0.109 and eye sockets depress below the cheek, reading as
@@ -496,8 +506,19 @@ if MODE == "player":
     # Blender coords: x side, y back (-y front), z up.
     for v in obj.data.vertices:
         gx, gy, gz = v.co.x, v.co.z, -v.co.y
-        if abs(gx) < 0.055 and 1.600 < gy < 1.645 and gz > 0.096:
-            v.co.y = -(0.096 + (gz - 0.096) * 0.35)
+        if abs(gx) < 0.048 and 1.592 < gy < 1.640 and gz > 0.084:
+            # Lip lobes flattened to the face plane: they read as a brown
+            # second moustache under the black one (Vi, 21 Dec 2026).
+            v.co.y = -(0.084 + (gz - 0.084) * 0.12)
+        if keymap.get(v.index) in ("hair", "dark") and gy > 1.705:
+            # Hair volume capped inside the wrapped headband (no balls
+            # poking through the cloth): absolute radial cap around
+            # the skull axis (x, z=-0.015), idempotent.
+            r = math.hypot(gx, gz + 0.015)
+            if r > 0.100:
+                f = 0.100 / r
+                v.co.x = gx * f
+                v.co.y = -(-0.015 + (gz + 0.015) * f)
         if 0.015 < abs(gx) < 0.060 and 1.685 < gy < 1.705 and 0.03 < gz < 0.080:
             v.co.y = -0.080
     w = player_weights(obj)
@@ -521,6 +542,10 @@ if MODE == "player":
 else:
     bpy.ops.wm.open_mainfile(filepath=os.path.join(ART, "bull-texture.blend"))
     obj = bpy.data.objects["Bull"]
+    keymap = {}
+    if src:
+        for v, a in acc.items():
+            keymap[v] = key_of(tuple(a[i]/a[3] for i in range(3)))
     for poly in obj.data.polygons: poly.use_smooth = True
     w = bull_weights(obj)
     set_vertex_colors(obj, w, paint_bull, player=False)

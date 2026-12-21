@@ -115,7 +115,13 @@ func run_all() -> void:
 			face_parts += 1
 			if part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				face_shadows += 1
-	check("face parts present", face_parts >= 17, str(face_parts))
+	check("face parts present", face_parts == 17, str(face_parts))
+	# Face redo: lip geometry flattened (no brown second moustache).
+	var lip_z := 0.0
+	for v in pverts:
+		if absf(v.x) < 0.048 and v.y > 1.592 and v.y < 1.640:
+			lip_z = maxf(lip_z, v.z)
+	check("lips flattened, single moustache", lip_z < 0.095, str(lip_z))
 	check("face parts cast no shadow", face_shadows == 0, str(face_shadows))
 	var ua := vsk.find_bone("upperarm_l")
 	# No bone pose scale: scaled bases break arm-IK quaternion casts

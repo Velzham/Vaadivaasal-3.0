@@ -135,10 +135,11 @@ static func _tex_mat(pal: VVPaletteTokens, albedo: String, rough_tex: String,
 	# dilation/mip bleed, measured 21 Dec 2026), so bodies use vertex
 	# paint; baked PNGs remain in revamp/skin/textures as reference.
 	m.set_shader_parameter("use_texture", 0.0)
-	m.set_shader_parameter("sss_color", pal.color("warm"))
+	m.set_shader_parameter("sss_color", pal.color("warm").lerp(pal.color("player_skin_light"), 0.60))
 	m.set_shader_parameter("ambient_color", pal.color("base"))
-	m.set_shader_parameter("ambient_amount", 0.34)
-	m.set_shader_parameter("painterly_amount", 0.32)
+	m.set_shader_parameter("ambient_amount", 0.20)
+	m.set_shader_parameter("painterly_amount", 0.20)
+	m.set_shader_parameter("saturation_amount", 0.80 if "veeran" in albedo else 0.95)
 	m.set_shader_parameter("sss_amount", sss)
 	m.set_shader_parameter("rim_amount", rim)
 	m.set_shader_parameter("spec_amount", spec)
@@ -942,32 +943,46 @@ static func _paint_player(p: Vector3, n: Vector3, cavity: float,
 # broad band covering forehead/top, knot + long tails at back). UV.x runs
 # around the head, UV.y across the band height for zebra_cloth.gdshader.
 static func _bandana_mesh() -> ArrayMesh:
-	var seg := 72
-	var rows := 7
+	# Wrapped cloth (Vi face reference): follows the skull ellipse
+	# measured on the head (forehead z=0.094, sides x=0.111, back
+	# z=-0.13), diagonal wrap, fold wrinkles, top edge curving over
+	# the crown so hair shows above. Not a cylinder floating off
+	# the forehead (previous front sat 34 mm proud, measured).
+	var seg := 96
+	var rows := 9
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var idx := PackedInt32Array()
 	for r in rows:
 		var v := float(r) / float(rows - 1)
-		for s in seg + 1:
-			var theta := TAU * float(s) / float(seg)
+		for s_i in seg + 1:
+			var theta := TAU * float(s_i) / float(seg)
 			var front := cos(theta)  # theta 0 = front (+Z)
-			# Slanted wrap like the reference: lower at front, knot side up.
-			var y_bot := 1.744 + 0.008 * front + 0.010 * sin(theta)
-			var height := 0.056 + 0.005 * front + 0.004 * sin(theta * 3.0 + 1.0)
-			var bulge := 1.0 + 0.020 * sin(v * PI)
-			var rx := lerpf(0.1180, 0.1080, v) * bulge
-			var rz := lerpf(0.1340, 0.1220, v) * bulge
-			var cz := lerpf(-0.010, -0.013, v)
-			var p := Vector3(rx * sin(theta), y_bot + height * v, cz + rz * cos(theta))
-			verts.append(p)
-			var n := Vector3(sin(theta) / rx, 0.30, cos(theta) / rz).normalized()
+			var side := sin(theta)
+			# Diagonal wrap: lower edge dips at front-right, rises to
+			# the knot side; height narrows toward the back.
+			var y_bot := 1.740 + 0.006 * front - 0.011 * side + 0.004 * sin(theta * 2.0 + 0.6)
+			var height := 0.058 + 0.008 * front - 0.006 * side
+			# Skull curve: cloth hugs tighter as it climbs the crown.
+			var shrink := 1.0 - 0.055 * v * v
+			var rx := 0.1185 * shrink
+			var rz := 0.1245 * shrink
+			var cz := -0.015 - 0.004 * v
+			# Fold wrinkles: radial ripples, stronger near lower edge.
+			var fold := 0.0026 * sin(theta * 11.0 + v * 4.0) * (1.0 - v * 0.55) \
+				+ 0.0016 * sin(theta * 23.0 - v * 7.0)
+			var px := (rx + fold) * side
+			var pz := cz + (rz + fold) * front
+			var py := y_bot + height * v + 0.0022 * sin(theta * 9.0 + 1.3) * v \
+				- 0.013 * absf(side) * v * v + 0.005 * front * v
+			verts.append(Vector3(px, py, pz))
+			var n := Vector3(side / rx, 0.38 * v, front / rz).normalized()
 			normals.append(n)
-			uvs.append(Vector2(float(s) / float(seg), v))
+			uvs.append(Vector2(float(s_i) / float(seg), v))
 	for r in rows - 1:
-		for s in seg:
-			var a := r * (seg + 1) + s
+		for s_i in seg:
+			var a := r * (seg + 1) + s_i
 			var b := a + seg + 1
 			idx.append_array(PackedInt32Array([a, a + 1, b, a + 1, b + 1, b]))
 	var arrays := []
@@ -983,7 +998,9 @@ static func _bandana_mesh() -> ArrayMesh:
 
 # Curved tapered ribbon tail hanging from the bandana knot.
 static func _tail_mesh(side: float) -> ArrayMesh:
-	var segs := 12
+	# Ribbon tail hanging from the side knot beside the ear
+	# (face reference), wavy cloth, tapered tip.
+	var segs := 14
 	var across := 3
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -991,15 +1008,16 @@ static func _tail_mesh(side: float) -> ArrayMesh:
 	for i in segs + 1:
 		var t := float(i) / float(segs)
 		var centre := Vector3(
-			side * (0.026 + 0.020 * t + 0.008 * sin(t * 4.2)),
-			1.736 - 0.195 * t,
-			-0.135 - 0.018 * sin(t * PI * 0.85) + 0.020 * t * t)
-		var width := lerpf(0.046, 0.034, t)
+			-0.098 + side * 0.020 * t + 0.010 * sin(t * 5.0 + side),
+			1.742 - 0.185 * t,
+			-0.062 - 0.020 * sin(t * PI * 0.8) + 0.016 * t * t)
+		var width := lerpf(0.042, 0.026, t)
 		for j in across:
 			var u := float(j) / float(across - 1) - 0.5
-			var p := centre + Vector3(u * width, 0.0, -absf(u) * 0.012)
+			var p := centre + Vector3(u * width * 0.55, u * width * 0.18,
+				u * width * 0.82 - absf(u) * 0.010)
 			verts.append(p)
-			uvs.append(Vector2(0.5 + side * 0.13 + (1.0 - t) * 0.38, 0.5 + u))
+			uvs.append(Vector2(0.62 + side * 0.10 + (1.0 - t) * 0.30, 0.5 + u))
 	for i in segs:
 		for j in across - 1:
 			var a := i * across + j
@@ -1016,10 +1034,72 @@ static func _tail_mesh(side: float) -> ArrayMesh:
 	return mesh
 
 
+# Tapered hair ribbon (brow / moustache / lash): a curved strip with
+# thickness following the face, vertex-colour strand variation.
+# Replaces scaled spheres, which read as slugs/sticks (Vi rejection).
+static func _hair_ribbon(points: Array, half_widths: Array,
+		thickness: float = 0.0035) -> ArrayMesh:
+	var n := points.size()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var idx := PackedInt32Array()
+	# front layer (0..2n-1: top,bottom per point), back layer after
+	for layer in 2:
+		for i in n:
+			var p: Vector3 = points[i]
+			var tang: Vector3
+			if i == 0:
+				tang = (points[1] - points[0]).normalized()
+			elif i == n - 1:
+				tang = (points[n - 1] - points[n - 2]).normalized()
+			else:
+				tang = (points[i + 1] - points[i - 1]).normalized()
+			var nrm := Vector3(p.x * 2.4, 0.12, 1.0).normalized()
+			var wdir := tang.cross(nrm).normalized()
+			if wdir.y < 0.0:
+				wdir = -wdir
+			var off := nrm * (thickness * 0.5 if layer == 0 else -thickness * 0.5)
+			var hw: float = half_widths[i]
+			verts.append(p + wdir * hw + off)
+			verts.append(p - wdir * hw + off)
+			var nn := nrm if layer == 0 else -nrm
+			normals.append(nn)
+			normals.append(nn)
+			# strand variation along length + darker root edge
+			var strand := 0.52 + 0.30 * (0.5 + 0.5 * sin(float(i) * 12.9898))
+			colors.append(Color(strand, strand, strand, 0.55))
+			colors.append(Color(strand * 0.72, strand * 0.72, strand * 0.72, 0.55))
+	for i in n - 1:
+		var a := i * 2
+		idx.append_array(PackedInt32Array([a, a + 2, a + 1, a + 1, a + 2, a + 3]))
+		var b := 2 * n + i * 2
+		idx.append_array(PackedInt32Array([b, b + 1, b + 2, b + 1, b + 3, b + 2]))
+		# top and bottom side walls
+		idx.append_array(PackedInt32Array([a, b, a + 2, a + 2, b, b + 2]))
+		idx.append_array(PackedInt32Array([a + 1, a + 3, b + 1, a + 3, b + 3, b + 1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _ribbon_part(mesh: ArrayMesh, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	return mi
+
+
 static func _add_player_accessories(root: Node3D, skel: Skeleton3D, pal: VVPaletteTokens) -> void:
 	if skel == null or root.find_child("VV_Bandana", true, false):
 		return
-	var hair_mat := _acc_mat(pal.color("player_hair"), 0.58, 0.34)
+	var hair_mat := _acc_mat(pal.color("player_hair").darkened(0.25), 0.78, 0.06)
 	var zebra := ShaderMaterial.new()
 	zebra.shader = load(ZEBRA_SHADER)
 	zebra.set_shader_parameter("stripe_dark", pal.color("player_cloth"))
@@ -1034,9 +1114,9 @@ static func _add_player_accessories(root: Node3D, skel: Skeleton3D, pal: VVPalet
 	band.mesh = _bandana_mesh()
 	band.material_override = zebra
 	bandana.add_child(band)
-	var knot := _sphere(0.031, zebra, Vector3(0.008, 1.744, -0.136),
-		Vector3(1.30, 0.82, 0.85), 24, 16)
-	knot.rotation.z = deg_to_rad(-18.0)
+	var knot := _sphere(0.024, zebra, Vector3(-0.099, 1.748, -0.060),
+		Vector3(0.85, 0.95, 1.25), 24, 16)
+	knot.rotation = Vector3(deg_to_rad(14.0), deg_to_rad(38.0), deg_to_rad(-22.0))
 	bandana.add_child(knot)
 	for side in [-1.0, 1.0]:
 		var tail := MeshInstance3D.new()
@@ -1045,56 +1125,82 @@ static func _add_player_accessories(root: Node3D, skel: Skeleton3D, pal: VVPalet
 		bandana.add_child(tail)
 	_attach(skel, "Head", bandana, Transform3D.IDENTITY)
 
-	# --- expressive face: almond eyes, lid line, thick brows, moustache ---
+	# --- face REDO (Vi rejection + face reference, 21 Dec 2026) ---
+	# ONE black moustache (tapered ribbon, curled-up ends); the brown
+	# second row was protruding lip geometry, now flattened in the
+	# Blender paint script. Brows are tapered ribbons hugging the
+	# brow bone, not sticks. Eyes almond, set into sockets measured
+	# on the head (socket z=0.080 @y1.707, forehead z=0.094,
+	# nose tip z=0.115 @y1.65, mouth y=1.622).
 	var face := Node3D.new()
 	face.name = "Face"
-	var white := _acc_mat(pal.color("base").lerp(pal.color("player_skin"), 0.68), 0.25, 0.4)
-	var iris_mat := _acc_mat(pal.color("bull_hide_dark").lerp(pal.color("warm"), 0.10), 0.16, 0.6)
-	var pupil_mat := _acc_mat(pal.color("text"), 0.12, 0.65)
+	var white := _acc_mat(pal.color("base").lerp(pal.color("player_skin"), 0.20), 0.20, 0.45)
+	var iris_mat := _acc_mat(pal.color("bull_hide_dark").lerp(pal.color("text"), 0.68), 0.14, 0.6)
+	var pupil_mat := _acc_mat(pal.color("text"), 0.10, 0.65)
 	var glint := _std(pal.color("base"), 0.12)
 	glint.emission_enabled = true
 	glint.emission = pal.color("base")
-	glint.emission_energy_multiplier = 0.7
-	# Face v2 (small-piece round): features measured on the head surface
-	# (eye z=0.089 @y1.71, brow z=0.086 @y1.735, mouth y=1.622,
-	# nose tip y=1.66). Almond eyes recessed under skin lids, brows
-	# hugging the socket, moustache at mouth level, not nose level.
-	var lid_mat := _std(pal.color("player_skin").lerp(pal.color("player_skin_light"), 0.25), 0.62)
-	var lash_mat := _acc_mat(pal.color("player_hair"), 0.6, 0.3)
+	glint.emission_energy_multiplier = 0.8
+	var lid_mat := _std(pal.color("player_skin").lerp(pal.color("player_skin_light"), 0.45), 0.62)
 	for side in [-1.0, 1.0]:
-		# Almond eye white, mostly covered by lids (no googly ring).
-		face.add_child(_sphere(0.0105, white, Vector3(side * 0.0365, 1.708, 0.0845),
-			Vector3(1.38, 0.66, 0.42), 24, 16))
-		face.add_child(_sphere(0.0068, iris_mat, Vector3(side * 0.0365, 1.7085, 0.0888),
-			Vector3(1.0, 1.22, 0.45), 20, 14))
-		face.add_child(_sphere(0.0034, pupil_mat, Vector3(side * 0.0365, 1.7085, 0.0915),
-			Vector3(1.0, 1.22, 0.45), 16, 12))
-		face.add_child(_sphere(0.0016, glint, Vector3(side * 0.0342, 1.7118, 0.0932),
+		var ex: float = side * 0.0365
+		# Almond eye: white lens recessed in socket, big dark iris.
+		face.add_child(_sphere(0.0105, white, Vector3(ex, 1.707, 0.0820),
+			Vector3(1.45, 0.70, 0.40), 28, 18))
+		face.add_child(_sphere(0.0070, iris_mat, Vector3(ex, 1.7075, 0.0862),
+			Vector3(1.0, 1.18, 0.42), 24, 16))
+		face.add_child(_sphere(0.0036, pupil_mat, Vector3(ex, 1.7075, 0.0890),
+			Vector3(1.0, 1.18, 0.42), 18, 12))
+		face.add_child(_sphere(0.0017, glint, Vector3(ex - side * 0.0022, 1.7108, 0.0912),
 			Vector3.ONE, 10, 8))
-		# Upper eyelid shell + lash line, lower lid line.
-		var lid := _sphere(0.0110, lid_mat, Vector3(side * 0.0365, 1.7158, 0.0852),
-			Vector3(1.42, 0.46, 0.44), 24, 14)
-		lid.rotation = Vector3(deg_to_rad(-10.0), side * deg_to_rad(10.0), side * deg_to_rad(4.0))
+		# Upper lid covers only the top quarter; lower lid a soft rim.
+		var lid := _sphere(0.0110, lid_mat, Vector3(ex, 1.7148, 0.0828),
+			Vector3(1.48, 0.40, 0.42), 28, 14)
+		lid.rotation = Vector3(deg_to_rad(-8.0), side * deg_to_rad(9.0), side * deg_to_rad(3.0))
 		face.add_child(lid)
-		var lash := _sphere(0.0105, lash_mat, Vector3(side * 0.0365, 1.7148, 0.0888),
-			Vector3(1.45, 0.16, 0.32), 24, 10)
-		lash.rotation = Vector3(0.0, side * deg_to_rad(10.0), side * deg_to_rad(4.0))
-		face.add_child(lash)
-		var lower := _sphere(0.0100, lid_mat, Vector3(side * 0.0365, 1.7018, 0.0852),
-			Vector3(1.35, 0.30, 0.36), 20, 12)
+		var lower := _sphere(0.0100, lid_mat, Vector3(ex, 1.7002, 0.0830),
+			Vector3(1.38, 0.24, 0.36), 24, 12)
 		face.add_child(lower)
-		# Thick brow hugging socket, inner end lower (determined look).
-		var brow := _sphere(0.0130, hair_mat, Vector3(side * 0.0395, 1.7305, 0.0848),
-			Vector3(1.68, 0.34, 0.38), 24, 14)
-		brow.rotation = Vector3(deg_to_rad(-12.0), side * deg_to_rad(18.0), side * deg_to_rad(10.0))
-		face.add_child(brow)
-		# Moustache wing at mouth level, drooping outward (reference).
-		var wing := _sphere(0.0150, hair_mat, Vector3(side * 0.0275, 1.6405, 0.0960),
-			Vector3(1.58, 0.50, 0.40), 24, 14)
-		wing.rotation = Vector3(deg_to_rad(-12.0), side * deg_to_rad(20.0), side * deg_to_rad(-15.0))
-		face.add_child(wing)
-	face.add_child(_sphere(0.0140, hair_mat, Vector3(0.0, 1.6425, 0.1005),
-		Vector3(1.45, 0.52, 0.42), 24, 14))
+		# Lash line: thin ribbon arc along the upper almond edge.
+		var lash_pts: Array = []
+		var lash_hw: Array = []
+		for k in 7:
+			var t := float(k) / 6.0
+			var lx: float = ex + side * lerpf(-0.0145, 0.0145, t)
+			var arch := sin(t * PI)
+			lash_pts.append(Vector3(lx, 1.7108 + 0.0028 * arch,
+				0.0868 + 0.0022 * arch - 0.0018 * absf(t - 0.5) * 2.0))
+			lash_hw.append(0.0011 + 0.0009 * arch)
+		face.add_child(_ribbon_part(_hair_ribbon(lash_pts, lash_hw, 0.0022), hair_mat))
+		# Brow: thick tapered ribbon following the brow bone,
+		# inner end lower and thicker (face reference).
+		var brow_pts: Array = [
+			Vector3(side * 0.0125, 1.7205, 0.0920),
+			Vector3(side * 0.0250, 1.7250, 0.0910),
+			Vector3(side * 0.0390, 1.7275, 0.0878),
+			Vector3(side * 0.0530, 1.7265, 0.0822),
+			Vector3(side * 0.0650, 1.7220, 0.0748),
+		]
+		var brow_hw: Array = [0.0048, 0.0068, 0.0071, 0.0056, 0.0029]
+		face.add_child(_ribbon_part(_hair_ribbon(brow_pts, brow_hw, 0.0042), hair_mat))
+	# ONE moustache: single continuous tapered ribbon across the
+	# upper lip, thick centre, ends curling up (face reference).
+	var mo_pts: Array = [
+		Vector3(-0.057, 1.6375, 0.0765),
+		Vector3(-0.050, 1.6315, 0.0840),
+		Vector3(-0.041, 1.6330, 0.0915),
+		Vector3(-0.030, 1.6355, 0.0970),
+		Vector3(-0.017, 1.6375, 0.1005),
+		Vector3(0.0, 1.6368, 0.1020),
+		Vector3(0.017, 1.6375, 0.1005),
+		Vector3(0.030, 1.6355, 0.0970),
+		Vector3(0.041, 1.6330, 0.0915),
+		Vector3(0.050, 1.6315, 0.0840),
+		Vector3(0.057, 1.6375, 0.0765),
+	]
+	var mo_hw: Array = [0.0030, 0.0058, 0.0080, 0.0092, 0.0095, 0.0086,
+		0.0095, 0.0092, 0.0080, 0.0058, 0.0030]
+	face.add_child(_ribbon_part(_hair_ribbon(mo_pts, mo_hw, 0.0050), hair_mat))
 	for part in face.get_children():
 		(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_attach(skel, "Head", face, Transform3D.IDENTITY)
