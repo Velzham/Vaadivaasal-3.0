@@ -40,3 +40,14 @@ decimated to ~28k tris, 1K painterly albedo, zebra headband band,
 65-bone rig fitted to A-pose, 13 actions retargeted/baked from
 main-branch Veeran.glb (later MPFB-era exports had static actions).
 Meshy/Tripo models remain in Vi accounts, unused, unpaid.
+
+## Standard asset pipeline (Vi-approved, 21 Dec 2026)
+
+Vi approved the standard pipeline for all future assets: reference
+image -> TRELLIS.2 mesh -> Mesh2Motion (MIT code, CC0 rigs/
+animations) + Blender (GPL, build-time) rig/skin/anatomy/animate
+-> Godot 4 .glb. Every asset generated this way gets its own entry
+above/in this file: source image, service + model, licence terms
+shown, date, download size/triangles, processing script, rig and
+actions. Meshy/Tripo models in Vi's accounts remain unused/unpaid
+(free-tier export paywalled, verified 21 Dec 2026).

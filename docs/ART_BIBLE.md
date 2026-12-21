@@ -150,6 +150,39 @@ Stylised 3D animated-film look for both bull and player:
   asset into production. Record licence, author, URL and date.
 - Reference footage/images are reference only, never redistributed.
 
+## Standard asset pipeline (Vi-approved, 21 Dec 2026)
+
+All new 3D character/creature assets (player, bull, calves, future
+breeds) are built this way unless Vi decides otherwise:
+
+```
+Reference image (original design, single front figure)
+  -> TRELLIS.2              generate the textured 3D mesh
+  -> Mesh2Motion + Blender  rig, skin, correct anatomy, animate
+  -> Godot 4 .glb           game-ready animated asset
+```
+
+- Reference is ONE single front character/creature, never a
+  turnaround sheet (sheets generate multiple figures).
+- Free generation route proven 21 Dec 2026: 3D Valley TRELLIS.2,
+  no sign-up/payment, GLB download, licence recorded in
+  `docs/ASSET_LICENCES.md`. Meshy/Tripo free-tier download is
+  paywalled - do not plan on free export from them.
+- Bull assets rig onto the existing 62-bone Kangayam rig / hybrid
+  Bull Engine; player onto the 65-bone rig. Generated meshes never
+  replace production rigs; actions are retargeted and verified as
+  real baked clips.
+- Decimate raw AI mesh to game weight; correct anatomy and rig
+  weights (shoulders, feet/toes, eyes, headband/hair are known
+  defect spots); texture <2K in the painterly animated-film style
+  above, no speckle/blotch.
+- Licence recorded before production import (Asset Rules below).
+- Quality judged from close-ups against the reference, piece by
+  piece with Vi's verdict - arena-distance readability is not AAA.
+- Full procedure + lessons: Velzham Toolkit
+  `packages/rig-texture/README.md` "Standard asset pipeline"
+  (see `docs/TOOLKIT.md`).
+
 ## Changelog
 
 - 21 Dec 2026 — Art bible created by Vi's direction. Navy-Teal Dawn adopted
@@ -168,3 +201,8 @@ Stylised 3D animated-film look for both bull and player:
   marking, normal ears. Choose Calf is a one-time POV first-login cutscene
   with exactly two calves running toward the player.
 - 21 Dec 2026 — Vi supplied painterly texture reference (docs/northstar/texture-reference.jpg): soft brush-stroke gradients, warm subsurface, peach/rose shading, painted shadow/highlight bands for bull and player skin/hide. Character designs unchanged. Implemented in art/paint_painterly_textures.py + painterly terminator in revamp/skin/stylised_skin.gdshader.
+- 21 Dec 2026 — Vi approved the standard asset pipeline: reference
+  image -> TRELLIS.2 mesh -> Mesh2Motion + Blender rig/skin/correct
+  anatomy/animate -> Godot 4 .glb (see "Standard asset pipeline"
+  section). Proven free on Veeran same day; Kangayam bull next,
+  rigged onto the existing 62-bone rig.
