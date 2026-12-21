@@ -71,9 +71,15 @@ Kept as documented alternates in Settings; Sunrise Crimson is the default.
 
 Stylised 3D animated-film look for both bull and player:
 
-- **Skin/hide texture:** smooth matte skin, soft subsurface scattering glow,
-  clean simplified forms. No photorealistic pores, wrinkles or gritty detail.
-  (Texture of the skin, not the colour of the skin.)
+- **Skin/hide texture:** painterly 3D animated-film texture (Vi reference
+  21 Dec 2026, docs/northstar/texture-reference.jpg): soft brush-stroke
+  gradients, warm subsurface skin, peach/rose cheek and painted shadow
+  shading, smooth matte forms, stylised painted shadow/highlight bands.
+  No photorealistic pores, wrinkles or gritty detail, and no blotchy/camo
+  speckle. This is a texture STYLE for both bull and player; character
+  design is unchanged (player muscular/moustache/zebra bandana/black
+  tank+shorts, no forehead marking, normal ears; bull dark Kangayam with
+  garland/bells). (Texture of the skin, not the colour of the skin.)
 - **Eyes:** large, expressive; blink and look-at are part of the style.
 - **Forms:** chunky, readable silhouettes at gameplay distance and speed.
 - **Player (Veeran):** per Vi's reference photo (21 Dec 2026,
@@ -161,3 +167,4 @@ Stylised 3D animated-film look for both bull and player:
   demoted to alternate. Player: runs beside bull catching hump, no forehead
   marking, normal ears. Choose Calf is a one-time POV first-login cutscene
   with exactly two calves running toward the player.
+- 21 Dec 2026 — Vi supplied painterly texture reference (docs/northstar/texture-reference.jpg): soft brush-stroke gradients, warm subsurface, peach/rose shading, painted shadow/highlight bands for bull and player skin/hide. Character designs unchanged. Implemented in art/paint_painterly_textures.py + painterly terminator in revamp/skin/stylised_skin.gdshader.

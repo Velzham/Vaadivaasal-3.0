@@ -44,11 +44,9 @@ func run_all() -> void:
 	body.set_blend_shape_value(0, 0.5)
 	check("bull blend shape settable", absf(body.get_blend_shape_value(0) - 0.5) < 0.001)
 	check("bull stylised material", body.material_override is ShaderMaterial)
-	# Blender round: baked albedo/roughness drive bull, no vertex repaint.
+	# Painterly round: vertex-colour albedo/roughness drive bull.
 	var bmat := body.material_override as ShaderMaterial
-	check("bull texture mode", bmat.get_shader_parameter("use_texture") == 1.0)
-	check("bull albedo bound", bmat.get_shader_parameter("albedo_tex") is Texture2D)
-	check("bull roughness bound", bmat.get_shader_parameter("roughness_tex") is Texture2D)
+	check("bull painterly vertex mode", bmat.get_shader_parameter("use_texture") == 0.0)
 	var barr := body.mesh.surface_get_arrays(0)
 	var bverts: PackedVector3Array = barr[Mesh.ARRAY_VERTEX]
 	var bidx: PackedInt32Array = barr[Mesh.ARRAY_INDEX]
@@ -73,14 +71,14 @@ func run_all() -> void:
 	CharacterSkin.apply_player(veeran)
 	var pbody: MeshInstance3D = veeran.find_child("SuperHero_Male", true, false)
 	check("player stylised material", pbody != null and pbody.material_override is ShaderMaterial)
-	# Blender round: towel removed in mesh, baked texture, no subdivision.
+	# Painterly round: towel geometry removed, vertex paint, no subdivision.
 	var parr := pbody.mesh.surface_get_arrays(0)
 	var pverts: PackedVector3Array = parr[Mesh.ARRAY_VERTEX]
 	var pidx: PackedInt32Array = parr[Mesh.ARRAY_INDEX]
 	var pnor: PackedVector3Array = parr[Mesh.ARRAY_NORMAL]
 	var pw: PackedFloat32Array = parr[Mesh.ARRAY_WEIGHTS]
 	print("player verts=", pverts.size(), " tris=", pidx.size() / 3)
-	check("player blender mesh tris", pidx.size() / 3 == 18078, str(pidx.size() / 3))
+	check("player towel-removed tris", pidx.size() / 3 < 18078, str(pidx.size() / 3))
 	var weights_ok := true
 	var normals_ok := true
 	var finite_ok := true
@@ -98,9 +96,13 @@ func run_all() -> void:
 	check("player normals unit", normals_ok)
 	check("player verts finite", finite_ok)
 	var pmat := pbody.material_override as ShaderMaterial
-	check("player texture mode", pmat.get_shader_parameter("use_texture") == 1.0)
-	check("player albedo bound", pmat.get_shader_parameter("albedo_tex") is Texture2D)
-	check("player roughness bound", pmat.get_shader_parameter("roughness_tex") is Texture2D)
+	check("player painterly vertex mode", pmat.get_shader_parameter("use_texture") == 0.0)
+	var pcols: PackedColorArray = parr[Mesh.ARRAY_COLOR]
+	var red_towel := 0
+	for c in pcols:
+		if c.r > 0.45 and c.g < 0.08 and c.b < 0.08:
+			red_towel += 1
+	check("no red towel paint", red_towel == 0, str(red_towel))
 	for acc in ["VV_Bandana", "VV_Face", "VV_Necklace", "VV_WristBand"]:
 		check("accessory " + acc, veeran.find_child(acc, true, false) != null)
 	var ua := vsk.find_bone("upperarm_l")

@@ -129,9 +129,12 @@ static func _tex_mat(pal: VVPaletteTokens, albedo: String, rough_tex: String,
 		sss: float, rim: float, spec: float, wrap: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load(SKIN_SHADER)
-	m.set_shader_parameter("use_texture", 1.0)
-	m.set_shader_parameter("albedo_tex", _load_tex(albedo))
-	m.set_shader_parameter("roughness_tex", _load_tex(rough_tex))
+	# Painterly vertex-colour albedo (art/paint_painterly_textures.py):
+	# COLOR.rgb is the painted albedo, COLOR.a roughness. The baked-UV
+	# texture path printed camo in Godot (tiny/fragmented UV islands +
+	# dilation/mip bleed, measured 21 Dec 2026), so bodies use vertex
+	# paint; baked PNGs remain in revamp/skin/textures as reference.
+	m.set_shader_parameter("use_texture", 0.0)
 	m.set_shader_parameter("sss_color", pal.color("warm"))
 	m.set_shader_parameter("ambient_color", pal.color("base"))
 	m.set_shader_parameter("ambient_amount", 0.22)

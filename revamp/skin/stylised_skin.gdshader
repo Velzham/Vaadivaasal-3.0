@@ -46,6 +46,7 @@ uniform float spec_amount = 0.35;
 uniform float wrap_amount = 0.42;
 uniform vec4 ambient_color : source_color = vec4(0.96, 0.94, 0.88, 1.0);
 uniform float ambient_amount = 0.30;
+uniform float painterly_amount = 0.45;
 
 void fragment() {
 	vec3 base;
@@ -92,6 +93,12 @@ void light() {
 	// Soft wrap diffuse with a smoothstepped terminator.
 	float diff = clamp((ndl + wrap_amount) / (1.0 + wrap_amount), 0.0, 1.0);
 	diff = pow(diff, 1.30);
+	// Painterly terminator (Vi texture reference, 21 Dec 2026): soft
+	// painted shadow/highlight bands instead of a purely smooth ramp.
+	float band = smoothstep(0.18, 0.42, diff) * 0.45
+		+ smoothstep(0.42, 0.72, diff) * 0.35
+		+ smoothstep(0.72, 0.98, diff) * 0.20;
+	diff = mix(diff, band, painterly_amount);
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * diff;
 	// Subsurface approximation: warm transmission when looking toward the
 	// light through the form, strongest at grazing angles.
