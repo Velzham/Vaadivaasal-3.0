@@ -78,7 +78,7 @@ func run_all() -> void:
 	var pnor: PackedVector3Array = parr[Mesh.ARRAY_NORMAL]
 	var pw: PackedFloat32Array = parr[Mesh.ARRAY_WEIGHTS]
 	print("player verts=", pverts.size(), " tris=", pidx.size() / 3)
-	check("player free-GLB tris", pidx.size() / 3 < 32000, str(pidx.size() / 3))
+	check("player free-GLB tris", pidx.size() / 3 < 50000  # Vi quality bar 21 Dec: hero fidelity, still mobile-safe, str(pidx.size() / 3))
 	var weights_ok := true
 	var normals_ok := true
 	var finite_ok := true
