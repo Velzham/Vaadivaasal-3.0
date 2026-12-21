@@ -77,3 +77,17 @@ hero mesh with charge/run/master clips the fresh file lacks); stomp/rear
 added to display picks, horn_hook_left/right used in carry hook event.
 hind_kick_left/right are in the library but brain kick timing stays on
 tuned kick_hind until hoof timing is verified.
+
+## Vi-uploaded player candidate (21 Dec 2026)
+
+Source: GLB uploaded by Vi in chat (`tmpru1ud0ip.glb`, 2.3 MB, trimesh
+generator, 1 mesh/40,148 tris, textured, no rig/anims) — slim player in
+yellow jersey 07 + shorts, barefoot, moustache. Licence/source: Vi
+upload, provenance as provided by Vi; no external licence claimed.
+Copied to `art/veeran-upload-source.glb`; fine-tuned candidate
+`art/Veeran_upload.glb` built by `art/build_upload_veeran.py`
+(1.78 m, T-pose rest, 65-bone rig, 13 actions delta-retargeted,
+1K painterly albedo `art/veeran_upload_albedo.png`). NOT wired into
+arena: outfit diverges from art-bible reference (black tank/zebra
+headband) and armpit webbing remains in deformation; current Veeran
+kept as fallback pending Vi verdict.
