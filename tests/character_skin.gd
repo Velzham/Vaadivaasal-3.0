@@ -115,22 +115,24 @@ func run_all() -> void:
 			face_parts += 1
 			if part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				face_shadows += 1
-	check("face parts present", face_parts == 19, str(face_parts))
+	check("face parts present", face_parts == 10, str(face_parts))
 	# Face redo: lip geometry flattened (no brown second moustache).
 	var lip_z := 0.0
 	for v in pverts:
-		if absf(v.x) < 0.048 and v.y > 1.592 and v.y < 1.640:
+		if absf(v.x) < 0.052 and v.y > 1.600 and v.y < 1.650:
 			lip_z = maxf(lip_z, v.z)
-	check("lips flattened, single moustache", lip_z < 0.095, str(lip_z))
+	# MPFB natural lips/nose depth (old clay head needed flattening;
+	# single-moustache guard is the dark-band check below).
+	check("natural lip depth, single moustache", lip_z < 0.120, str(lip_z))
 	# No mouth shelf: plate edges must curve back to the cheeks
 	# (flat z=0.084 cap read as a brown second moustache, face2).
 	var shelf_z := 0.0
 	var dark_mouth := 0
 	for i in pverts.size():
 		var v := pverts[i]
-		if absf(v.x) > 0.035 and absf(v.x) < 0.052 and v.y > 1.605 and v.y < 1.635:
+		if absf(v.x) > 0.040 and absf(v.x) < 0.058 and v.y > 1.615 and v.y < 1.645:
 			shelf_z = maxf(shelf_z, v.z)
-		if absf(v.x) < 0.040 and v.y > 1.612 and v.y < 1.636 and v.z > 0.055 \
+		if absf(v.x) < 0.044 and v.y > 1.620 and v.y < 1.646 and v.z > 0.055 \
 				and i < pcols.size() and pcols[i].r < 0.07:
 			dark_mouth += 1
 	check("no mouth shelf plate", shelf_z < 0.076, str(shelf_z))

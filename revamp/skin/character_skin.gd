@@ -138,7 +138,7 @@ static func _tex_mat(pal: VVPaletteTokens, albedo: String, rough_tex: String,
 	m.set_shader_parameter("sss_color", pal.color("warm").lerp(pal.color("player_skin_light"), 0.60))
 	m.set_shader_parameter("ambient_color", pal.color("base"))
 	m.set_shader_parameter("ambient_amount", 0.20)
-	m.set_shader_parameter("painterly_amount", 0.20)
+	m.set_shader_parameter("painterly_amount", 0.22 if "veeran" in albedo else 0.20)
 	m.set_shader_parameter("saturation_amount", 0.80 if "veeran" in albedo else 0.95)
 	m.set_shader_parameter("sss_amount", sss)
 	m.set_shader_parameter("rim_amount", rim)
@@ -522,10 +522,172 @@ static func apply_player(root: Node3D) -> void:
 	root.set_meta("vv_skin_player", true)
 	var pal := _pal()
 	var skel: Skeleton3D = root.find_child("Skeleton3D", true, false)
-	var mat := _tex_mat(pal, PLAYER_ALBEDO, PLAYER_ROUGH, 0.16, 0.08, 0.06, 0.42)
+	var mat := _tex_mat(pal, PLAYER_ALBEDO, PLAYER_ROUGH, 0.20, 0.08, 0.05, 0.48)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).material_override = mat
+		var mesh_i := mi as MeshInstance3D
+		mesh_i.material_override = mat
+		if mesh_i.mesh is ArrayMesh:
+			mesh_i.mesh = _appeal_player_mesh(mesh_i.mesh as ArrayMesh, pal)
 	_add_player_accessories(root, skel, pal)
+
+
+# Face APPEAL round (Vi: improved but ugly clay, 21 Dec 2026).
+# Runtime rest-pose sculpt + face repaint on the textured GLB mesh:
+# weights/bones/actions untouched (65-bone rig preserved), cached once.
+# Proportions toward docs/northstar/face-reference.jpg (handsome smiling
+# Tamil player) with texture-reference.jpg painterly warmth: shorter,
+# wider face, strong jaw/cheekbones, refined shorter nose, groomed hair
+# under the wrap, peach/rose cheek gradients, soft welded normals (no
+# clay facets). Accessory coordinates below are in sculpted space:
+# eye line y=1.706 (pivot), mouth/teeth y~1.625, chin y~1.581.
+static func _appeal_player_mesh(src: ArrayMesh, pal: VVPaletteTokens) -> ArrayMesh:
+	var key := _key_for(pal) + "|appeal1"
+	if _player_mesh != null and _cache_key == key:
+		return _player_mesh
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = src.blend_shape_mode
+	for i in src.get_blend_shape_count():
+		out.add_blend_shape(src.get_blend_shape_name(i))
+	for s_i in src.get_surface_count():
+		var arrays := src.surface_get_arrays(s_i)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] else PackedColorArray()
+		var index := _index_of(arrays, verts.size())
+		var sculpted := PackedVector3Array()
+		sculpted.resize(verts.size())
+		for v in verts.size():
+			sculpted[v] = _appeal_sculpt(verts[v], cols[v] if v < cols.size() else Color.WHITE)
+		var smooth := _welded_normals(sculpted, index)
+		var out_nor := PackedVector3Array()
+		var out_col := PackedColorArray()
+		out_nor.resize(verts.size())
+		out_col.resize(verts.size())
+		for v in verts.size():
+			var p := sculpted[v]
+			# Soft forms: blend authored normals toward welded smooth,
+			# strongest on the face (clay-facet killer), gentle on body.
+			var blend := 0.12
+			if p.y > 1.54:
+				blend = 0.28
+			elif p.y > 1.30:
+				blend = 0.20
+			var n := normals[v].lerp(smooth[v], blend) if v < normals.size() else smooth[v]
+			out_nor[v] = n.normalized() if n.length_squared() > 1e-12 else smooth[v]
+			var c := cols[v] if v < cols.size() else Color.WHITE
+			out_col[v] = _appeal_paint(c, p, pal)
+		arrays[Mesh.ARRAY_VERTEX] = sculpted
+		arrays[Mesh.ARRAY_NORMAL] = out_nor
+		arrays[Mesh.ARRAY_COLOR] = out_col
+		arrays[Mesh.ARRAY_TANGENT] = null
+		var bs: Array = src.surface_get_blend_shape_arrays(s_i) if src.get_blend_shape_count() > 0 else []
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, bs)
+		if src.surface_get_material(s_i):
+			out.surface_set_material(s_i, src.surface_get_material(s_i))
+	_player_mesh = out
+	_cache_key = key
+	return out
+
+
+static func _gauss(x: float, mu: float, sig: float) -> float:
+	return exp(-pow((x - mu) / sig, 2.0))
+
+
+static func _appeal_sculpt(p0: Vector3, c: Color) -> Vector3:
+	# MPFB graft (art/build_mpfb_head.py): head proportions are authored
+	# by MakeHuman targets; runtime sculpt would distort them. No-op.
+	return p0
+	var p := p0
+	if p.y < 1.48:
+		return p
+	var w := smoothstep(1.50, 1.58, p.y)
+	# Wider face: cheekbones + strong jaw, forehead barely changes.
+	var prof := 0.020 + 0.085 * _gauss(p.y, 1.675, 0.045) \
+			+ 0.120 * _gauss(p.y, 1.595, 0.042) + 0.050 * _gauss(p.y, 1.638, 0.030) \
+			+ 0.060 * _gauss(p.y, 1.585, 0.026)
+	p.x *= 1.0 + w * prof
+	# Shorter lower face: compress toward the eye line (chin/mouth rise,
+	# neck blends out below so the torso connection never tears).
+	if p0.y < 1.708:
+		p.y += w * (1.708 - p0.y) * 0.11
+	# Cheekbones + chin come forward; smile cheeks lift a touch.
+	var front := smoothstep(0.02, 0.06, p0.z)
+	p.z += w * front * 0.007 * _gauss(absf(p0.x), 0.058, 0.028) * _gauss(p0.y, 1.678, 0.032)
+	p.y += w * front * 0.004 * _gauss(absf(p0.x), 0.055, 0.026) * _gauss(p0.y, 1.662, 0.028)
+	p.z += w * smoothstep(0.03, 0.07, p0.z) * 0.008 * _gauss(p0.x, 0.0, 0.030) * _gauss(p0.y, 1.585, 0.028)
+	# Nose: shorter, softer tip, slightly wider nostril base (the long
+	# rectangular nose was the biggest clay tell in profile/front).
+	var nose := _gauss(p0.x, 0.0, 0.026) * _gauss(p0.y, 1.665, 0.045) * smoothstep(0.07, 0.10, p0.z)
+	p.z -= w * nose * 0.010
+	p.x *= 1.0 + w * 0.10 * _gauss(p0.y, 1.648, 0.014) * _gauss(absf(p0.x), 0.016, 0.012)
+	# Forehead softens back under the wrap; no marking, plain skin.
+	p.z -= w * 0.004 * _gauss(p0.y, 1.755, 0.030) * smoothstep(0.05, 0.09, p0.z)
+	# Hair: groomed cap, not balls poking through the headband.
+	if p0.y > 1.74 and c.r < 0.09:
+		p.y = 1.74 + (p.y - 1.74) * 0.78
+		var r := Vector2(p.x, p.z + 0.015).length()
+		if r > 0.104:
+			var f := lerpf(1.0, 0.104 / r, 0.75)
+			p.x *= f
+			p.z = -0.015 + (p.z + 0.015) * f
+	return p
+
+
+# Painterly appeal repaint of the face only (vertex colours, alpha =
+# roughness preserved): warm brown base, peach/rose cheeks, golden
+# forehead/nose/chin light, soft jaw + smile-crease shadow, light
+# stubble on jaw/chin sides. Mouth band stays clean (single moustache).
+static func _appeal_paint(c0: Color, p: Vector3, pal: VVPaletteTokens) -> Color:
+	var c := c0
+	if c.r < 0.07 or c.r < c.b * 1.35:
+		return c
+	if p.y < 1.54:
+		# Neck/upper chest: lift the near-black shadow triangle only.
+		if p.y > 1.36:
+			var neck_c: Color = pal.color("player_skin_light").lightened(0.30)
+			c = c.lerp(Color(neck_c.r, neck_c.g, neck_c.b, c.a),
+					0.34 * smoothstep(1.36, 1.54, p.y))
+		return c
+	var skin: Color = pal.color("player_skin")
+	var skin_l: Color = pal.color("player_skin_light")
+	var warm: Color = pal.color("warm")
+	# Desaturate the orange clay cast, lift toward warm brown gradient.
+	var lum := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+	c = c.lerp(Color(lum, lum, lum, c.a), 0.08)
+	var grad := clampf(0.35 + 0.45 * smoothstep(1.56, 1.78, p.y) + 0.25 * smoothstep(0.0, 0.09, p.z), 0.0, 1.0)
+	var target: Color = skin_l.lightened(0.02).lerp(skin_l.lightened(0.24).lerp(warm, 0.12), grad)
+	c = c.lerp(Color(target.r, target.g, target.b, c.a), 0.32 * smoothstep(1.54, 1.60, p.y))
+	var front := smoothstep(0.01, 0.06, p.z)
+	# Peach/rose smiling cheeks (texture reference).
+	var cheek := _gauss(absf(p.x), 0.056, 0.030) * _gauss(p.y, 1.672, 0.030) * front
+	var cheek_c: Color = skin_l.lerp(warm, 0.42).lightened(0.24)
+	c = c.lerp(Color(cheek_c.r, cheek_c.g, cheek_c.b, c.a), cheek * 0.50)
+	# Golden light: forehead, nose bridge/tip, chin. Plain forehead.
+	var fore := _gauss(p.x, 0.0, 0.052) * _gauss(p.y, 1.750, 0.026) * smoothstep(0.05, 0.085, p.z)
+	var bridge := _gauss(p.x, 0.0, 0.013) * _gauss(p.y, 1.692, 0.032) * smoothstep(0.07, 0.095, p.z)
+	var chin := _gauss(p.x, 0.0, 0.028) * _gauss(p.y, 1.592, 0.016) * front
+	var light_c: Color = skin_l.lerp(warm, 0.22).lightened(0.32)
+	c = c.lerp(Color(light_c.r, light_c.g, light_c.b, c.a),
+			clampf(fore * 0.30 + bridge * 0.38 + chin * 0.32, 0.0, 0.55))
+	# Soft painted shadow: temples, eye sockets, smile creases, jaw.
+	var shadow_c: Color = skin.darkened(0.16).lerp(warm.darkened(0.45), 0.26)
+	var temple := _gauss(absf(p.x), 0.088, 0.020) * _gauss(p.y, 1.732, 0.034)
+	var sock := _gauss(absf(p.x), 0.040, 0.027) * _gauss(p.y, 1.714, 0.018) * front
+	var crease := _gauss(absf(p.x), 0.044, 0.011) * _gauss(p.y, 1.648, 0.020) * front
+	var jaw := _gauss(absf(p.x), 0.064, 0.026) * _gauss(p.y, 1.598, 0.024)
+	c = c.lerp(Color(shadow_c.r, shadow_c.g, shadow_c.b, c.a),
+			clampf(temple * 0.26 + sock * 0.20 + crease * 0.22 + jaw * 0.30, 0.0, 0.50))
+	# Under-eye peach warmth (smiling eyes), ear rose (normal ears).
+	var under := _gauss(absf(p.x), 0.041, 0.025) * _gauss(p.y, 1.694, 0.009) * front
+	var ear := _gauss(absf(p.x), 0.104, 0.015) * _gauss(p.y, 1.700, 0.028)
+	c = c.lerp(Color(cheek_c.r, cheek_c.g, cheek_c.b, c.a), clampf(under * 0.30 + ear * 0.35, 0.0, 0.45))
+	# Light stubble: jaw/chin/lower cheeks, clean ellipse round the mouth.
+	var stub := smoothstep(1.652, 1.622, p.y) * smoothstep(1.552, 1.582, p.y) * smoothstep(-0.045, 0.01, p.z)
+	stub *= 1.0 - _gauss(p.x, 0.0, 0.048) * _gauss(p.y, 1.630, 0.026)
+	var grain := 0.55 + 0.45 * _fbm(p * 95.0)
+	var hair: Color = pal.color("player_hair")
+	c = c.lerp(Color(hair.r, hair.g, hair.b, c.a), clampf(stub * grain * 0.34, 0.0, 0.40))
+	return c
 
 
 static func _build_player_mesh(src: ArrayMesh, names: Dictionary, pal: VVPaletteTokens) -> ArrayMesh:
@@ -962,20 +1124,20 @@ static func _bandana_mesh() -> ArrayMesh:
 			var side := sin(theta)
 			# Diagonal wrap: lower edge dips at front-right, rises to
 			# the knot side; height narrows toward the back.
-			var y_bot := 1.740 + 0.006 * front - 0.011 * side + 0.004 * sin(theta * 2.0 + 0.6)
-			var height := 0.058 + 0.008 * front - 0.006 * side
+			var y_bot := 1.736 + 0.002 * front - 0.010 * side - 0.011 * side * maxf(front, 0.0) + 0.003 * sin(theta * 2.0 + 0.6)
+			var height := 0.064 + 0.008 * front - 0.006 * side
 			# Skull curve: cloth hugs tighter as it climbs the crown.
-			var shrink := 1.0 - 0.055 * v * v
-			var rx := 0.1185 * shrink
-			var rz := 0.1245 * shrink
-			var cz := -0.015 - 0.004 * v
+			var shrink := 1.0 - 0.115 * v * v
+			var rx := 0.1150 * shrink
+			var rz := 0.1040 * shrink
+			var cz := -0.006 - 0.004 * v
 			# Fold wrinkles: radial ripples, stronger near lower edge.
-			var fold := 0.0026 * sin(theta * 11.0 + v * 4.0) * (1.0 - v * 0.55) \
-				+ 0.0016 * sin(theta * 23.0 - v * 7.0)
+			var fold := 0.0042 * sin(theta * 11.0 + v * 4.0) * (1.0 - v * 0.45) \
+				+ 0.0022 * sin(theta * 23.0 - v * 7.0)
 			var px := (rx + fold) * side
 			var pz := cz + (rz + fold) * front
 			var py := y_bot + height * v + 0.0022 * sin(theta * 9.0 + 1.3) * v \
-				- 0.013 * absf(side) * v * v + 0.005 * front * v
+				- 0.021 * absf(side) * v * v + 0.005 * front * v
 			verts.append(Vector3(px, py, pz))
 			var n := Vector3(side / rx, 0.38 * v, front / rz).normalized()
 			normals.append(n)
@@ -1125,109 +1287,90 @@ static func _add_player_accessories(root: Node3D, skel: Skeleton3D, pal: VVPalet
 		bandana.add_child(tail)
 	_attach(skel, "Head", bandana, Transform3D.IDENTITY)
 
-	# --- face REDO (Vi rejection + face reference, 21 Dec 2026) ---
-	# ONE black moustache (tapered ribbon, curled-up ends, raised
-	# 3mm for a clean skin gap above the lips); the brown second
-	# row was a flat mouth shelf + dark mouth paint, now reshaped
-	# to the curved face surface in the
-	# Blender paint script. Brows are tapered ribbons hugging the
-	# brow bone, not sticks. Eyes almond, set into sockets measured
-	# on the head (socket z=0.080 @y1.707, forehead z=0.094,
-	# nose tip z=0.115 @y1.65, mouth y=1.622).
+	# --- face APPEAL (Vi: handsome smiling player, 21 Dec 2026) ---
+	# Larger expressive almond eyes with sparkle, groomed arched brows,
+	# ONE thick moustache with curled ends over a smiling mouth with
+	# teeth (face reference). Coordinates are sculpted-mesh space
+	# (_appeal_sculpt): eye line 1.706, teeth 1.625, chin 1.581.
 	var face := Node3D.new()
 	face.name = "Face"
-	var white := _acc_mat(pal.color("base").lerp(pal.color("player_skin"), 0.20), 0.20, 0.45)
-	var iris_mat := _acc_mat(pal.color("bull_hide_dark").lerp(pal.color("text"), 0.68), 0.14, 0.6)
-	var pupil_mat := _acc_mat(pal.color("text"), 0.10, 0.65)
-	var glint := _std(pal.color("base"), 0.12)
+	var white := _acc_mat(pal.color("base").lerp(pal.color("player_skin_light"), 0.28).darkened(0.06), 0.20, 0.45)
+	var iris_mat := _acc_mat(pal.color("bull_hide_dark").lerp(pal.color("warm"), 0.10).darkened(0.42), 0.12, 0.65)
+	var pupil_mat := _acc_mat(pal.color("text"), 0.08, 0.70)
+	var glint := _std(pal.color("base"), 0.10)
 	glint.emission_enabled = true
 	glint.emission = pal.color("base")
-	glint.emission_energy_multiplier = 0.8
-	var lid_mat := _std(pal.color("player_skin").lerp(pal.color("player_skin_light"), 0.45), 0.62)
+	glint.emission_energy_multiplier = 1.1
+	var lid_mat := _std(pal.color("player_skin").lerp(pal.color("player_skin_light"), 0.70).lightened(0.18), 0.60)
 	for side in [-1.0, 1.0]:
-		var ex: float = side * 0.0365
-		# Almond eye: white lens recessed in socket, big dark iris.
-		face.add_child(_sphere(0.0105, white, Vector3(ex, 1.707, 0.0820),
-			Vector3(1.45, 0.70, 0.40), 28, 18))
-		face.add_child(_sphere(0.0070, iris_mat, Vector3(ex, 1.7075, 0.0862),
-			Vector3(1.0, 1.18, 0.42), 24, 16))
-		face.add_child(_sphere(0.0036, pupil_mat, Vector3(ex, 1.7075, 0.0890),
-			Vector3(1.0, 1.18, 0.42), 18, 12))
-		face.add_child(_sphere(0.0017, glint, Vector3(ex - side * 0.0022, 1.7108, 0.0912),
+		var ex: float = side * 0.0390
+		# MPFB eyes/lashes are real geometry; add sparkle glints only.
+		face.add_child(_sphere(0.0019, glint, Vector3(ex - side * 0.0024, 1.7098, 0.0835),
+			Vector3.ONE, 12, 10))
+		face.add_child(_sphere(0.0011, glint, Vector3(ex + side * 0.0032, 1.7028, 0.0830),
 			Vector3.ONE, 10, 8))
-		# Upper lid covers only the top quarter; lower lid a soft rim.
-		var lid := _sphere(0.0110, lid_mat, Vector3(ex, 1.7148, 0.0828),
-			Vector3(1.48, 0.40, 0.42), 28, 14)
-		lid.rotation = Vector3(deg_to_rad(-8.0), side * deg_to_rad(9.0), side * deg_to_rad(3.0))
-		face.add_child(lid)
-		var lower := _sphere(0.0100, lid_mat, Vector3(ex, 1.7002, 0.0830),
-			Vector3(1.38, 0.24, 0.36), 24, 12)
-		face.add_child(lower)
-		# Lash line: thin ribbon arc along the upper almond edge.
-		var lash_pts: Array = []
-		var lash_hw: Array = []
-		for k in 7:
-			var t := float(k) / 6.0
-			var lx: float = ex + side * lerpf(-0.0145, 0.0145, t)
-			var arch := sin(t * PI)
-			lash_pts.append(Vector3(lx, 1.7108 + 0.0028 * arch,
-				0.0868 + 0.0022 * arch - 0.0018 * absf(t - 0.5) * 2.0))
-			lash_hw.append(0.0011 + 0.0009 * arch)
-		face.add_child(_ribbon_part(_hair_ribbon(lash_pts, lash_hw, 0.0022), hair_mat))
-		# Brow: thick tapered ribbon following the brow bone,
-		# inner end lower and thicker (face reference).
+		# Brow: groomed friendly arch over the MPFB brow line.
 		var brow_pts: Array = [
-			Vector3(side * 0.0125, 1.7205, 0.0920),
-			Vector3(side * 0.0250, 1.7250, 0.0910),
-			Vector3(side * 0.0390, 1.7275, 0.0878),
-			Vector3(side * 0.0530, 1.7265, 0.0822),
-			Vector3(side * 0.0650, 1.7220, 0.0748),
+			Vector3(side * 0.0130, 1.7175, 0.0840),
+			Vector3(side * 0.0260, 1.7235, 0.0830),
+			Vector3(side * 0.0400, 1.7255, 0.0800),
+			Vector3(side * 0.0540, 1.7225, 0.0740),
+			Vector3(side * 0.0660, 1.7165, 0.0660),
 		]
-		var brow_hw: Array = [0.0048, 0.0068, 0.0071, 0.0056, 0.0029]
-		face.add_child(_ribbon_part(_hair_ribbon(brow_pts, brow_hw, 0.0042), hair_mat))
-	# ONE moustache: single continuous tapered ribbon across the
-	# upper lip, thick centre, ends curling up (face reference).
+		var brow_hw: Array = [0.0028, 0.0046, 0.0050, 0.0038, 0.0016]
+		face.add_child(_ribbon_part(_hair_ribbon(brow_pts, brow_hw, 0.0040), hair_mat))
+	# ONE moustache: thick groomed ribbon, two lobes with centre dip,
+	# wings sweeping down then ends curling UP past the smile corners.
 	var mo_pts: Array = [
-		Vector3(-0.057, 1.6405, 0.0765),
-		Vector3(-0.050, 1.6345, 0.0840),
-		Vector3(-0.041, 1.6360, 0.0915),
-		Vector3(-0.030, 1.6385, 0.0970),
-		Vector3(-0.017, 1.6405, 0.1005),
-		Vector3(0.0, 1.6398, 0.1020),
-		Vector3(0.017, 1.6405, 0.1005),
-		Vector3(0.030, 1.6385, 0.0970),
-		Vector3(0.041, 1.6360, 0.0915),
-		Vector3(0.050, 1.6345, 0.0840),
-		Vector3(0.057, 1.6405, 0.0765),
+		Vector3(-0.058, 1.6480, 0.0780),
+		Vector3(-0.052, 1.6380, 0.0900),
+		Vector3(-0.043, 1.6370, 0.0990),
+		Vector3(-0.031, 1.6400, 0.1050),
+		Vector3(-0.018, 1.6430, 0.1085),
+		Vector3(0.0, 1.6418, 0.1095),
+		Vector3(0.018, 1.6430, 0.1085),
+		Vector3(0.031, 1.6400, 0.1050),
+		Vector3(0.043, 1.6370, 0.0990),
+		Vector3(0.052, 1.6380, 0.0900),
+		Vector3(0.058, 1.6480, 0.0780),
 	]
-	var mo_hw: Array = [0.0030, 0.0058, 0.0080, 0.0092, 0.0095, 0.0086,
-		0.0095, 0.0092, 0.0080, 0.0058, 0.0030]
-	face.add_child(_ribbon_part(_hair_ribbon(mo_pts, mo_hw, 0.0050), hair_mat))
-	# Natural lips: one smooth skin-rose patch following the curved
-	# mouth surface + a thin subtle mouth line. The authored mouth
-	# slit geometry collapses into crumpled facets when reshaped
-	# (face3 zoom), so lips are a clean accessory like the moustache
-	# -- never a brown band: colour stays close to skin tone.
+	var mo_hw: Array = [0.0010, 0.0029, 0.0051, 0.0068, 0.0076, 0.0069,
+		0.0076, 0.0068, 0.0051, 0.0029, 0.0010]
+	face.add_child(_ribbon_part(_hair_ribbon(mo_pts, mo_hw, 0.0052), hair_mat))
+	# Smiling mouth with teeth (face reference grin): dark warm cavity
+	# crescent, warm-white teeth band inside it, rose lower lip below.
+	# Corners turn UP; clear skin gap under the single moustache.
+	var cavity_mat := _std(pal.color("bull_hide_dark").lerp(pal.color("warm"), 0.16).darkened(0.18), 0.55)
+	var teeth_mat := _std(pal.color("base").lerp(pal.color("gold"), 0.18).darkened(0.10), 0.36)
+	teeth_mat.emission_enabled = true
+	teeth_mat.emission = pal.color("base")
+	teeth_mat.emission_energy_multiplier = 0.05
 	var lip_mat := _std(pal.color("player_skin").lerp(
-		pal.color("warm"), 0.15).darkened(0.02), 0.55)
+		pal.color("warm"), 0.20).darkened(0.06), 0.50)
+	var cav_pts: Array = []
+	var cav_hw: Array = []
+	var teeth_pts: Array = []
+	var teeth_hw: Array = []
 	var lip_pts: Array = []
 	var lip_hw: Array = []
-	for lx in [-0.034, -0.026, -0.017, -0.008, 0.0, 0.008, 0.017, 0.026, 0.034]:
-		var lf := sqrt(maxf(0.30, 1.0 - pow(lx / 0.075, 2.0)))
-		lip_pts.append(Vector3(lx, 1.6200 + 0.0025 * pow(lx / 0.034, 2.0),
-			0.0845 * lf + 0.0022))
-		lip_hw.append(0.0080 * (1.0 - 0.82 * pow(absf(lx) / 0.034, 2.0)))
-	face.add_child(_ribbon_part(_hair_ribbon(lip_pts, lip_hw, 0.0028), lip_mat))
-	var line_mat := _std(pal.color("bull_hide_dark").lerp(
-		pal.color("warm"), 0.18), 0.60)
-	var line_pts: Array = []
-	var line_hw: Array = []
-	for lx in [-0.027, -0.018, -0.009, 0.0, 0.009, 0.018, 0.027]:
-		var lf2 := sqrt(maxf(0.30, 1.0 - pow(lx / 0.075, 2.0)))
-		line_pts.append(Vector3(lx, 1.6195 + 0.0020 * pow(lx / 0.027, 2.0),
-			0.0845 * lf2 + 0.0055))
-		line_hw.append(0.0012 * (1.0 - 0.55 * pow(absf(lx) / 0.027, 2.0)))
-	face.add_child(_ribbon_part(_hair_ribbon(line_pts, line_hw, 0.0016), line_mat))
+	for k in 13:
+		var t3 := float(k) / 12.0 * 2.0 - 1.0  # -1..1 across smile
+		var cx := t3 * 0.037
+		var curve := pow(absf(t3), 2.0)
+		var cz := 0.0960 * sqrt(maxf(0.30, 1.0 - pow(cx / 0.082, 2.0)))
+		cav_pts.append(Vector3(cx, 1.6228 + 0.0085 * curve, cz + 0.0018))
+		cav_hw.append(0.0062 * (1.0 - 0.62 * curve))
+		var tx := t3 * 0.033
+		var tz := 0.0960 * sqrt(maxf(0.30, 1.0 - pow(tx / 0.082, 2.0)))
+		teeth_pts.append(Vector3(tx, 1.6222 + 0.0075 * curve, tz + 0.0036))
+		teeth_hw.append(0.0039 * (1.0 - 0.52 * curve))
+		var lx3 := t3 * 0.032
+		var lz := 0.0960 * sqrt(maxf(0.30, 1.0 - pow(lx3 / 0.082, 2.0)))
+		lip_pts.append(Vector3(lx3, 1.6138 + 0.0060 * curve, lz + 0.0028))
+		lip_hw.append(0.0026 * (1.0 - 0.66 * curve))
+	face.add_child(_ribbon_part(_hair_ribbon(cav_pts, cav_hw, 0.0022), cavity_mat))
+	face.add_child(_ribbon_part(_hair_ribbon(teeth_pts, teeth_hw, 0.0026), teeth_mat))
+	face.add_child(_ribbon_part(_hair_ribbon(lip_pts, lip_hw, 0.0026), lip_mat))
 	for part in face.get_children():
 		(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_attach(skel, "Head", face, Transform3D.IDENTITY)

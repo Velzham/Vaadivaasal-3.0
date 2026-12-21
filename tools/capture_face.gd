@@ -53,15 +53,15 @@ func run_all() -> void:
 	cam.look_at_from_position(Vector3(0.85, 1.70, 0.06), head)
 	for i in 12: await process_frame
 	await shot("face_profile")
-	# Zoomed mouth close-ups (second-moustache verification).
-	var mouth := Vector3(0, 1.628, 0.05)
-	cam.look_at_from_position(Vector3(0, 1.635, 0.42), mouth)
+	# Zoomed smile close-ups (teeth grin + single-moustache verification).
+	var mouth := Vector3(0, 1.636, 0.05)
+	cam.look_at_from_position(Vector3(0, 1.643, 0.42), mouth)
 	for i in 12: await process_frame
 	await shot("mouth_front")
-	cam.look_at_from_position(Vector3(0.27, 1.645, 0.34), mouth)
+	cam.look_at_from_position(Vector3(0.27, 1.653, 0.34), mouth)
 	for i in 12: await process_frame
 	await shot("mouth_three_quarter")
-	cam.look_at_from_position(Vector3(0.42, 1.635, 0.07), mouth)
+	cam.look_at_from_position(Vector3(0.42, 1.643, 0.07), mouth)
 	for i in 12: await process_frame
 	await shot("mouth_profile")
 	quit()
