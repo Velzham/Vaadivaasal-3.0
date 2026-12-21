@@ -137,7 +137,8 @@ static func _tex_mat(pal: VVPaletteTokens, albedo: String, rough_tex: String,
 	m.set_shader_parameter("use_texture", 0.0)
 	m.set_shader_parameter("sss_color", pal.color("warm"))
 	m.set_shader_parameter("ambient_color", pal.color("base"))
-	m.set_shader_parameter("ambient_amount", 0.22)
+	m.set_shader_parameter("ambient_amount", 0.34)
+	m.set_shader_parameter("painterly_amount", 0.32)
 	m.set_shader_parameter("sss_amount", sss)
 	m.set_shader_parameter("rim_amount", rim)
 	m.set_shader_parameter("spec_amount", spec)
@@ -954,10 +955,10 @@ static func _bandana_mesh() -> ArrayMesh:
 			var front := cos(theta)  # theta 0 = front (+Z)
 			# Slanted wrap like the reference: lower at front, knot side up.
 			var y_bot := 1.744 + 0.008 * front + 0.010 * sin(theta)
-			var height := 0.072 + 0.006 * front + 0.005 * sin(theta * 3.0 + 1.0)
+			var height := 0.056 + 0.005 * front + 0.004 * sin(theta * 3.0 + 1.0)
 			var bulge := 1.0 + 0.020 * sin(v * PI)
-			var rx := lerpf(0.1170, 0.1040, v) * bulge
-			var rz := lerpf(0.1340, 0.1240, v) * bulge
+			var rx := lerpf(0.1180, 0.1080, v) * bulge
+			var rz := lerpf(0.1340, 0.1220, v) * bulge
 			var cz := lerpf(-0.010, -0.013, v)
 			var p := Vector3(rx * sin(theta), y_bot + height * v, cz + rz * cos(theta))
 			verts.append(p)
@@ -1047,34 +1048,55 @@ static func _add_player_accessories(root: Node3D, skel: Skeleton3D, pal: VVPalet
 	# --- expressive face: almond eyes, lid line, thick brows, moustache ---
 	var face := Node3D.new()
 	face.name = "Face"
-	var white := _acc_mat(pal.color("base").lerp(pal.color("player_skin"), 0.55), 0.25, 0.4)
-	var iris_mat := _acc_mat(pal.color("bull_hide_dark").lerp(pal.color("warm"), 0.25), 0.16, 0.6)
+	var white := _acc_mat(pal.color("base").lerp(pal.color("player_skin"), 0.68), 0.25, 0.4)
+	var iris_mat := _acc_mat(pal.color("bull_hide_dark").lerp(pal.color("warm"), 0.10), 0.16, 0.6)
 	var pupil_mat := _acc_mat(pal.color("text"), 0.12, 0.65)
 	var glint := _std(pal.color("base"), 0.12)
 	glint.emission_enabled = true
 	glint.emission = pal.color("base")
 	glint.emission_energy_multiplier = 0.7
+	# Face v2 (small-piece round): features measured on the head surface
+	# (eye z=0.089 @y1.71, brow z=0.086 @y1.735, mouth y=1.622,
+	# nose tip y=1.66). Almond eyes recessed under skin lids, brows
+	# hugging the socket, moustache at mouth level, not nose level.
+	var lid_mat := _std(pal.color("player_skin").lerp(pal.color("player_skin_light"), 0.25), 0.62)
+	var lash_mat := _acc_mat(pal.color("player_hair"), 0.6, 0.3)
 	for side in [-1.0, 1.0]:
-		face.add_child(_sphere(0.0112, white, Vector3(side * 0.037, 1.709, 0.084),
-			Vector3(1.15, 0.88, 0.50), 24, 16))
-		face.add_child(_sphere(0.0086, iris_mat, Vector3(side * 0.037, 1.710, 0.0905),
-			Vector3(1.0, 1.14, 0.48), 20, 14))
-		face.add_child(_sphere(0.0048, pupil_mat, Vector3(side * 0.037, 1.710, 0.0945),
-			Vector3(1.0, 1.14, 0.48), 16, 12))
-		face.add_child(_sphere(0.0024, glint, Vector3(side * 0.034, 1.7145, 0.097),
+		# Almond eye white, mostly covered by lids (no googly ring).
+		face.add_child(_sphere(0.0105, white, Vector3(side * 0.0365, 1.708, 0.0845),
+			Vector3(1.38, 0.66, 0.42), 24, 16))
+		face.add_child(_sphere(0.0068, iris_mat, Vector3(side * 0.0365, 1.7085, 0.0888),
+			Vector3(1.0, 1.22, 0.45), 20, 14))
+		face.add_child(_sphere(0.0034, pupil_mat, Vector3(side * 0.0365, 1.7085, 0.0915),
+			Vector3(1.0, 1.22, 0.45), 16, 12))
+		face.add_child(_sphere(0.0016, glint, Vector3(side * 0.0342, 1.7118, 0.0932),
 			Vector3.ONE, 10, 8))
-		# Thick brow, angled, wrapping slightly around the socket.
-		var brow := _sphere(0.014, hair_mat, Vector3(side * 0.040, 1.735, 0.091),
-			Vector3(1.50, 0.44, 0.50), 24, 14)
-		brow.rotation = Vector3(deg_to_rad(-14.0), side * deg_to_rad(16.0), side * deg_to_rad(-9.0))
+		# Upper eyelid shell + lash line, lower lid line.
+		var lid := _sphere(0.0110, lid_mat, Vector3(side * 0.0365, 1.7158, 0.0852),
+			Vector3(1.42, 0.46, 0.44), 24, 14)
+		lid.rotation = Vector3(deg_to_rad(-10.0), side * deg_to_rad(10.0), side * deg_to_rad(4.0))
+		face.add_child(lid)
+		var lash := _sphere(0.0105, lash_mat, Vector3(side * 0.0365, 1.7148, 0.0888),
+			Vector3(1.45, 0.16, 0.32), 24, 10)
+		lash.rotation = Vector3(0.0, side * deg_to_rad(10.0), side * deg_to_rad(4.0))
+		face.add_child(lash)
+		var lower := _sphere(0.0100, lid_mat, Vector3(side * 0.0365, 1.7018, 0.0852),
+			Vector3(1.35, 0.30, 0.36), 20, 12)
+		face.add_child(lower)
+		# Thick brow hugging socket, inner end lower (determined look).
+		var brow := _sphere(0.0130, hair_mat, Vector3(side * 0.0395, 1.7305, 0.0848),
+			Vector3(1.68, 0.34, 0.38), 24, 14)
+		brow.rotation = Vector3(deg_to_rad(-12.0), side * deg_to_rad(18.0), side * deg_to_rad(10.0))
 		face.add_child(brow)
-		# Moustache wing: thick, drooping outward (reference).
-		var wing := _sphere(0.017, hair_mat, Vector3(side * 0.023, 1.655, 0.099),
-			Vector3(1.42, 0.62, 0.58), 24, 14)
-		wing.rotation = Vector3(deg_to_rad(-14.0), side * deg_to_rad(20.0), side * deg_to_rad(-9.0))
+		# Moustache wing at mouth level, drooping outward (reference).
+		var wing := _sphere(0.0150, hair_mat, Vector3(side * 0.0275, 1.6405, 0.0960),
+			Vector3(1.58, 0.50, 0.40), 24, 14)
+		wing.rotation = Vector3(deg_to_rad(-12.0), side * deg_to_rad(20.0), side * deg_to_rad(-15.0))
 		face.add_child(wing)
-	face.add_child(_sphere(0.0155, hair_mat, Vector3(0.0, 1.6565, 0.101),
-		Vector3(1.30, 0.62, 0.58), 24, 14))
+	face.add_child(_sphere(0.0140, hair_mat, Vector3(0.0, 1.6425, 0.1005),
+		Vector3(1.45, 0.52, 0.42), 24, 14))
+	for part in face.get_children():
+		(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_attach(skel, "Head", face, Transform3D.IDENTITY)
 
 	# --- thin necklace + gold pendant (sits in the tank scoop) ---

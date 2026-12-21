@@ -105,6 +105,18 @@ func run_all() -> void:
 	check("no red towel paint", red_towel == 0, str(red_towel))
 	for acc in ["VV_Bandana", "VV_Face", "VV_Necklace", "VV_WristBand"]:
 		check("accessory " + acc, veeran.find_child(acc, true, false) != null)
+	# Face small-piece round: lids/lash/brows/moustache parts present,
+	# none cast shadows onto the face (black double-row regression).
+	var face_att = veeran.find_child("VV_Face", true, false)
+	var face_parts := 0
+	var face_shadows := 0
+	if face_att:
+		for part in face_att.find_children("*", "MeshInstance3D", true, false):
+			face_parts += 1
+			if part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				face_shadows += 1
+	check("face parts present", face_parts >= 17, str(face_parts))
+	check("face parts cast no shadow", face_shadows == 0, str(face_shadows))
 	var ua := vsk.find_bone("upperarm_l")
 	# No bone pose scale: scaled bases break arm-IK quaternion casts
 	# (measured Basis errors in grip/moves); mesh is already muscular.

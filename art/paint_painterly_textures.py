@@ -144,6 +144,12 @@ def paint_player(p, n, w):
     w_skin, w_cloth, w_hair = w
     tot = max(w_skin + w_cloth + w_hair, 1e-5)
     w_skin, w_cloth, w_hair = w_skin/tot, w_cloth/tot, w_hair/tot
+    # Face-front inset geometry (eye sockets, mouth) carries authored
+    # hair/dark keys and rendered as black ovals under the accessories
+    # (measured 21 Dec 2026). Force skin paint there; brows/moustache
+    # come from accessories, hairline above y=1.77 is untouched.
+    if 1.56 < y < 1.77 and z > 0.02 and abs(x) < 0.085:
+        w_skin, w_cloth, w_hair = 1.0, 0.0, 0.0
     # --- painterly skin: shadow -> base -> light -> golden highlight,
     # driven by form direction, with elongated brush strokes.
     form = clamp(0.46 + 0.34 * n[1] + 0.26 * clamp(n[2]) - 0.10 * clamp(-n[2]))
@@ -155,18 +161,50 @@ def paint_player(p, n, w):
     c = mix(c, P["skin_high"], sstep(0.80, 1.02, tone) * 0.75)
     # rose/plum painted shadow on undersides and back (reference look)
     c = mix(c, P["rose_shadow"], clamp(-n[1]) * 0.38 + clamp(-n[2]) * 0.16)
-    # peach/rose cheeks, lips, eye sockets (soft, no marking)
-    if y > 1.54 and z > 0.02:
-        cheek = math.exp(-((abs(x)-0.054)/0.034)**2) * math.exp(-((y-1.660)/0.032)**2)
-        c = mix(c, P["cheek"], cheek * 0.42)
-        nose = math.exp(-(x/0.016)**2) * math.exp(-((y-1.678)/0.026)**2) * sstep(0.07, 0.10, z)
-        c = mix(c, P["skin_high"], nose * 0.35)
-        lip = math.exp(-(x/0.027)**2) * math.exp(-((y-1.620)/0.011)**2) * sstep(0.06, 0.095, z)
-        c = mix(c, mix(P["cheek"], P["accent"], 0.18), lip * 0.5)
-        sock = math.exp(-((abs(x)-0.037)/0.027)**2) * math.exp(-((y-1.716)/0.021)**2) * sstep(0.04, 0.08, z)
-        c = mix(c, P["rose_shadow"], sock * 0.34)
-        brow = math.exp(-((abs(x)-0.038)/0.030)**2) * math.exp(-((y-1.738)/0.010)**2) * sstep(0.05, 0.085, z)
-        c = mix(c, P["hair"], brow * 0.55)
+    # --- FACE (small-piece round, Vi 21 Dec 2026): desaturated warm
+    # painterly skin, peach/rose cheeks, nose/lip/jaw modelling, soft
+    # hairline shadow. No forehead marking, ever.
+    if y > 1.54:
+        face_w = sstep(1.54, 1.60, y) * sstep(-0.02, 0.05, z)
+        # pull orange saturation toward grey-brown painterly base
+        c = mix(c, mix(P["skin"], P["skin_light"], 0.45), face_w * 0.55)
+        # forehead soft light (plain skin, no marking) + temple shadow
+        fore = math.exp(-(x/0.055)**2) * math.exp(-((y-1.752)/0.028)**2) * sstep(0.05, 0.085, z)
+        c = mix(c, P["skin_high"], fore * 0.28)
+        temple = math.exp(-((abs(x)-0.082)/0.020)**2) * math.exp(-((y-1.735)/0.035)**2)
+        c = mix(c, P["rose_shadow"], temple * 0.30)
+        # hairline shadow band under bandana
+        c = mix(c, P["rose_shadow"], sstep(1.762, 1.795, y) * sstep(0.0, 0.06, z) * 0.35)
+        # peach/rose cheeks, stronger + higher (reference)
+        cheek = math.exp(-((abs(x)-0.052)/0.032)**2) * math.exp(-((y-1.668)/0.030)**2)
+        c = mix(c, P["cheek"], cheek * sstep(0.02, 0.07, z) * 0.38)
+        # nose: bridge highlight, side shadow, tip light, nostril shadow
+        bridge = math.exp(-(x/0.013)**2) * math.exp(-((y-1.695)/0.030)**2) * sstep(0.07, 0.095, z)
+        c = mix(c, P["skin_high"], bridge * 0.42)
+        nside = math.exp(-((abs(x)-0.024)/0.011)**2) * math.exp(-((y-1.672)/0.026)**2) * sstep(0.05, 0.09, z)
+        c = mix(c, P["rose_shadow"], nside * 0.38)
+        nostril = math.exp(-((abs(x)-0.013)/0.008)**2) * math.exp(-((y-1.648)/0.007)**2) * sstep(0.08, 0.105, z)
+        c = mix(c, P["skin_shadow"], nostril * 0.55)
+        # lips: fuller lower lip, mouth line shadow above chin
+        lip = math.exp(-(x/0.026)**2) * math.exp(-((y-1.622)/0.010)**2) * sstep(0.06, 0.095, z)
+        c = mix(c, mix(P["cheek"], P["skin"], 0.35), lip * 0.34)
+        mouth = math.exp(-(x/0.030)**2) * math.exp(-((y-1.630)/0.004)**2) * sstep(0.07, 0.10, z)
+        c = mix(c, P["skin_shadow"], mouth * 0.28)
+        # eye sockets + under-eye soft shadow
+        sock = math.exp(-((abs(x)-0.037)/0.026)**2) * math.exp(-((y-1.712)/0.019)**2) * sstep(0.04, 0.08, z)
+        c = mix(c, P["rose_shadow"], sock * 0.16)
+        under = math.exp(-((abs(x)-0.038)/0.024)**2) * math.exp(-((y-1.694)/0.009)**2) * sstep(0.05, 0.085, z)
+        c = mix(c, P["cheek"], under * 0.14)
+        brow = math.exp(-((abs(x)-0.039)/0.029)**2) * math.exp(-((y-1.734)/0.009)**2) * sstep(0.05, 0.085, z)
+        c = mix(c, P["hair"], brow * 0.50)
+        # jaw shadow + chin highlight (form modelling)
+        jaw = math.exp(-((abs(x)-0.058)/0.026)**2) * math.exp(-((y-1.588)/0.024)**2)
+        c = mix(c, P["rose_shadow"], jaw * 0.34)
+        chin = math.exp(-(x/0.028)**2) * math.exp(-((y-1.592)/0.016)**2) * sstep(0.05, 0.09, z)
+        c = mix(c, P["skin_light"], chin * 0.30)
+        # ear inner rose (normal human ears)
+        ear = math.exp(-((abs(x)-0.098)/0.014)**2) * math.exp(-((y-1.700)/0.028)**2) * sstep(-0.03, 0.02, z)
+        c = mix(c, P["cheek"], ear * 0.40)
     # warm dust low on legs/feet, soft strokes only
     if y < 0.55:
         dw = sstep(0.55, 0.05, y) * (0.16 + 0.26 * brush(p, 6, 6, 6))
@@ -451,6 +489,17 @@ if MODE == "player":
             bm.to_mesh(obj.data); bm.free()
             print("TOWEL REMOVED verts", len(kill))
     for poly in obj.data.polygons: poly.use_smooth = True
+    # Face geometry (small-piece round): authored mouth lobes protrude
+    # to z=0.109 and eye sockets depress below the cheek, reading as
+    # oversized lips / black under-eye ovals. Flatten/fill to measured
+    # face surface; absolute targets so reruns are idempotent.
+    # Blender coords: x side, y back (-y front), z up.
+    for v in obj.data.vertices:
+        gx, gy, gz = v.co.x, v.co.z, -v.co.y
+        if abs(gx) < 0.055 and 1.600 < gy < 1.645 and gz > 0.096:
+            v.co.y = -(0.096 + (gz - 0.096) * 0.35)
+        if 0.015 < abs(gx) < 0.060 and 1.685 < gy < 1.705 and 0.03 < gz < 0.080:
+            v.co.y = -0.080
     w = player_weights(obj)
     set_vertex_colors(obj, w, paint_player, player=True)
     reunwrap(obj)
