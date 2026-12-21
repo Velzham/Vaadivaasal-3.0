@@ -1,0 +1,135 @@
+{
+  "fps": 30,
+  "clips": {
+    "stomp": {
+      "frames": 30,
+      "duration_s": 1.0,
+      "cyclic": false,
+      "category": "Defensive",
+      "channels": 118,
+      "keys": 308,
+      "desc": "Front-left stomp: weight shift, hoof lift, strike, settle",
+      "label": "Stomp",
+      "key_frames": [
+        1,
+        8,
+        13,
+        17,
+        22,
+        31
+      ]
+    },
+    "hind_kick_left": {
+      "frames": 30,
+      "duration_s": 1.0,
+      "cyclic": false,
+      "category": "Defensive",
+      "channels": 118,
+      "keys": 346,
+      "desc": "Left hind kick: wind-up, kick back and up, retract, land",
+      "label": "Hind kick left",
+      "key_frames": [
+        1,
+        7,
+        13,
+        17,
+        21,
+        25,
+        31
+      ]
+    },
+    "hind_kick_right": {
+      "frames": 30,
+      "duration_s": 1.0,
+      "cyclic": false,
+      "category": "Defensive",
+      "channels": 118,
+      "keys": 346,
+      "desc": "Right hind kick: wind-up, kick back and up, retract, land",
+      "label": "Hind kick right",
+      "key_frames": [
+        1,
+        7,
+        13,
+        17,
+        21,
+        25,
+        31
+      ]
+    },
+    "buck": {
+      "frames": 36,
+      "duration_s": 1.2,
+      "cyclic": false,
+      "category": "Defensive",
+      "channels": 118,
+      "keys": 328,
+      "desc": "Buck: crouch, both hind legs kick up with forelegs planted, land, settle",
+      "label": "Buck",
+      "key_frames": [
+        1,
+        9,
+        16,
+        23,
+        29,
+        37
+      ]
+    },
+    "rear": {
+      "frames": 60,
+      "duration_s": 2.0,
+      "cyclic": false,
+      "category": "Defensive",
+      "channels": 118,
+      "keys": 356,
+      "desc": "Rear: crouch, rise on planted hind legs, forelegs lift, descend, land, settle",
+      "label": "Rear",
+      "key_frames": [
+        1,
+        10,
+        20,
+        30,
+        38,
+        46,
+        52,
+        61
+      ]
+    },
+    "horn_hook_left": {
+      "frames": 36,
+      "duration_s": 1.2,
+      "cyclic": false,
+      "category": "Defensive",
+      "channels": 118,
+      "keys": 340,
+      "desc": "Horn hook left: coil right, hook head and horns left, settle",
+      "label": "Horn hook left",
+      "key_frames": [
+        1,
+        10,
+        18,
+        25,
+        31,
+        37
+      ]
+    },
+    "horn_hook_right": {
+      "frames": 36,
+      "duration_s": 1.2,
+      "cyclic": false,
+      "category": "Defensive",
+      "channels": 118,
+      "keys": 340,
+      "desc": "Horn hook right: coil left, hook head and horns right, settle",
+      "label": "Horn hook right",
+      "key_frames": [
+        1,
+        10,
+        18,
+        25,
+        31,
+        37
+      ]
+    }
+  }
+}

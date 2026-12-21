@@ -51,3 +51,29 @@ above/in this file: source image, service + model, licence terms
 shown, date, download size/triangles, processing script, rig and
 actions. Meshy/Tripo models in Vi's accounts remain unused/unpaid
 (free-tier export paywalled, verified 21 Dec 2026).
+
+## Fresh Kangayam bull — copied from VaadiVaasal-2.0 — added 21 Dec 2026
+
+Vi directed: copy the fresh bull asset and use it, do not change anything
+in the actual (source) file. Source repo (read-only, untouched):
+`/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-2.0`, branch `m1c-blockout`,
+commits de50b1c, b39d6d9, 4497e17. Byte-identical copies (sha256 verified
+source = copy, source git status unchanged before/after):
+
+| Copy in this repo | Source | sha256 |
+|---|---|---|
+| `bull/kangayam_bull_fresh.glb` (17 MB) | `runtime/bull/kangayam_bull.glb` | 9feded243a568d0f5e126ea35cfb737d06a5859248dc04d5a044bf75cf3a88fc |
+| `bull/kangayam_eye_fresh.png` | `assets/source/texture/Kangayam_Eye.png` (untracked in source) | a6091b66452303ea56d5fc626b6c433514365d2d934c7e588932e092a4e1b23b |
+| `art/clips_m1c_meta.json` | `assets/source/reports/clips_m1c_meta.json` | 55cf44e65d2521afc766dee18f6c9d26e62db39669f2cd4b091c178ad3687c5c |
+
+Asset: same 62-bone Kangayam rig and 63,452-tri mesh as Stride03.glb,
+2 embedded images, 8 materials, 26 actions including 7 new defensive
+blockout clips: buck, hind_kick_left, hind_kick_right, rear,
+horn_hook_left, horn_hook_right, stomp. Internal project asset (Vi
+studio work in 2.0, DeepSeek/OpenCode session per screenshot); no
+external licence claimed or needed. Integration: arena CLIP_FILES loads
+it last (existing gait/display clips win name clashes, Stride03 remains
+hero mesh with charge/run/master clips the fresh file lacks); stomp/rear
+added to display picks, horn_hook_left/right used in carry hook event.
+hind_kick_left/right are in the library but brain kick timing stays on
+tuned kick_hind until hoof timing is verified.

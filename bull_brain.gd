@@ -923,7 +923,7 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					"hook":
 						drive(80.0*speed_mult,dt)
 						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
-						set_clip("horn_sweep",1.1,.1)
+						set_clip("horn_hook_left" if turn_dir<0 else "horn_hook_right",1.14,.1)  # fresh defensive clip, 1.2s over TELE+ACT
 					"spin":
 						# Plant before peak rotation and step out as the diagonal unloads.
 						var swing=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))

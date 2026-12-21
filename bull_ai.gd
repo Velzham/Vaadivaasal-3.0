@@ -39,7 +39,9 @@ func pick_display()->String:
 		"head_toss":.8+1.4*a,
 		"horn_sweep":.3+2.0*a,
 		"alert_scan":.6+3.0*c,
-		"restless_step":.4+(1.0-stamina())})
+		"restless_step":.4+(1.0-stamina()),
+		"stomp":.3+1.6*a,
+		"rear":.15+1.2*a*s})
 
 # Rest-state: what the bull does after a pass.
 func pick_after(won:bool)->String:

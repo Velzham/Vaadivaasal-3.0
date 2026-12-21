@@ -145,7 +145,9 @@ var bull_display="paw_ground"
 var buck_t=0.0
 var best_events=0
 var buck_done=false
-const CLIP_FILES=["res://bull/clips_trellis.glb","res://bull/clips_codex.glb"]
+# Fresh Kangayam copy (VaadiVaasal-2.0 m1c-blockout, byte-identical, see docs/ASSET_LICENCES.md):
+# same 62-bone rig/mesh as Stride03, adds defensive clips. Last, so existing gait/display clips win name clashes.
+const CLIP_FILES=["res://bull/clips_trellis.glb","res://bull/clips_codex.glb","res://bull/kangayam_bull_fresh.glb"]
 const BULL_LOOPS=["trot","walk","run","charge","gallop","idle_breathe"]
 var veeran:Node3D
 var camera=Camera3D.new()
