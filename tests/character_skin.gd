@@ -78,7 +78,7 @@ func run_all() -> void:
 	var pnor: PackedVector3Array = parr[Mesh.ARRAY_NORMAL]
 	var pw: PackedFloat32Array = parr[Mesh.ARRAY_WEIGHTS]
 	print("player verts=", pverts.size(), " tris=", pidx.size() / 3)
-	check("player towel-removed tris", pidx.size() / 3 < 18078, str(pidx.size() / 3))
+	check("player free-GLB tris", pidx.size() / 3 < 32000, str(pidx.size() / 3))
 	var weights_ok := true
 	var normals_ok := true
 	var finite_ok := true
@@ -96,14 +96,14 @@ func run_all() -> void:
 	check("player normals unit", normals_ok)
 	check("player verts finite", finite_ok)
 	var pmat := pbody.material_override as ShaderMaterial
-	check("player painterly vertex mode", pmat.get_shader_parameter("use_texture") == 0.0)
-	var pcols: PackedColorArray = parr[Mesh.ARRAY_COLOR]
+	check("player painterly texture mode", pmat.get_shader_parameter("use_texture") == 1.0)
+	var pcols: PackedColorArray = parr[Mesh.ARRAY_COLOR] if parr[Mesh.ARRAY_COLOR] else PackedColorArray()
 	var red_towel := 0
 	for c in pcols:
 		if c.r > 0.45 and c.g < 0.08 and c.b < 0.08:
 			red_towel += 1
 	check("no red towel paint", red_towel == 0, str(red_towel))
-	for acc in ["VV_Bandana", "VV_Face", "VV_Necklace", "VV_WristBand"]:
+	for acc in ["VV_Bandana"]:
 		check("accessory " + acc, veeran.find_child(acc, true, false) != null)
 	# Face small-piece round: lids/lash/brows/moustache parts present,
 	# none cast shadows onto the face (black double-row regression).
@@ -115,7 +115,7 @@ func run_all() -> void:
 			face_parts += 1
 			if part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				face_shadows += 1
-	check("face parts present", face_parts == 10, str(face_parts))
+	check("face parts present (free GLB: none, face in texture)", face_parts == 0, str(face_parts))
 	# Face redo: lip geometry flattened (no brown second moustache).
 	var lip_z := 0.0
 	for v in pverts:

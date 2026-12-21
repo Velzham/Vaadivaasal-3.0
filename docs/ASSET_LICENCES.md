@@ -26,3 +26,17 @@ Notes:
   (not in repo).
 - Rebuild order: `Blender -b --python art/paint_painterly_textures.py -- player`
   then `Blender -b --python art/build_mpfb_head.py`.
+
+## Player whole character — 3D Valley TRELLIS.2 free — added 21 Dec 2026
+
+Vi authorised a free service after Meshy/Tripo rigged downloads proved
+paywalled (no payment made). Source image: Vi reference turnaround
+(muscular Tamil man, zebra headband, moustache, black tank/shorts,
+barefoot), single front crop. Service: 3D Valley, TRELLIS.2
+open-weights; licence page stated free, model yours, no claim by
+service. Downloaded GLB 6.9 MB, 187,918 tris, textured PBR, unrigged
+(`art/veeran-free-source.glb`). Processing (`art/build_free_veeran.py`):
+decimated to ~28k tris, 1K painterly albedo, zebra headband band,
+65-bone rig fitted to A-pose, 13 actions retargeted/baked from
+main-branch Veeran.glb (later MPFB-era exports had static actions).
+Meshy/Tripo models remain in Vi accounts, unused, unpaid.

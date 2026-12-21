@@ -522,6 +522,20 @@ static func apply_player(root: Node3D) -> void:
 	root.set_meta("vv_skin_player", true)
 	var pal := _pal()
 	var skel: Skeleton3D = root.find_child("Skeleton3D", true, false)
+	# Free-service textured Veeran (21 Dec 2026): mesh carries its own
+	# 1K painterly albedo + zebra band; use texture shader path, skip
+	# vertex-paint appeal/accessories built for the MPFB clay head.
+	var body_mi: MeshInstance3D = root.find_child("SuperHero_Male", true, false)
+	if body_mi and body_mi.mesh and body_mi.mesh.surface_get_material(0) is StandardMaterial3D:
+		var src := body_mi.mesh.surface_get_material(0) as StandardMaterial3D
+		if src.albedo_texture:
+			var tmat := _tex_mat(pal, PLAYER_ALBEDO, PLAYER_ROUGH, 0.20, 0.08, 0.05, 0.48)
+			tmat.set_shader_parameter("use_texture", 1.0)
+			tmat.set_shader_parameter("albedo_tex", src.albedo_texture)
+			tmat.set_shader_parameter("roughness_override", 0.78)
+			tmat.set_shader_parameter("saturation_amount", 0.95)
+			body_mi.material_override = tmat
+			return
 	var mat := _tex_mat(pal, PLAYER_ALBEDO, PLAYER_ROUGH, 0.20, 0.08, 0.05, 0.48)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_i := mi as MeshInstance3D
