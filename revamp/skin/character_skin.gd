@@ -1126,8 +1126,10 @@ static func _add_player_accessories(root: Node3D, skel: Skeleton3D, pal: VVPalet
 	_attach(skel, "Head", bandana, Transform3D.IDENTITY)
 
 	# --- face REDO (Vi rejection + face reference, 21 Dec 2026) ---
-	# ONE black moustache (tapered ribbon, curled-up ends); the brown
-	# second row was protruding lip geometry, now flattened in the
+	# ONE black moustache (tapered ribbon, curled-up ends, raised
+	# 3mm for a clean skin gap above the lips); the brown second
+	# row was a flat mouth shelf + dark mouth paint, now reshaped
+	# to the curved face surface in the
 	# Blender paint script. Brows are tapered ribbons hugging the
 	# brow bone, not sticks. Eyes almond, set into sockets measured
 	# on the head (socket z=0.080 @y1.707, forehead z=0.094,
@@ -1186,21 +1188,46 @@ static func _add_player_accessories(root: Node3D, skel: Skeleton3D, pal: VVPalet
 	# ONE moustache: single continuous tapered ribbon across the
 	# upper lip, thick centre, ends curling up (face reference).
 	var mo_pts: Array = [
-		Vector3(-0.057, 1.6375, 0.0765),
-		Vector3(-0.050, 1.6315, 0.0840),
-		Vector3(-0.041, 1.6330, 0.0915),
-		Vector3(-0.030, 1.6355, 0.0970),
-		Vector3(-0.017, 1.6375, 0.1005),
-		Vector3(0.0, 1.6368, 0.1020),
-		Vector3(0.017, 1.6375, 0.1005),
-		Vector3(0.030, 1.6355, 0.0970),
-		Vector3(0.041, 1.6330, 0.0915),
-		Vector3(0.050, 1.6315, 0.0840),
-		Vector3(0.057, 1.6375, 0.0765),
+		Vector3(-0.057, 1.6405, 0.0765),
+		Vector3(-0.050, 1.6345, 0.0840),
+		Vector3(-0.041, 1.6360, 0.0915),
+		Vector3(-0.030, 1.6385, 0.0970),
+		Vector3(-0.017, 1.6405, 0.1005),
+		Vector3(0.0, 1.6398, 0.1020),
+		Vector3(0.017, 1.6405, 0.1005),
+		Vector3(0.030, 1.6385, 0.0970),
+		Vector3(0.041, 1.6360, 0.0915),
+		Vector3(0.050, 1.6345, 0.0840),
+		Vector3(0.057, 1.6405, 0.0765),
 	]
 	var mo_hw: Array = [0.0030, 0.0058, 0.0080, 0.0092, 0.0095, 0.0086,
 		0.0095, 0.0092, 0.0080, 0.0058, 0.0030]
 	face.add_child(_ribbon_part(_hair_ribbon(mo_pts, mo_hw, 0.0050), hair_mat))
+	# Natural lips: one smooth skin-rose patch following the curved
+	# mouth surface + a thin subtle mouth line. The authored mouth
+	# slit geometry collapses into crumpled facets when reshaped
+	# (face3 zoom), so lips are a clean accessory like the moustache
+	# -- never a brown band: colour stays close to skin tone.
+	var lip_mat := _std(pal.color("player_skin").lerp(
+		pal.color("warm"), 0.15).darkened(0.02), 0.55)
+	var lip_pts: Array = []
+	var lip_hw: Array = []
+	for lx in [-0.034, -0.026, -0.017, -0.008, 0.0, 0.008, 0.017, 0.026, 0.034]:
+		var lf := sqrt(maxf(0.30, 1.0 - pow(lx / 0.075, 2.0)))
+		lip_pts.append(Vector3(lx, 1.6200 + 0.0025 * pow(lx / 0.034, 2.0),
+			0.0845 * lf + 0.0022))
+		lip_hw.append(0.0080 * (1.0 - 0.82 * pow(absf(lx) / 0.034, 2.0)))
+	face.add_child(_ribbon_part(_hair_ribbon(lip_pts, lip_hw, 0.0028), lip_mat))
+	var line_mat := _std(pal.color("bull_hide_dark").lerp(
+		pal.color("warm"), 0.18), 0.60)
+	var line_pts: Array = []
+	var line_hw: Array = []
+	for lx in [-0.027, -0.018, -0.009, 0.0, 0.009, 0.018, 0.027]:
+		var lf2 := sqrt(maxf(0.30, 1.0 - pow(lx / 0.075, 2.0)))
+		line_pts.append(Vector3(lx, 1.6195 + 0.0020 * pow(lx / 0.027, 2.0),
+			0.0845 * lf2 + 0.0055))
+		line_hw.append(0.0012 * (1.0 - 0.55 * pow(absf(lx) / 0.027, 2.0)))
+	face.add_child(_ribbon_part(_hair_ribbon(line_pts, line_hw, 0.0016), line_mat))
 	for part in face.get_children():
 		(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_attach(skel, "Head", face, Transform3D.IDENTITY)

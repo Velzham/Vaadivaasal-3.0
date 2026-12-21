@@ -185,11 +185,15 @@ def paint_player(p, n, w):
         c = mix(c, P["rose_shadow"], nside * 0.38)
         nostril = math.exp(-((abs(x)-0.013)/0.008)**2) * math.exp(-((y-1.648)/0.007)**2) * sstep(0.08, 0.105, z)
         c = mix(c, P["skin_shadow"], nostril * 0.55)
-        # lips: fuller lower lip, mouth line shadow above chin
-        lip = math.exp(-(x/0.026)**2) * math.exp(-((y-1.622)/0.010)**2) * sstep(0.06, 0.095, z)
-        c = mix(c, mix(P["cheek"], P["skin"], 0.70), lip * 0.07)
-        mouth = math.exp(-(x/0.042)**2) * math.exp(-((y-1.630)/0.004)**2) * sstep(0.07, 0.10, z)
-        c = mix(c, P["skin_shadow"], mouth * 0.42)
+        # Natural lips only (Vi still saw a brown second moustache,
+        # 21 Dec 2026): the old wide dark mouth-line gaussian at
+        # y=1.630 sat directly under the black ribbon and read as a
+        # second horizontal band. Lips are a soft rose-brown tint
+        # close to skin tone; the mouth line is thin, short, subtle.
+        lip = math.exp(-(x/0.024)**2) * math.exp(-((y-1.616)/0.0075)**2) * sstep(0.055, 0.082, z)
+        c = mix(c, mix(P["cheek"], P["skin_light"], 0.45), lip * 0.34)
+        mouth = math.exp(-(x/0.027)**2) * math.exp(-((y-1.6205)/0.0022)**2) * sstep(0.06, 0.085, z)
+        c = mix(c, P["rose_shadow"], mouth * 0.20)
         # eye sockets + under-eye soft shadow
         sock = math.exp(-((abs(x)-0.037)/0.026)**2) * math.exp(-((y-1.712)/0.019)**2) * sstep(0.04, 0.08, z)
         c = mix(c, P["rose_shadow"], sock * 0.16)
@@ -208,7 +212,9 @@ def paint_player(p, n, w):
         # stubble beard (face reference): jaw, chin, lower cheeks.
         # Speckle is fine grain at low contrast, never a solid mask.
         stub_zone = sstep(1.645, 1.615, y) * sstep(1.545, 1.575, y) * sstep(-0.045, 0.01, z)
-        stub_zone *= 1.0 - math.exp(-(x/0.034)**2) * math.exp(-((y-1.622)/0.016)**2)  # keep lips clean
+        # Wide clean ellipse around lips/philtrum: stubble grain here
+        # darkened the whole mouth band into a second moustache.
+        stub_zone *= 1.0 - math.exp(-(x/0.046)**2) * math.exp(-((y-1.622)/0.024)**2)
         grain = 0.55 + 0.45 * noise3((x*260.0, y*260.0, z*260.0))
         c = mix(c, P["hair"], clamp(stub_zone * grain * 0.42))
     # warm dust low on legs/feet, soft strokes only
@@ -506,10 +512,27 @@ if MODE == "player":
     # Blender coords: x side, y back (-y front), z up.
     for v in obj.data.vertices:
         gx, gy, gz = v.co.x, v.co.z, -v.co.y
-        if abs(gx) < 0.048 and 1.592 < gy < 1.640 and gz > 0.084:
-            # Lip lobes flattened to the face plane: they read as a brown
-            # second moustache under the black one (Vi, 21 Dec 2026).
-            v.co.y = -(0.084 + (gz - 0.084) * 0.12)
+        if abs(gx) < 0.046 and 1.595 < gy < 1.635 and gz > 0.040:
+            # Interior mouth-cavity verts too: left behind, they poked
+            # through the curved surface as crumpled pale facets in
+            # zoomed mouth captures (face3 first pass).
+            # Mouth plate reshaped to the curved face surface. The
+            # previous flat cap (z=0.084 across x=+-0.048) created a
+            # horizontal shelf protruding past the cheeks (z~0.06 at
+            # |x|=0.05) that read as a brown second moustache under
+            # the black ribbon in three-quarter view (Vi, 21 Dec
+            # 2026, face2). Absolute curved target: idempotent.
+            # Centre profile: chin -> gentle lower lip -> mouth dip
+            # -> philtrum; ellipse falloff toward the cheeks.
+            prof = [(1.588, 0.0795), (1.600, 0.0825), (1.612, 0.0840),
+                    (1.620, 0.0822), (1.630, 0.0818), (1.638, 0.0835)]
+            base = prof[-1][1]
+            for (y0, z0), (y1, z1) in zip(prof, prof[1:]):
+                if y0 <= gy <= y1:
+                    base = z0 + (z1 - z0) * (gy - y0) / (y1 - y0)
+                    break
+            fall = math.sqrt(max(0.30, 1.0 - (gx / 0.075) ** 2))
+            v.co.y = -(base * fall)
         if keymap.get(v.index) in ("hair", "dark") and gy > 1.705:
             # Hair volume capped inside the wrapped headband (no balls
             # poking through the cloth): absolute radial cap around
