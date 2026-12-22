@@ -1,25 +1,30 @@
 {
-  "notes": "The hold. Forces in g (1 g = his own weight), distances in metres, times in seconds.",
+  "notes": "The hold. Rates per second, distances in metres, times in seconds, forces in g.",
+  "balance": {
+    "notes": "0 he swings out, 1 chest pressed to the hump. right: push the way the bull goes. none: no push in a violent move. wrong: any other way.",
+    "start": 0.75, "right": 2.4, "none": 1.5, "wrong": 2.4, "calm": 0.35
+  },
   "grip": {
-    "notes": "drain per second = (base + per_g * (force - free)) * position. free: the force his hands carry without slipping, loose and clamped. position: 'near' when he is tight to the hump, 'far' at half a metre off it.",
-    "base": 0.05, "per_g": 0.09, "free_loose": 1.0, "free_clamped": 3.4,
-    "near": 0.2, "far": 1.8, "most": 1.6, "burnt": 0.2, "slack": 0.22, "regrip": 0.6, "horn_hit": 0.14
+    "notes": "Loss in the violent part: bad = no balance, good = full balance. clamped: the share that is left with Space held. burnt: how much of the clamp works with empty arms. slack: loss when the player does nothing for lazy_after seconds.",
+    "bad": 0.68, "good": 0.45, "clamped": 0.55, "burnt": 0.2, "regrip": 0.1,
+    "slack": 0.5, "lazy_after": 1.8, "lesson": 0.8, "horn_hit": 0.12
   },
   "arms": {
-    "notes": "The clamp. It empties in about 'last' seconds and fills in 'rest' seconds. Once empty it needs 'again' before he can clamp.",
-    "last": 1.5, "rest": 2.4, "again": 0.45
+    "notes": "The clamp. It empties in 'last' seconds and fills in 'rest' seconds. Once empty it needs 'again' before he can clamp.",
+    "last": 1.7, "rest": 1.5, "again": 0.4
   },
   "body": {
-    "pull_loose": 34.0, "pull_clamped": 210.0, "damp_loose": 7.5, "damp_clamped": 19.0,
-    "most_loose": 15.0, "most_clamped": 60.0, "shift": 17.0, "feet_off": [1.9, 3.3]
+    "pull_loose": 70.0, "pull_tight": 320.0, "damp_loose": 10.0, "damp_tight": 30.0,
+    "most_loose": 32.0, "most_tight": 130.0, "lean": 0.19, "push": 24.0, "feet_off": [2.4, 4.2]
   },
   "bull": {
-    "notes": "rage grows from 0 to 1 in 'rage_s'. It speeds the moves up by 'rage_speed', shortens the pauses and lengthens the chains.",
-    "rage_s": 8.0, "rage_speed": 0.3, "breath": [0.35, 0.8], "link": [0.0, 0.05, 0.2],
+    "notes": "Rhythm: tell, move, calm. tire: added for each move ridden well. A worn bull is slower by tire_speed and pulls less by tire_force. From move 'chain_from' on, two moves may follow each other with a short tell between.",
+    "tell": 0.5, "tell_linked": 0.4, "calm": [0.9, 1.15], "chain_from": 4, "chain": 0.5,
+    "tire": 0.09, "tire_speed": 0.32, "tire_force": 0.45, "lesson_speed": 0.75,
     "weights": {
-      "beside": {"hook": 3.0, "spin": 3.0, "scoop": 1.6, "burst": 1.0, "buck": 0.8, "whip": 1.0},
-      "back":   {"hook": 0.4, "spin": 0.6, "scoop": 0.5, "burst": 1.2, "buck": 3.0, "whip": 3.0},
-      "braced": {"hook": 0.8, "spin": 0.8, "scoop": 0.8, "burst": 4.0, "buck": 1.4, "whip": 1.4}
+      "beside": {"hook": 2.0, "spin": 2.0, "scoop": 1.4, "burst": 1.6, "buck": 1.4, "whip": 1.6},
+      "back":   {"hook": 0.5, "spin": 0.8, "scoop": 0.6, "burst": 1.4, "buck": 2.6, "whip": 2.6},
+      "braced": {"hook": 1.0, "spin": 1.0, "scoop": 1.0, "burst": 2.6, "buck": 1.8, "whip": 1.8}
     }
   }
 }

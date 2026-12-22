@@ -19,49 +19,41 @@ const CRANE_FOV=40.0
 const CUT_DIST=11.0       # iso camera distance from the action
 const CUT_HEIGHT=4.2
 
-# The struggle: one steady boom on the tower side, so the stick stays true. It is late when he bursts and it takes the blows.
-const BOOM=Vector3(7.6,7.4,0.0)
-const BOOM_FOV=42.0
+# The struggle: one calm, wide view from high on the tower side. It never turns, so left on the keys is left on the screen.
+# It looks down over the bull's back: the man stays visible on both flanks. No shake, anywhere (Vi, 22 Dec 2026).
+const BOOM=Vector3(6.4,10.0,0.0)
+const BOOM_FOV=46.0
+const BOOM_RATE=6.0        # 1/s, critically damped
 var wide=1.0
 var boom=0.0               # 0 tower, 1 boom
 var boom_at=Vector3.ZERO
 var boom_v=Vector3.ZERO
-var blow=Vector3.ZERO      # m, spring
-var blow_v=Vector3.ZERO
-var blow_scale=1.0
-
-func hit(dir:Vector3,power:float):
-	blow_v+=dir.normalized()*power
 
 func settle(at:Vector3):
 	boom=1.0
 	wide=1.0
 	boom_at=at
 	boom_v=Vector3.ZERO
-	blow=Vector3.ZERO
-	blow_v=Vector3.ZERO
 
 func ride(dt:float,s:Dictionary):
 	var on:bool=s.get("struggle",false)
-	# Thrown clear: the picture stays on him and opens until both fit.
 	var apart:float=s.b.distance_to(s.p)
-	var goal:Vector3=s.b.lerp(s.p,lerpf(.45,.62,clampf(apart*.5,0,1)))+Vector3.UP*.75
-	wide=lerpf(wide,1.0+clampf(apart-1.5,0.0,5.0)*.13,1.0-exp(-dt*3.5))
+	var goal:Vector3=s.b.lerp(s.p,.5)
+	goal.y=.8
+	goal.x+=.45          # the near half of the picture is shorter
+	wide=lerpf(wide,1.0+clampf(apart-2.5,0.0,6.0)*.09,1.0-exp(-dt*1.8))
 	if on and boom<=0.0:
 		boom_at=goal
 		boom_v=Vector3.ZERO
-	boom=move_toward(boom,1.0 if on else 0.0,dt/(.55 if on else .9))
+	boom=move_toward(boom,1.0 if on else 0.0,dt/.9)
 	if boom<=0.0:return
-	boom_v+=((goal-boom_at)*17.0-boom_v*8.0)*dt
+	boom_v+=((goal-boom_at)*BOOM_RATE*BOOM_RATE-boom_v*2.0*BOOM_RATE)*dt
 	boom_at+=boom_v*dt
-	boom_at=goal+(boom_at-goal).limit_length(1.3)
-	blow_v+=(-blow*420.0-blow_v*17.0)*dt
-	blow+=blow_v*dt
 	var w=smoothstep(0.0,1.0,boom)
 	var at=boom_at+BOOM*wide
 	var from=cam.global_transform
-	cam.position=from.origin.lerp(at,w)+blow*w*blow_scale
-	var target=Basis.looking_at((boom_at+blow*.35-at).normalized(),Vector3.UP)
+	cam.position=from.origin.lerp(at,w)
+	var target=Basis.looking_at(-BOOM.normalized(),Vector3.UP)
 	cam.basis=Basis(from.basis.get_rotation_quaternion().slerp(target.get_rotation_quaternion(),w))
 	cam.fov=lerpf(cam.fov,BOOM_FOV,w)
 	if w>.5:shot="hold"
@@ -70,7 +62,6 @@ var cam:Camera3D
 var look=Vector3(0,.8,0)
 var fov=FOV_WIDE
 var punch=0.0            # extra zoom-in impulse, decays
-var shake=0.0
 var cut_t=0.0
 var crane=false
 var cut_pos=Vector3.ZERO
@@ -231,7 +222,6 @@ func update(dt:float,s:Dictionary):
 	var safe=fit_fov(TOWER,look,pts,aspect)
 	fov=clampf(maxf(fov,safe),8.0,75.0)
 	punch=lerpf(punch,0.0,1.0-exp(-dt*5.5))
-	var jitter=Vector3(sin(clock*91.0),cos(clock*77.0),0)*shake*.012
 	if cut_t>0.0:
 		cut_t-=dt
 		if pts.size()>=2:
@@ -256,8 +246,6 @@ func update(dt:float,s:Dictionary):
 		cam.position=TOWER
 		cam.look_at(look)
 		cam.fov=clampf(fov-punch,minf(safe,75.0),75.0)
-	cam.rotate_object_local(Vector3.RIGHT,jitter.y)
-	cam.rotate_object_local(Vector3.UP,jitter.x)
 	ride(dt,s)
 
 # True while the bull hides the held player from the tower. Two limits stop flicker.
@@ -298,4 +286,4 @@ func frame_flight(flight,bull:Vector3,heading:Vector3):
 	var lens=maxf(55.0,need+4.0)
 	flight_fov=maxf(need,lerpf(flight_fov,lens,.075))
 	cam.fov=clampf(flight_fov,50,105)
-	cam.rotate_object_local(Vector3.RIGHT,sin(clock*91.0)*shake*.038)
+

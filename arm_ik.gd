@@ -51,6 +51,7 @@ var reach_world={}
 var bend_side={}      # world direction of each elbow in the hold
 var joint_speed=15.0  # rad/s. The hold lifts it once the hands have landed: from then on they never leave the hump.
 var air=0.0           # 1: his feet hang, 0: they run on the sand
+var tuck=0.0
 var hanging=true      # his hands are on the hump
 var lift=0.0
 var shift=Vector3.ZERO
@@ -165,7 +166,8 @@ func support_body(sk:Skeleton3D):
 		for part in ["neck_01","Head"]:
 			var bone=sk.find_bone(part)
 			var neck=sk.get_bone_global_pose(bone)
-			neck.basis=Basis(Vector3.RIGHT,-.30)*Basis(Vector3.UP,-side*.40)*neck.basis
+			# Head tucked against the hump while he is on top of it. It comes up when he swings out.
+			neck.basis=Basis(Vector3.RIGHT,lerpf(-.25,.26,tuck))*Basis(Vector3.UP,-side*.35)*neck.basis
 			sk.set_bone_global_pose(bone,neck)
 
 func support(sk:Skeleton3D,local:Transform3D):

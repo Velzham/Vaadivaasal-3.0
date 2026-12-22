@@ -196,7 +196,6 @@ var cooldown=0.0
 var paused=false
 var ready_to_start=true
 var materials={}
-var shake=0.0
 var was_caught=false
 var was_dash=false
 var bull_dust:GPUParticles3D
@@ -721,26 +720,25 @@ func hoof_fx(leg:int,force:float):
  clods[leg].amount_ratio=clampf(force,.35,1.0)
  kick(clods[leg],at)
  if force>.7:kick(sand_puff,at)
- Audio.hit("hoof",lerpf(-15.0,-3.0,force),randf_range(.86,1.15))
+ Audio.hoof(force)
 
 func stomp_fx(power:float):
  kick(sand_puff,bull.position+hvw*.55+Vector3.UP*.1)
- rig.hit(Vector3.DOWN+Vector3(struggle.vel.x,0,struggle.vel.y)*.25,3.2*power)
- Audio.hit("slam",lerpf(-14.0,-5.0,power),randf_range(.72,.88))
+ Audio.thud(.55*power)
 
 func slam_fx(speed:float):
  var hard=clampf(speed/7.0,.2,1.0)
- rig.hit(struggle.mass_v+Vector3.DOWN,1.2+2.6*hard)
- Audio.hit("slam",lerpf(-16.0,-3.0,hard),randf_range(1.05,1.3))
+ Audio.thud(hard)
  if struggle.free:kick(sand_puff,Vector3(struggle.at[2].x,.08,struggle.at[2].z))
 
-var snort_t=0.0
-func hold_sound(dt:float):
- snort_t-=dt
- if snort_t<=0.0:
-  snort_t=randf_range(.9,1.7)*(1.0-.35*struggle.rage())
-  Audio.hit("snort",-7.0+3.0*struggle.rage(),randf_range(.85,1.08))
-  kick(vapor,bull_skel.global_transform*bull_skel.get_bone_global_pose(bull_skel.find_bone("head")).origin+hvw*.5)
+# His breath shows: more often and thicker as he tires.
+var breath_t=0.0
+func hold_breath(dt:float):
+ breath_t-=dt
+ if breath_t>0.0:return
+ breath_t=lerpf(1.7,.55,struggle.tired)
+ vapor.amount_ratio=lerpf(.35,1.0,struggle.tired)
+ kick(vapor,bull_skel.global_transform*bull_skel.get_bone_global_pose(bull_skel.find_bone("head")).origin+hvw*.5)
 
 func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->bool:
  if caught:
@@ -919,7 +917,6 @@ func root_fx(dt:float):
    kick(hoofdust,Vector3(fh.x,.06,fh.z))
   if root_beat%2==1:kick(puff,ground+Vector3(0,.15,0))
   if root_beat%3==0:kick(burst,ground+Vector3(hvw.x*.2,.1,hvw.z*.2))
-  shake=maxf(shake,.012)
 
 func cue_tick(dt:float):
  root_fx(dt)
@@ -1525,7 +1522,6 @@ func _physics_body(dt):
    var sd=signf((p-b).dot(nn))
    dodge_dir=nn*(sd if sd!=0 else 1.0)
   elif vel.length()>10:dodge_dir=vel.normalized()
-  shake=maxf(shake,.02)
  var el=DODGE_T-dash
  dodge_inv=dash>0 and el>=DODGE_INV.x and el<=DODGE_INV.y
  var down=fall_t>0 or getup_t>0
@@ -1610,18 +1606,17 @@ func _physics_body(dt):
   # The man on the hump. Everything he feels comes from how the bull moved in this tick.
   struggle.man_tick(dt,b,brain.h,move,grip)
   stamina=struggle.grip
-  imbalance=clampf((struggle.load_g-1.0)/3.0,0.0,1.0)
+  imbalance=1.0-struggle.held
   horn_cd=maxf(0.0,horn_cd-dt)
-  if struggle.horns and horn_cd<=0.0 and held_for>.4 and fight.touching("horn") and struggle.offset.x>.05:
+  if struggle.horns and horn_cd<=0.0 and held_for>.4 and fight.touching("horn") and struggle.balance<.25:
    horn_cd=1.1
    struggle.horn_hit()
-   rig.hit(hvw+Vector3.UP,6.0)
-   Audio.hit("gore",-2.0,randf_range(.9,1.1))
+   Audio.thud(.8)
    if struggle.grip<=0.0:fight.fell("horn")
   while struggle.jumps>jumps_seen:
    jumps_seen+=1
    if refereed():rules.move_ended("buck",true)
-  hold_sound(dt)
+  hold_breath(dt)
  b=brain.b
  for ev in brain.events:
   if ev=="skid":kick(burst,bull.position+Vector3(0,.1,0))
@@ -1753,6 +1748,7 @@ func thrown_off():
  var out_v=struggle.let_go(brain.h)
  if not by_horn:fight.fell("thrown_"+struggle.move)
  thrown_count+=1
+ fight.hold_over(held_for)
  caught=false
  missed=true
  thrown=true
@@ -1764,8 +1760,6 @@ func thrown_off():
  walked=0.0
  BullMoves.rider_down(brain,2.5)
  brain.loom()
- rig.hit(out_v,5.0)
- Audio.hit("gore",-4.0,.8)
  if not hold_only:announce("THROWN OFF","%.1f seconds on the hump"%held_for)
 
 func ground_of(at:Vector3)->Vector2:
@@ -1907,6 +1901,7 @@ func start_grip(weak:bool):
  struggle.open_side=refereed() and not hold_only
  struggle.begin(side_lock,brain.hv()*brain.spd*.02)
  if weak:struggle.grip=.6
+ struggle.lesson=fight.hold_lesson()
  struggle.man_tick(1.0/120.0,brain.b,brain.h,Vector2.ZERO,false)
  if not hold_only:struggle.arrive(man_last+Vector3.UP*.9,Vector3(leap.vel.x,0,leap.vel.y)*.02)
  hang(Vector3.ZERO)
@@ -2077,8 +2072,6 @@ func draw_game(move):
  var d_bp=b.distance_to(p)
  # TV telecast: the tower camera pans and zooms with the action. See broadcast_cam.gd.
  var hv3=Vector3(cos(brain.h),0,sin(brain.h)) if hunting else Vector3.RIGHT
- rig.shake=shake*GameState.camera_shake_scale()
- rig.blow_scale=GameState.camera_shake_scale()
  rig.update(1.0/120.0,{"b":world(b),"p":world(p),"hv":hv3,"st":brain.st if hunting else "idle",
   "struggle":hold_only or caught or struggle.free or lying>0.0 and getup_t>0.0,"caught":caught or leap.active(),"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
  bull.position=world(b)
@@ -2142,7 +2135,6 @@ func draw_game(move):
   hvw=Vector3(cos(h-yaw_off-body_lag),0,sin(h-yaw_off-body_lag))
   nw=Vector3(-hvw.z,0,hvw.x)
  var t=Time.get_ticks_msec()/1000.0
- shake=move_toward(shake,0.0,.0035)
  var bk="breathe"
  var bs=1.0
  var bf=.3
@@ -2177,6 +2169,7 @@ func draw_game(move):
   var facing=(struggle.at[0]-struggle.at[1]).cross(Vector3.UP)
   veeran.position=struggle.at[2]-Vector3.UP*.9
   aim=Vector2(facing.x,facing.z).normalized()
+  hand_ik.tuck=struggle.held
   hand_ik.body_w=1.0 if hold_only else smoothstep(0.0,.22,held_for)
   hand_ik.joint_speed=15.0 if held_for<.2 else lerpf(15.0,200.0,smoothstep(.2,.35,held_for))
   hand_ik.hanging=true
@@ -2360,14 +2353,12 @@ func draw_game(move):
  if sliding:man_dust.global_position=flight.point(0)
  man_dust.emitting=(dash>0 or caught or sliding) and not paused
  if caught and not was_caught:
-  shake=.075
   kick(sand_puff,bull.position+hvw*.1+nw*side_lock*.55+Vector3(0,.2,0))
  if dash>0 and not was_dash:kick(puff,veeran.position+Vector3(0,.05,0))
  if caught and not was_caught:
   # The forward arm crosses to the crest, the trailing one braces the flank.
   hand_pick=0 if side_lock>0 else 1
  if was_caught and not caught:
-  shake=maxf(shake,.05)
   kick(puff,veeran.position+Vector3(0,.1,0))
  grip_ik(1.0/120.0)
  was_caught=caught
@@ -2406,8 +2397,8 @@ func draw_game(move):
  if cut_t>0:hint="Reach for the hump"
  if in_zone:hint="Tap GRAB to leap" if touch.visible else "Press SPACE to leap"
  if caught:hint="%s     %s" % [tally(),"" if touch.visible else "E  step off"]
- if hold_only and caught:hint="%.1f s   %d m   JUMPS %d"%[held_for,int(rules.best.grip_metres),struggle.jumps]
- if hold_only and not caught:hint="%.1f s on the hump      R   Again"%held_for
+ if hold_only and caught:hint="Push the way the bull goes      SPACE  grip      R  again      M  sound" if fight.coach() else "%.1f s"%held_for
+ if hold_only and not caught:hint="%.1f s on the hump      R   Again      M   Sound"%held_for
  if fall_t>0 and not hold_only:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint=("SPACE   Open the gate" if modes.drill=="" else "SPACE   Start the drill") if not touch.visible else "Touch a control to start"
@@ -2462,7 +2453,6 @@ func launch_rider(kind:String):
  brain.rider_fell(walked<float(rules.cfg.pinned.walk_metres))
  walked=0.0
  vel=Vector2.ZERO
- shake=.09 if kind=="toss" else .06
  BullMoves.rider_down(brain,fall_t+.7)
  if aaa_moves and kind in ["toss","kick"]:
   flight.begin(self,Vector3(hv.x,0,hv.y))
@@ -2477,7 +2467,6 @@ func launch_step(dt:float):
   air_h=0.0
   if flight.active:flight_cue.emit("landing",world(p))
   kick(puff,(world(p) if flight.active else veeran.position)+Vector3(0,.05,0))
-  shake=maxf(shake,.04)
 func launch_pitch()->float:
  var u=1.0-launch_t/launch_dur
  if launch_kind=="toss":
@@ -2491,8 +2480,6 @@ func move_fx(ev:String):
  elif ev=="kick_tell":
   var hoof="hF_hoof" if brain.turn_dir>0 else "hN_hoof"
   kick(hoofdust,sk.global_transform*sk.get_bone_global_pose(sk.find_bone(hoof)).origin)
- elif ev=="kick_hit":
-  shake=maxf(shake,.03)
  elif ev=="toss_hit":
   kick(burst,bull.position+hvw*.9+Vector3(0,.3,0))
 

@@ -120,7 +120,6 @@ func owner_key(key: int) -> void:
 			var worth := 0.26 + 0.16 * float(GameState.assigned_bull().get("strength", 50)) / 100.0
 			a.struggle.grip = maxf(0.0, a.struggle.grip - worth)
 			a.imbalance = minf(1.0, a.imbalance + 0.5)
-			a.shake = 0.08
 			a.announce("GOOD SHAKE!", "Grip slipping")
 			Audio.play("confirm")
 		else:

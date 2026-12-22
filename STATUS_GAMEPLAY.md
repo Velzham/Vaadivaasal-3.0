@@ -3,13 +3,15 @@
 Design law: `docs/GAMEPLAY_SPEC.md`. `STATUS.md` belongs to the arena session.
 
 ## The hold (`veeran/stage3-struggle`, 22 Dec 2026)
-- `struggle.gd` owns the hold: the bull's moves and path, the man as five masses, grip from the measured force, the throw. Tuning: `data/struggle.json`.
-- `hold_pose.gd` plays bull clips in step with that path. `launch_reversal` comes from VaadiVaasal-2.0 `b75bab2` (`tools/bake_launch_reversal.gd`).
-- No counters or prompts. Stick = weight, Space = clamp. One buck chain survived = one jump. Win limits are unchanged.
-- Hold test app: preset "macOS hold test", scene `hold_test.tscn`. R starts again. It ignores the win limits and saves nothing.
-- The older hold code in `bull_brain.gd` now runs only in brain tests. Remove it after approval.
-- Open: 15 m is now covered in about 6 s. `failed_counters` is always 0, so `career.gd` always gives that star.
-- Next: the owner judges the feeling.
+- `struggle.gd` owns the hold. Rhythm: tell 0.5 s, move 1 s, calm 1 s. Two linked moves only after move 4. Tuning: `data/struggle.json`.
+- One rule: push the way the bull goes (`way`, fixed for the whole move). It drives balance. Balance drives his body and the grip. Space saves grip and burns his arms.
+- Each move ridden well tires the bull: slower, weaker, heavier breath.
+- First 3 holds teach push, grip, both (`fight.gd`). The arrow and SPACE return after two falls under 4 s.
+- `hold_pose.gd` plays bull clips in step with the path. `launch_reversal` comes from VaadiVaasal-2.0 `b75bab2` (`tools/bake_launch_reversal.gd`).
+- Win limits are unchanged. Hold test app: preset "macOS hold test". R starts again. It ignores the win limits and saves nothing.
+- The older hold code in `bull_brain.gd` runs only in brain tests. Remove it after approval.
+- Open: `failed_counters` is always 0, so `career.gd` always gives that star.
+- Next: Vi judges the feeling.
 
 ## Audit at `2b42f60` (22 Dec 2026)
 | # | Where | Placeholder, stub or dead end | Slice |

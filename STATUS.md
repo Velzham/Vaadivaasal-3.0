@@ -3,6 +3,12 @@
 Updated 22 December 2026. Everything below the "History" heading is an
 append-only log. Do not treat it as current.
 
+## Permanent rules (Vi, 22 Dec 2026)
+- SOUND: only a soft, low, rounded thud for impacts and quiet, soft hoofbeats. Nothing sharp, distorted or sudden.
+  Peaks never above -12 dB, limiter on the master bus, M mutes. No other sound without Vi's approval. Code: `scripts/audio_manager.gd`.
+- CAMERA: no shake. In the hold one calm, wide view that never turns with the bull.
+- HOLD: one rule, "Push the way the bull goes", and Space to grip.
+
 ## Goal
 Finish the complete Mac game in one session (Vi, 22 Dec 2026). Track: 3D, Godot 4.8.
 Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
