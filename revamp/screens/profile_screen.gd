@@ -21,7 +21,7 @@ func build_screen() -> void:
 	var c2 := RevampUI.glass_card()
 	var r := RevampUI.column(5)
 	r.add_child(RevampUI.line("Career", 21, "crimson", true))
-	for p in [["Bouts", g.rounds], ["Bouts won", g.wins], ["Bull escapes", g.career.escapes], ["Stars", g.career.stars], ["Tournaments", g.career.tournaments], ["Bulls owned", g.bulls.size()], ["Best hold", "%.1fs" % float(g.stats.get("best_hold_secs", 0.0))]]:
+	for p in [["Bouts", g.rounds], ["Bouts won", g.wins], ["Stars", g.career.stars], ["Best streak", g.career.best_streak], ["Bulls owned", g.bulls.size()], ["Best hold", "%.1fs" % float(g.stats.get("best_hold_secs", 0.0))]]:
 		var line := RevampUI.row(8)
 		var k := RevampUI.line(p[0], 18)
 		k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -31,12 +31,12 @@ func build_screen() -> void:
 	c2.add_child(r)
 	two.add_child(c2)
 	var c3 := RevampUI.glass_card()
-	var bv := RevampUI.column(6)
-	bv.add_child(RevampUI.line(RevampUI.t("Champion badges %d / %d") % [g.career.champions.size(), Career.LADDER.size()], 21, "crimson", true))
-	for a in Career.LADDER:
-		var got: bool = a.id in g.career.champions
-		var l := RevampUI.icon_line("trophy" if got else "lock", a.badge, 19, "text" if got else "muted", got, "gold" if got else "muted")
-		bv.add_child(l)
+	var bv := RevampUI.column(5)
+	bv.add_child(RevampUI.line("Last bouts", 21, "crimson", true))
+	if g.career_history.is_empty():
+		bv.add_child(RevampUI.label("No bout yet.", 17, "muted"))
+	for x in g.career_history.slice(0, 8):
+		bv.add_child(RevampUI.line("%s · %s · %s · %s" % [RevampUI.t("Day %d") % int(x.day), RevampUI.t(str(x.event_name)), x.bull_name, RevampUI.t("Held" if x.won else "Escaped")], 17))
 	c3.add_child(bv)
 	col.add_child(c3)
 	var c4 := RevampUI.glass_card()

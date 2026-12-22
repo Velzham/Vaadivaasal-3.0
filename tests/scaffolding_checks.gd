@@ -94,7 +94,7 @@ func run_all():
 	var xp_before: int = gs.xp
 	var r_train: Dictionary = gs.perform_training("udal", b.id)
 	# First training also unlocks first_training achievement (+12 XP)
-	check("training strength run succeeds & triggers first_training", r_train.ok and b.udal > udal_before and b.hunger == hunger_before - 10 and gs.achievements_unlocked.has("first_training") and gs.xp == xp_before + 6 + 12 and gs.train_points == 2)
+	check("training strength run succeeds & triggers first_training", r_train.ok and b.udal > udal_before and b.hunger == hunger_before - 10 and gs.achievements_unlocked.has("first_training") and gs.xp == xp_before + 6 and gs.train_points == 2)
 
 	# Rename
 	check("rename rejects short name", not gs.rename_bull(b.id, "A").ok)

@@ -8,6 +8,7 @@ const SCREEN_SCRIPTS := {
 	"tholuvam": preload("res://revamp/screens/tholuvam_screen.gd"),
 	"bull_profile": preload("res://revamp/screens/bull_profile_screen.gd"),
 	"training": preload("res://revamp/screens/training_screen.gd"),
+	"weave": preload("res://revamp/screens/weave_screen.gd"),
 	"arena_select": preload("res://revamp/screens/arena_select_screen.gd"),
 	"sandai": preload("res://revamp/screens/sandai_screen.gd"),
 	"profile": preload("res://revamp/screens/profile_screen.gd"),
@@ -59,7 +60,7 @@ func show_screen(screen_name: String, params: Dictionary = {}, push: bool = true
 		screen_name = "choose_calf"
 	if screen_name == "gameplay" and Career.run().is_empty():
 		screen_name = "arena_select"
-	if screen_name == "victory" and GameState.last_reward.is_empty():
+	if screen_name == "victory" and not GameState.last_reward.has("contract"):
 		screen_name = "home"
 	if params.get("_replace", false):
 		params = params.duplicate()

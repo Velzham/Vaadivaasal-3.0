@@ -7,6 +7,7 @@ extends SceneTree
 var fails: Array[String] = []
 var ran := false
 var gs: Node
+var idle_bout := false   # the bot stands still, so the bull leaves
 var bot   # BoutModes. Loaded at run time: autoloads do not exist when this script compiles
 
 func check(n: String, ok: bool, info: String = "") -> void:
@@ -73,6 +74,8 @@ func play_arena(limit_s: float) -> bool:
 			elif a.modes.can_break() and a.match_time > 8.0:
 				a.modes.owner_key(KEY_E)
 			continue
+		if idle_bout:
+			continue
 		var goal := Vector2.INF
 		if drill == "sprint":
 			var hv: Vector2 = a.brain.hv()
@@ -118,10 +121,10 @@ func run_all() -> void:
 	check("starts on splash", at("splash"))
 	await press("PLAY")
 	check("first run opens the grazing field", at("choose_calf"))
-	router().current_screen().touch(0)
+	router().current_screen().touch(2)
 	await wait(4)
 	await press("Give the name")
-	check("calf named", gs.bulls.size() == 1 and FirstGift.stage() == "lead", str(gs.bull().get("name")))
+	check("animal named", gs.bulls.size() == 1 and FirstGift.stage() == "lead", str(gs.bull().get("name")))
 	var lead: Array = buttons(router().current_screen()).filter(func(b: Button) -> bool: return b.text.begins_with("Hold to lead"))
 	lead[0].button_down.emit()
 	for i in 3000:
@@ -143,46 +146,50 @@ func run_all() -> void:
 	done()
 
 func drills() -> void:
-	for k in Career.DRILLS.size():
-		if gs.train_points <= 0:
-			await press("தொழுவம்")
-			await press("Rest until Tomorrow")
-			router().show_screen("home")
-			await wait()
-			check("rest refills energy", gs.train_points == gs.config.daily_train_points)
+	var list: Array = gs.config.lessons.filter(func(d: Dictionary) -> bool: return d.id != "weave")
+	for d in list:
 		await press("பயிற்சிக்களம்")
 		check("home to training", at("training"))
-		var d: Dictionary = Career.DRILLS[k]
-		var e: int = gs.train_points
-		await press("Start", k)
-		check("drill opens arena: " + d.id, await reach_arena())
-		check("drill returns: " + d.id, await play_arena(90) and at("training"))
-		check("drill spent energy and scored: " + d.id, gs.train_points == e - 1 and gs.stats.total_trainings == k + 1, "best %s" % gs.career.best.get(d.id, 0))
+		gs.bull().fatigue = 0
+		router().current_screen().refresh()
+		await wait()
+		await press("Start", gs.config.lessons.find(d))
+		check("lesson opens arena: " + d.id, await reach_arena())
+		var n: int = gs.stats.total_trainings
+		check("lesson returns: " + d.id, await play_arena(90) and at("training"))
+		check("lesson scored: " + d.id, gs.stats.total_trainings == n + 1, "best %s" % gs.career.best.get(d.id, 0))
 		router().go_back()
 		await wait()
 		check("back home after " + d.id, at("home"))
 
 func catch_run() -> void:
-	var saw_win := false
+	gs.stats.total_trainings = maxi(1, int(gs.stats.get("total_trainings", 0)))
+	router().show_screen("home")
+	await wait()
+	var saw := {}
 	for turn in 6:
-		if at("home"):
-			await press("வாடிவாசல்")
-		if at("arena_select"):
-			await press("Catch the Bull")
-			await press("Bout" if Career.running_at(0, "catcher") else "Enter")
+		await press("வாடிவாசல்")
+		await press("Continue" if Career.running_at(0) else "Enter")
 		check("pre-bout %d" % turn, at("gameplay"))
+		var foe: Dictionary = Opponents.bull(str(Career.run().opp))
+		var text := " ".join(router().current_screen().find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+		check("the bull is hidden before the bout", not foe.name in text and not foe.temperament in text)
 		var coins: int = gs.coins
+		var rounds: int = gs.rounds
 		await press("Open the Gate")
 		check("bout opens %d" % turn, await reach_arena())
+		check("the arena does not know the name", current_scene.active_bull_name != foe.name)
+		idle_bout = saw.has(true)
 		check("bout returns %d" % turn, await play_arena(170) and at("victory"), str(gs.last_reward.get("reason")))
-		check("bout pays %d" % turn, gs.coins > coins, "%d > %d" % [gs.coins, coins])
-		if gs.last_reward.won:
-			saw_win = true
+		check("bout pays once %d" % turn, gs.coins > coins and gs.rounds == rounds + 1, "%d > %d" % [gs.coins, coins])
+		text = " ".join(router().current_screen().find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+		check("the report names the bull", foe.name in text)
+		saw[gs.last_reward.contract.winner == "veeran"] = true
+		if saw.size() == 2:
 			break
 		await press("Home")
-	print("INFO catcher win seen: ", saw_win)
-	await press("Sandai Market")
-	check("victory to Sandai", at("sandai"))
+	check("one win and one loss seen", saw.size() == 2, str(saw))
+	await press("Home")
 
 func market_and_owner() -> void:
 	router().show_screen("home")
@@ -211,17 +218,6 @@ func market_and_owner() -> void:
 	check("gear bought and worn", Career.owned("bells") and Career.worn("bells"))
 	router().show_screen("home")
 	await wait()
-	await press("வாடிவாசல்")
-	await press("Send My Bull")
-	gs.career.run = {}
-	router().current_screen().refresh()
-	await wait()
-	await press("Enter")
-	await press("Open the Gate")
-	check("owner bout opens", await reach_arena())
-	check("owner bout returns", await play_arena(170) and at("victory"), str(gs.last_reward.get("reason")))
-	check("owner result recorded", gs.last_reward.get("mode") == "owner")
-	await press("Home")
 	check("loop ends at home", at("home"))
 
 func relaunch() -> void:

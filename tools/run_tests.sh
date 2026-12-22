@@ -25,7 +25,7 @@ if [ "$#" -gt 0 ]; then TESTS="$*"; else TESTS=$(ls tests/*.gd | xargs -n1 basen
 JOBS="${JOBS:-3}"
 OUT=$(mktemp -d)
 run_one() {
-  name=$1; log="$OUT/$name.log"
+  t0=$SECONDS; name=$1; log="$OUT/$name.log"
   # Per-test env from each file's header (defaults that make it a real gate).
   extra_env=""; fps=120; file=$name
   case "$name" in
@@ -51,7 +51,7 @@ run_one() {
   wait $pid; ec=$?
   # Godot exits 0 when a script does not parse. That is not a pass, in the test or in the game code.
   if grep -qE "$bad" "$log"; then ec=98; fi
-  if [ $ec -eq 0 ]; then echo "PASS $name" | tee "$OUT/$name.pass"
+  if [ $ec -eq 0 ]; then echo "PASS $name ($((SECONDS-t0)) s)" | tee "$OUT/$name.pass"
   else { echo "FAIL $name (exit $ec)"; grep -E "FAIL|SCRIPT ERROR|ERROR" "$log" | grep -v "blend shape track" | head -8; grep -A2 -E "SCRIPT ERROR" "$log" | grep "at:" | sort -u | head -5; } | tee "$OUT/$name.fail"; fi
 }
 for name in $TESTS; do

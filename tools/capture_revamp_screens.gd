@@ -43,9 +43,12 @@ func run_all() -> void:
 	gs.last_train_feedback = Career.finish_drill("hump", 2.0)
 	router.show_screen("training")
 	await snap("04_training_result")
+	router.show_screen("weave")
+	await snap("04_weave", 330)
 	router.show_screen("arena_select")
 	await snap("05_arena")
-	Career.enter(0, "catcher")
+	gs.stats.total_trainings = 1
+	Career.enter(0)
 	router.show_screen("gameplay")
 	await snap("06_prebout")
 	Career.finish_bout({"won": true, "reason": "Bull held through all 6 moves.", "grips": 1, "best_hold_secs": 11.2, "best_events": 6, "hold_events_target": 6, "moves_survived_total": 6, "duration": 47.0, "event_id": gs.active_event_id})

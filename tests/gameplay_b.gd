@@ -35,7 +35,7 @@ func live_a_day(b: Dictionary, lessons: bool = true) -> void:
 
 func raise_fully(b: Dictionary) -> int:
 	var days := 0
-	while days < 60:
+	while days < 150:
 		live_a_day(b)
 		days += 1
 		var full: bool = Animal.ATTRS.all(func(k: String) -> bool: return float(b.up[b.stage].get(k, 0.0)) >= 1.0)

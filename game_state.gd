@@ -68,6 +68,9 @@ const TIERS := [
 	{"level": 5, "name": "State championship"}
 ]
 
+## Achievements on these come from arena results. All others are keepsakes without reputation.
+const ARENA_STATS := ["total_grabs", "wins", "perfect_holds", "total_horn_counters", "total_escapes", "stars"]
+
 signal changed
 signal toast_requested(message: String, kind: String)
 signal achievement_unlocked(ach: AchievementDef)
@@ -159,6 +162,17 @@ func _load_events():
 		var ev := load(EVENTS_DIR + "/" + f)
 		if ev is EventDef:
 			events.append(ev)
+	for a in config.arenas:   # the three arenas are events too, so the arena shows their name
+		var ring := EventDef.new()
+		ring.id = "ring_" + a.id
+		ring.title = a.name
+		ring.location = a.ta
+		ring.category = "arena"
+		ring.difficulty_mult = a.speed
+		ring.bonus_coins = a.purse
+		ring.bonus_rep = a.rep
+		ring.sort_order = 50 + events.size()
+		events.append(ring)
 	events.sort_custom(func(a: EventDef, b: EventDef): return a.sort_order < b.sort_order)
 
 func _load_achievements():
@@ -931,8 +945,9 @@ func evaluate_achievements(should_save: bool = true) -> Array[Dictionary]:
 			achievements_unlocked[a.id] = {"day": day}
 			if not Ledger.post("ach:" + a.id, a.reward_coins, a.title):
 				continue
-			xp += a.reward_xp
-			reputation += a.reward_rep
+			if a.stat_key in ARENA_STATS:   # only arena results build reputation and levels
+				xp += a.reward_xp
+				reputation += a.reward_rep
 			newly_unlocked.append({
 				"id": a.id,
 				"title": a.title,

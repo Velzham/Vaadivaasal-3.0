@@ -48,6 +48,52 @@ extends Resource
 	{"id": "jaggery", "name": "Jaggery", "ta": "வெல்லம்", "price": 20, "desc": "He likes it", "fx": {"hunger": 10, "mood": 18, "uravu": 1}},
 ]
 
+@export_group("Arenas")
+## needs: results at the arena before. Everything a player must do is shown on the arena screen.
+@export var arenas: Array[Dictionary] = [
+	{"id": "local", "name": "Local", "ta": "உள்ளூர்", "stars": 1, "speed": 1.0, "purse": 0, "rep": 0, "rival": 0.32},
+	{"id": "palamedu", "name": "Palamedu", "ta": "பாலமேடு", "stars": 3, "speed": 1.05, "purse": 120, "rep": 4, "rival": 0.52, "needs": {"bouts": 5, "wins": 3, "last": 4, "form": 2}},
+	{"id": "alanganallur", "name": "Alanganallur", "ta": "அலங்காநல்லூர்", "stars": 5, "speed": 1.10, "purse": 320, "rep": 10, "rival": 0.74, "needs": {"bouts": 7, "wins": 4, "last": 5, "form": 3}},
+]
+## s: strength, speed, stamina, agility, intelligence, temper. r: escapes, times held before you met.
+@export var opponents: Array[Dictionary] = [
+	{"id": "o01", "arena": "local", "name": "Vellaiyan", "age": 4, "temper": "Calm", "coat": "Cream white", "seed": 31011, "s": [42, 34, 48, 36, 38, 24], "r": [3, 6]},
+	{"id": "o02", "arena": "local", "name": "Pottu", "age": 3, "temper": "Feisty", "coat": "Red-brown", "seed": 31027, "s": [32, 46, 32, 44, 30, 58], "r": [5, 5]},
+	{"id": "o03", "arena": "local", "name": "Muthukaalai", "age": 6, "temper": "Proud", "coat": "Deep brown", "seed": 31033, "s": [50, 30, 44, 28, 36, 46], "r": [6, 7]},
+	{"id": "o04", "arena": "local", "name": "Nari", "age": 4, "temper": "Cunning", "coat": "Ash grey", "seed": 31049, "s": [34, 38, 36, 46, 54, 36], "r": [7, 4]},
+	{"id": "o05", "arena": "local", "name": "Sembattai", "age": 3, "temper": "Feisty", "coat": "Red-brown", "seed": 31051, "s": [40, 42, 38, 36, 34, 52], "r": [4, 4]},
+	{"id": "o06", "arena": "palamedu", "name": "Idimuzhakkam", "age": 6, "temper": "Proud", "coat": "Dark navy-black", "seed": 42013, "s": [66, 48, 60, 42, 46, 58], "r": [14, 8]},
+	{"id": "o07", "arena": "palamedu", "name": "Minnal", "age": 4, "temper": "Feisty", "coat": "Red-brown", "seed": 42021, "s": [48, 70, 46, 64, 48, 66], "r": [12, 7]},
+	{"id": "o08", "arena": "palamedu", "name": "Sirappu", "age": 5, "temper": "Cunning", "coat": "Ash grey", "seed": 42037, "s": [52, 54, 52, 60, 72, 46], "r": [16, 6]},
+	{"id": "o09", "arena": "palamedu", "name": "Kallan", "age": 7, "temper": "Calm", "coat": "Deep brown", "seed": 42043, "s": [60, 44, 72, 46, 60, 30], "r": [15, 11]},
+	{"id": "o10", "arena": "palamedu", "name": "Kombuvetti", "age": 5, "temper": "Feisty", "coat": "Dark navy-black", "seed": 42059, "s": [62, 58, 50, 52, 44, 74], "r": [13, 6]},
+	{"id": "o11", "arena": "alanganallur", "name": "Karuppasamy", "age": 7, "temper": "Proud", "coat": "Dark navy-black", "seed": 53017, "s": [84, 66, 78, 62, 66, 70], "r": [31, 6]},
+	{"id": "o12", "arena": "alanganallur", "name": "Soorakaatru", "age": 5, "temper": "Feisty", "coat": "Red-brown", "seed": 53023, "s": [66, 88, 64, 82, 62, 84], "r": [27, 5]},
+	{"id": "o13", "arena": "alanganallur", "name": "Sagunii", "age": 6, "temper": "Cunning", "coat": "Ash grey", "seed": 53039, "s": [68, 70, 70, 76, 92, 58], "r": [33, 4]},
+	{"id": "o14", "arena": "alanganallur", "name": "Malai", "age": 8, "temper": "Calm", "coat": "Deep brown", "seed": 53047, "s": [88, 56, 90, 54, 70, 40], "r": [29, 8]},
+	{"id": "o15", "arena": "alanganallur", "name": "Vellithirai", "age": 6, "temper": "Cunning", "coat": "Cream white", "seed": 53051, "s": [74, 78, 72, 78, 80, 66], "r": [35, 5]},
+]
+@export var defence_traits: Array[Dictionary] = [
+	{"attr": "speed", "need": 54, "name": "Sudden charge"}, {"attr": "strength", "need": 58, "name": "Heavy shake"},
+	{"attr": "agility", "need": 58, "name": "Tight turn"}, {"attr": "arivu", "need": 54, "name": "Reads your side"},
+	{"attr": "stamina", "need": 60, "name": "Does not tire"}, {"attr": "iyal", "need": 58, "name": "Quick horns"},
+]
+
+@export_group("Lessons")
+## bull and man: share of the learning each lesson gives at a perfect score.
+@export var lessons: Array[Dictionary] = [
+	{"id": "sprint", "name": "Long Run", "icon": "heart", "raises": "Bull stamina and speed", "desc": "Run beside him. Stay at the shoulder for 15 seconds.", "goal": 15.0, "unit": "s", "bull": {"stamina": 0.16, "speed": 0.10}, "man": {"speed": 2}},
+	{"id": "weave", "name": "Pole Weave", "icon": "dodge", "raises": "Bull agility and mind", "desc": "Steer him through 16 gates with A and D.", "goal": 16.0, "unit": "", "bull": {"agility": 0.18, "arivu": 0.08}, "man": {}},
+	{"id": "dodge", "name": "Read the Attack", "icon": "time", "raises": "Your timing and reaction", "desc": "Read 3 attacks and get clear of each one.", "goal": 3.0, "unit": "", "bull": {"arivu": 0.06}, "man": {"timing": 3, "courage": 2}},
+	{"id": "hump", "name": "Hump Practice", "icon": "grip", "raises": "Your grip, bull strength", "desc": "Catch the hump and hold through 3 moves.", "goal": 3.0, "unit": "", "bull": {"strength": 0.14}, "man": {"grip": 3}},
+	{"id": "care", "name": "Calm Approach", "icon": "bond", "raises": "Bond and a steady temper", "desc": "Walk up slowly. Feed, groom and settle him.", "goal": 3.0, "unit": "", "bull": {"iyal": 0.12}, "man": {}, "bond": 3},
+]
+@export var lesson_pass: float = 0.6
+@export var lesson_repeat: Array[float] = [1.0, 0.4, 0.1]   # first, second and later times on the same day
+@export var lesson_temper: Dictionary = {"Calm": {"stamina": 1.15, "iyal": 1.2, "speed": 0.9}, "Feisty": {"speed": 1.2, "agility": 1.1, "iyal": 0.75},
+	"Cunning": {"arivu": 1.25, "agility": 1.1, "strength": 0.9}, "Proud": {"strength": 1.2, "arivu": 0.9}}
+@export var lesson_fatigue: int = 12
+
 @export_group("Animal Price")
 @export var price_parts: Dictionary = {"stage": {"calf": 40, "young": 90, "mature": 130}, "body": 1.35, "mind": 1.4, "temper": 0.9,
 	"personality": {"Fierce Charger": 0, "Clever Tactician": 45, "Iron Hump": 35, "Steady Partner": 40, "Balanced Kangayam": 25},

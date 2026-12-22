@@ -44,6 +44,8 @@ static func hydrate(b: Dictionary) -> void:
 		if typeof(b.up.get(st)) != TYPE_DICTIONARY:
 			b.up[st] = {}
 	b["fatigue"] = clampi(int(b.get("fatigue", 0)), 0, 100)
+	b["rec"] = Arenas.clean_record(b.get("rec"))
+	b["lessons"] = int(b.get("lessons", 0))
 	b["stage_season"] = int(b.get("stage_season", 0))
 	if typeof(b.get("miles")) != TYPE_DICTIONARY:
 		b["miles"] = {}
@@ -92,7 +94,9 @@ static func learn(b: Dictionary, attr: String, amount: float) -> int:
 	var old := int(b[attr])
 	var up: Dictionary = b.up[b.stage]
 	var pace := 0.6 + 0.8 * int(b.train) / 100.0
-	up[attr] = snappedf(clampf(float(up.get(attr, 0.0)) + maxf(0.0, amount) * pace, 0.0, 1.0), 0.001)
+	var have := clampf(float(up.get(attr, 0.0)), 0.0, 1.0)
+	# The nearer to the limit, the smaller the step.
+	up[attr] = snappedf(minf(1.0, have + maxf(0.0, amount) * pace * (1.0 - 0.7 * have)), 0.001)
 	sync(b)
 	return int(b[attr]) - old
 

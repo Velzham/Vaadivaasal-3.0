@@ -108,9 +108,10 @@ func run_all() -> void:
 	gs.load_game()
 	check("an emptied market stays empty after a relaunch", gs.market.is_empty())
 	# Rewards
+	gs.stats.total_trainings = 1
 	for won in [true, false]:
 		gs.career.run = {}
-		Career.enter(0, "catcher")
+		Career.enter(0)
 		var run_before: Dictionary = Career.run().duplicate()
 		c = gs.coins
 		var rounds: int = gs.rounds

@@ -1,60 +1,54 @@
 extends RevampScreen
-## Tournament ladder. Win every bout of one run to be champion and open the next arena.
+## வாடிவாசல்: the player chooses the arena, never the bull. What an arena still asks is shown on its card.
 
 func _init() -> void:
 	shot = "wide"
 
 func build_screen() -> void:
-	var mode: String = params.get("mode", str(Career.run().get("mode", "catcher")))
-	content.add_child(RevampUI.header("Choose Your Arena", "Win every bout in a row to take the title.", back, purse_line()))
-	var sw := RevampUI.glass_card()
-	var sv := RevampUI.column(6)
-	sv.add_child(RevampUI.segments([["Catch the Bull", "catcher"], ["Send My Bull", "owner"]], mode, func(m: String) -> void:
-		params["mode"] = m
-		refresh()))
-	sv.add_child(RevampUI.label("You face the bull at the gate. Hold the hump through its moves." if mode == "catcher"
-		else RevampUI.t("%s faces a catcher. Call the shakes and break for the exit.") % gs().bull().name, 19))
-	sw.add_child(sv)
-	content.add_child(sw)
+	content.add_child(RevampUI.header("வாடிவாசல்  Vaadivaasal", "களம் உன் தேர்வு. காளை உன் விதி. வெற்றி உன் திறமை.", back, purse_line()))
 	content.add_child(RevampUI.fill())
-	var row := RevampUI.row(14)
+	var row := RevampUI.row(16)
 	content.add_child(row)
-	var focus_done := false
-	for i in Career.LADDER.size():
-		var a: Dictionary = Career.LADDER[i]
-		var open := Career.unlocked(i)
-		var running := Career.running_at(i, mode)
-		var c := RevampUI.glass_card(0.94 if open else 0.8)
-		var v := RevampUI.column(7)
-		var name_l := RevampUI.label(a.name, 24, "crimson", true)
-		name_l.custom_minimum_size.y = 34
-		v.add_child(name_l)
-		v.add_child(RevampUI.stars(a.stars, 5, 20))
-		v.add_child(RevampUI.icon_line("horns", RevampUI.t("%d bouts") % a.bouts, 18))
-		var fee := RevampUI.row(8)
-		fee.add_child(RevampUI.line("Entry", 18))
-		fee.add_child(RevampUI.line("Free", 18, "text", true) if a.fee == 0 else RevampUI.coins(a.fee, 18))
-		v.add_child(fee)
-		var prize := RevampUI.row(8)
-		prize.add_child(RevampUI.line("Prize", 18))
-		prize.add_child(RevampUI.coins(a.reward, 18))
-		v.add_child(prize)
-		if a.id in gs().career.champions:
-			v.add_child(RevampUI.chip("Champion", "gold", "trophy"))
-		var why := Career.blocked(i, mode)
-		if why != "":
-			v.add_child(RevampUI.label(why, 17, "muted"))
-		var text: String = RevampUI.t("Bout %d of %d") % [Career.run().get("bout", 1), a.bouts] if running else "Enter"
-		var go: Button = primary(text, 56, "play" if open else "lock") if why == "" and not focus_done else RevampUI.button(text, why == "", 56, "play" if open else "lock")
-		if why == "":
-			focus_done = true
-		go.disabled = why != ""
-		go.pressed.connect(func() -> void:
-			var r := Career.enter(i, mode)
-			if r.ok:
-				nav("gameplay")
-			else:
-				toast(r.message, false))
-		v.add_child(go)
-		c.add_child(v)
-		row.add_child(c)
+	var best := 0
+	for i in Arenas.all().size():
+		if Arenas.is_open(i):
+			best = i
+	for i in Arenas.all().size():
+		row.add_child(_card(i, i == best))
+
+func _card(i: int, focus: bool) -> PanelContainer:
+	var g := gs()
+	var a := Arenas.at(i)
+	var open := Arenas.is_open(i)
+	var c := RevampUI.glass_card(0.95 if open else 0.86)
+	var v := RevampUI.column(8)
+	c.add_child(v)
+	v.add_child(RevampUI.line(a.ta, 28, "crimson", true))
+	var r1 := RevampUI.row(12)
+	var n := RevampUI.line(a.name, 20, "text", true)
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r1.add_child(n)
+	r1.add_child(RevampUI.stars(a.stars, 5, 18))
+	v.add_child(r1)
+	v.add_child(RevampUI.zari_strip())
+	if open:
+		var rec := Arenas.record_at(g.career.rec, a.id)
+		v.add_child(RevampUI.line(RevampUI.t("Bouts %d · Won %d") % [rec.m, rec.w], 18))
+		var purse_row := RevampUI.row(8)
+		purse_row.add_child(RevampUI.line("Purse for a win", 18))
+		purse_row.add_child(RevampUI.coins(g.config.round_base_coins + 3 * g.config.round_hold_coins + g.config.round_win_coins + int(a.purse), 18))
+		v.add_child(purse_row)
+	else:
+		for x in Arenas.needs(i):
+			v.add_child(RevampUI.stat_bar(x[0], x[1], "check" if x[1] >= x[2] else "lock", "text", x[2], "%d / %d" % [x[1], x[2]]))
+	var text := "Continue" if Career.running_at(i) else "Enter"
+	var go: Button = primary(text, 60, "horns") if open and focus else RevampUI.button(text if open else "Not open yet", open, 60, "horns" if open else "lock")
+	go.disabled = not open
+	go.pressed.connect(func() -> void:
+		var r := Career.enter(i)
+		if r.ok:
+			nav("gameplay")
+		else:
+			toast(r.message, false))
+	v.add_child(go)
+	return c

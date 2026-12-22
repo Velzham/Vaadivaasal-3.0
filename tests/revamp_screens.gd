@@ -38,10 +38,13 @@ func run_all() -> void:
 	FirstGift.give_name(pair[1].name)
 	FirstGift.arrive()
 	check("chosen calf is the only bull", gs.bulls.size() == 1 and gs.bull().name == pair[1].name and not Career.is_first_run())
-	Career.enter(0, "owner")
-	Career.finish_bout({"won": true, "reason": "Test", "grips": 0, "event_id": gs.active_event_id})
-	check("bout moves the run on", int(Career.run().bout) == 2)
-	for screen_name in ["home", "tholuvam", "bull_profile", "training", "arena_select", "sandai", "profile", "settings", "how_to_play", "gameplay", "victory"]:
+	gs.stats.total_trainings = 1
+	gs.bull().stage = "mature"
+	Career.enter(0)
+	Career.finish_bout({"won": true, "reason": "Test", "grips": 1, "event_id": gs.active_event_id})
+	check("a bout closes its ticket", Career.run().is_empty())
+	Career.enter(0)
+	for screen_name in ["home", "tholuvam", "bull_profile", "training", "arena_select", "sandai", "weave", "profile", "settings", "how_to_play", "gameplay", "victory"]:
 		router.show_screen(screen_name)
 		await process_frame
 		await process_frame
