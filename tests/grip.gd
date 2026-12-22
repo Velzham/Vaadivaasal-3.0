@@ -26,6 +26,7 @@ func _process(_dt):
  frame+=1
  if frame==1:
   a.ready_to_start=false
+  a.rules.cfg.merge({"win_grip_metres":1e6,"win_grip_seconds":1e6,"win_jumps":99,"lose_failed_counters":99,"legal_zone_exit_metres":99.0},true)   # pose test: the match must not end
   a.ai.rng.seed=42
   a.hand_ik.get_skeleton().skeleton_updated.connect(measure)
   return false

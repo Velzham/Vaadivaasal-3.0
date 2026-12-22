@@ -46,6 +46,17 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Visibility: the player's own colours give back light in the arena only (`PlayerV3.arena_lift`). Arena lights unchanged. Before and after: `docs/movement/player_visibility_before_after.jpg`.
 - Camera choice: when the bull hides the player in a hold, a crane shot looks over its back. It stays on the tower side, so the lean keys stay true.
 
+## Match rules and match interface (22 Dec 2026)
+- Interface: `arena_match.gd`. `ArenaMatch.begin(bull_profile, arena_id, ranked)`, signal `finished(result)`, `open(tree)`. Result: winner, reason, grip_seconds, grip_metres, jumps_survived, failed_counters. The arena pays and saves nothing for these matches. The caller does.
+- Rules: `match_rules.gd`. All numbers: `data/match_rules.json`. The old path (screens set GameState, then open `arena.tscn`) uses the same rules and still pays through `Career.finish_bout`.
+- Power moves: buck and a new mounted `rear` (existing clip, lean forward to counter). Counter = correct lean and both taps.
+- Choices: a grip is established after 1 s. If the rider lets go himself, his grip progress starts again and his failed counters stay. Drills have no referee. Metres are the bull's path, not the straight line.
+- Bull fix: in a hold it no longer stalls against the side rail. After a bull win it throws the rider and runs out before the result.
+- Hidden before and during the match in the arena: name, stats, difficulty. F3 debug panel works in debug builds only. NOT hidden: the pre-bout screen `revamp/screens/gameplay_screen.gd` (name and stats). It belongs to the screens session.
+- Checks: `tests/arena_match.gd` 73 PASS. full_loop, grip, rig_catch, rig_player, rig_bull, round_catch, cam, arena_escape, scaffolding, save_persistence, bull_tactics, bull_moveset, bull_strikes, bull_engine PASS. FAIL before and after: `moves` toss, `bull_spin`.
+- Balance, 18 AI bouts: weak catcher 0 of 6 wins, middle 2 of 6, strong 4 of 6. Every win came by metres (about 7 to 13 s). 30 s, 3 jumps and 3 failed counters did not decide a bout: the bull travels 15 m first, and two bad answers already empty the grip.
+- Known: in a rear the hands lag the hump by up to 16 cm for some frames.
+
 ## Where movement work stopped (22 Dec 2026)
 Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `arm_ik.gd` cleans the pose before slerp
 (it logged an error every frame near the hump). Next action after rig approval: measure hoof slide and gait speed, bull first.

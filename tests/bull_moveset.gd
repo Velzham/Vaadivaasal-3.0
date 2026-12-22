@@ -7,7 +7,7 @@ func check(ok:bool,label:String):
 func _initialize():
 	BullMoveset.reload()
 	check(BullMoveset.errors.is_empty(),"data valid "+"; ".join(BullMoveset.errors))
-	check(BullMoveset.moves().size()==13,"thirteen moves")
+	check(BullMoveset.moves().size()==14,"fourteen moves")
 	for id in BullMoveset.moves():
 		check(BullMoveset.tell_time(id,1.0)>0.0 and BullMoveset.tell_time(id,1.0,"hump")>0.0,id+" tell never zero")
 		check(BullMoveset.tell_time(id,1.0)<=BullMoveset.tell_time(id,0.0),id+" tell shrinks with skill")
