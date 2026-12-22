@@ -96,7 +96,8 @@ func drive_player(br,dt):
 	var tang=Vector2(-to.y,to.x).normalized()*orbit
 	var radial=to.normalized()*clampf((goal_r-d)/60.0,-1,1)
 	var v=(tang*.6+radial).normalized()*150.0
-	if br.st=="charge" and d<dodge_px and not dodged and (p-br.b).dot(br.hv())>0.0:
+	# A short rush is a small charge: the hint tells the player to sidestep it too.
+	if br.st in ["charge","short_rush"] and d<dodge_px and not dodged and (p-br.b).dot(br.hv())>0.0:
 		dodged=true
 		charge_dodged=true
 		var side=Vector2(-br.hv().y,br.hv().x)

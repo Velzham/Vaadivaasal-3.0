@@ -232,6 +232,35 @@
       ],
       "source": "TELE 0.5 + ACT 0.55; event gap 0.3-0.7 s; rider thrown sideways"
     },
+    "rear": {
+      "phase": [
+        "hump"
+      ],
+      "sided": false,
+      "windup": 0.5,
+      "active": 0.55,
+      "recovery": 0.5,
+      "reach": 0.0,
+      "angle": 0,
+      "stamina": 0.12,
+      "tell": "The hocks sink and the head rises before the forelegs leave the sand.",
+      "tell_clips": [
+        "rear"
+      ],
+      "beats": [
+        "lean_l",
+        "lean_r",
+        "idle"
+      ],
+      "loses_to": [
+        "lean_fwd"
+      ],
+      "chains_into": [
+        "buck",
+        "stop"
+      ],
+      "source": "TELE 0.5 + ACT 0.55; rider thrown back, so he leans forward"
+    },
     "spin": {
       "phase": [
         "hump"
@@ -495,6 +524,17 @@
       "lean_r": -0.8,
       "lean_fwd": 0.5
     },
+    "rear": {
+      "dodge_l": null,
+      "dodge_r": null,
+      "approach": null,
+      "retreat": null,
+      "grab": null,
+      "idle": 0.7,
+      "lean_l": 0.6,
+      "lean_r": 0.6,
+      "lean_fwd": -0.8
+    },
     "spin": {
       "dodge_l": null,
       "dodge_r": null,
@@ -648,6 +688,9 @@
       "buck": {
         "bold": 0.6
       },
+      "rear": {
+        "bold": 0.5
+      },
       "spin": {
         "bold": 0.3,
         "intelligent": 0.3
@@ -697,6 +740,10 @@
       },
       "buck": {
         "rage": 0.5,
+        "tired": -0.6
+      },
+      "rear": {
+        "rage": 0.4,
         "tired": -0.6
       },
       "spin": {

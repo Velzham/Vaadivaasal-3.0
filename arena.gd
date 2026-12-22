@@ -70,17 +70,13 @@ var face_prev=0.0
 var brain:BullBrain
 var outcome=""
 var hvw=Vector3(1,0,0)
-const HOLD_WIN=1.5   # OPEN – needs decision (design docs)
 var prompt=Label.new()
 var in_zone=false
 # Grab zone in the bull's frame (px): from behind the hips to the shoulder, beside the flank. Not in front of the head.
 var jump_duration=.22
-# THROW RULE: OPEN – needs decision (docs/design not available). Placeholder: grip stamina drains with the
-# bull's temper and drains fast while it bucks. Stamina at zero throws the rider.
-const GRIP_DRAIN=.04    # per second while holding (OPEN)
-const FAIL_DRAIN=.36    # grip lost when a bull fight move is not countered (OPEN)
-@export_range(1,5,1) var taps_per_move:int=2
-@export_range(.1,1.0,.05) var missed_tap_drain:float=.55
+# Grip stamina drains with time and with each resistance move that is not answered. At zero the bull breaks the grip.
+# The rates are in data/match_rules.json.
+var taps_per_move:int=2
 var taps=0
 const HORN_WINDOW=Vector2(.74,.88)
 var horn_tried=false
@@ -90,7 +86,11 @@ var horn_bone=-1
 var horn_local=Vector3.ZERO
 var horn_miss=0.0
 var grip_grace=0.0
-const HOLD_EVENTS=6     # fight moves to survive for a win (OPEN)
+# Win rules: match_rules.gd decides, data/match_rules.json holds the numbers. A drill or practice has no referee.
+var rules:=MatchRules.new()
+var bout:ArenaMatch      # set when the match came through ArenaMatch.begin()
+var card={}              # the bull record in this match
+var grip_from=Vector2.ZERO
 var touch:TouchUI
 var overlay:CanvasLayer
 var doors={}
@@ -114,7 +114,6 @@ var thrown_count=0
 var dodges_performed=0
 var pause_overlay:PauseMenuOverlay
 var active_event_title=""
-var active_bull_name=""
 var round_hint=""
 var ai:BullAI
 var bull_tree:AnimationTree
@@ -588,6 +587,7 @@ var recovering_step=false
 var release_offset=Vector3.ZERO
 var rider_roll=0.0
 var hump_follow=Vector3.ZERO
+var solved_hump=Vector3.ZERO
 
 func setup_bull_locomotion():
  bull_rig=BullRig.new()
@@ -626,7 +626,7 @@ func acting_for(st:String,key:String)->String:
    if arena_take in ["kick","kick_right"]:return arena_take
    return "kick_right" if brain.hv().cross(p-b)>0 else "kick"
   "carry":
-   if key=="buck" and brain.ev_kind=="buck":return "buck"
+   if key==brain.ev_kind and key in ["buck","rear"]:return key
    if key=="body_shake":return "shake"
  return ""
 
@@ -867,7 +867,9 @@ func _ready():
  morph_tracks(bull,master,morph.idle)
  morph_tracks(bull,"charge",morph.charge)
  morph_tracks(bull,"run",morph.run)
- var card=GameState.assigned_bull()
+ bout=ArenaMatch.current if ArenaPractice.drill=="" and not practice_mode else null
+ card=bout.bull() if bout!=null else GameState.assigned_bull()
+ taps_per_move=int(rules.cfg.counter_taps)
  bull_uyir={"udal":int(card.udal),"iyal":int(card.iyal),"arivu":int(card.arivu),"uravu":int(card.uravu)}
  speed_mult=GameState.charge_speed_mult(bull_uyir)*(.92+.16*float(card.get("speed",50))/100.0)
  # Trained skills and worn gear. An untrained player with no gear plays at exactly 1.0.
@@ -877,14 +879,13 @@ func _ready():
  horn_window=HORN_WINDOW+Vector2(-.04,.05)*Career.edge("timing")
  rise_time=.7*(1.0-.30*Career.edge("courage"))
  modes=BoutModes.new()
- modes.setup(self,GameState.match_mode if not Career.run().is_empty() and ArenaPractice.drill=="" else "catcher",ArenaPractice.drill)
+ modes.setup(self,GameState.match_mode if bout==null and not Career.run().is_empty() and ArenaPractice.drill=="" else "catcher",ArenaPractice.drill)
  if modes.owner_mode():
   # The rival has his own skills, not yours.
   run_mult=1.0;grip_mult=1.0;dodge_cd=DODGE_CD;horn_window=HORN_WINDOW;rise_time=.7
  lane_mult=GameState.lane_track_mult(bull_uyir)
  if not practice_mode:GameState.start_arena_round()
- active_bull_name=str(GameState.assigned_bull().get("name","Kaalai"))
- var ev_def=GameState.get_active_event()
+ var ev_def=GameState.get_event_by_id(bout.arena_id) if bout!=null else GameState.get_active_event()
  active_event_title=ev_def.title if ev_def!=null else "Vaadi Vaasal"
  if modes.drill!="":active_event_title=str(Career.drill(modes.drill).name)
  ai=BullAI.new(bull_uyir)
@@ -970,7 +971,9 @@ func make_ik():
  hump_bone=bull_skel.find_bone("hump")
  hand_ik=ArmIK.new()
  sk.add_child(hand_ik)
- bull_skel.skeleton_updated.connect(place_grip)
+ bull_skel.skeleton_updated.connect(func():
+  place_grip()
+  solved_hump=hand_ik.hump.origin)
  for i in 2:
   var side=["_l","_r"][i]
   var mk=Node3D.new()
@@ -1213,6 +1216,9 @@ func _input(event):
   if event.keycode==KEY_R and not result_shown: get_tree().reload_current_scene()
   if event.keycode==KEY_P or event.keycode==KEY_ESCAPE:_toggle_pause()
 
+func refereed()->bool:
+ return modes.drill=="" and not practice_mode
+
 func round_done()->bool:
  return outcome!=""
 
@@ -1231,8 +1237,13 @@ func _physics_body(dt):
  in_zone=false
  if round_done():
   over_t+=dt
-  if over_t>1.5 and not result_shown:show_result()
+  # The bull runs out before the result. It never takes longer than the limit in the rules.
+  var leaving=outcome=="escaped" and not brain.escaped and over_t<rules.num("escape_view_seconds")
+  if over_t>1.5 and not leaving and not result_shown:show_result()
   if not is_inside_tree():return
+  if outcome=="escaped" and launch_t<=0:
+   vel=vel.move_toward(Vector2.ZERO,560.0*dt)
+   p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
   if brain!=null and brain.st=="escape":brain.tick(dt,p,true);b=brain.b
   draw_game(Vector2.ZERO)
   return
@@ -1365,10 +1376,11 @@ func _physics_body(dt):
  var strain=clampf((load_ratio+effort)*(1.0+.28*(1.0-stamina)),0,1)*(1.0-.75*brace)
  imbalance=move_toward(imbalance,strain if caught else 0.0,dt*3.4)
  if caught and resisting and brain.ev_kind=="":
+  if refereed():rules.move_ended(brain.previous_move,brain.last_countered and taps>=taps_per_move)
   # Resolve the final beat before awarding a win. The player can re-hold
   # after the last upstroke without dropping between events.
   if taps<taps_per_move:
-   stamina-=missed_tap_drain*grip_mult
+   stamina-=rules.num("drain_missed_taps")*grip_mult
    shake=.07
   taps=0
   grip_grace=.32
@@ -1381,7 +1393,7 @@ func _physics_body(dt):
    kick(puff,bull.position+Vector3(0,.15,0))
    power.release(bull.position)
   elif ev=="grip_fail":
-   stamina-=FAIL_DRAIN*grip_mult
+   stamina-=rules.num("drain_missed_lean")*grip_mult
    shake=.07
   elif ev=="counter_ok":kick(puff,bull.position+Vector3(0,.2,0))
   else:move_fx(ev)
@@ -1405,15 +1417,22 @@ func _physics_body(dt):
     moves_survived_total+=brain.survived-prev_brain_survived
     prev_brain_survived=brain.survived
    grip_slip=move_toward(grip_slip,imbalance,dt*(1.25 if imbalance>grip_slip else .65))
-   stamina-=(GRIP_DRAIN+.034*grip_slip)*grip_mult*dt
-   if brain.survived>=HOLD_EVENTS and stamina>0:
+   stamina-=(rules.num("drain_per_second")+rules.num("drain_shaken_per_second")*grip_slip)*grip_mult*dt
+   if refereed() and jump_t<=0:
+    rules.grip_tick(dt,b.distance_to(grip_from)*.02)
+   grip_from=b
+   if refereed() and brain.escaped:rules.left_zone()
+   elif stamina<=0:rules.grip_broken()
+   if refereed() and rules.winner==MatchRules.VEERAN:
     caught=false
     p=b+Vector2(-hvp.y,hvp.x)*side_lock*40
     score=1
     outcome="won"
     brain.start_calm()
-   elif stamina<=0:
-    announce("GRIP LOST","Veeran falls clear")
+   elif stamina<=0 or (refereed() and rules.winner==MatchRules.BULL):
+    if rules.reason=="failed_counters":announce("THROWN OFF","%d counters missed"%rules.failed_counters)
+    elif rules.reason=="left_zone":announce("OVER THE LINE","The bull is out of the zone")
+    else:announce("GRIP LOST","Veeran falls clear")
     thrown=true
     thrown_count+=1
     # Release along the last impulse and carry momentum into the fall.
@@ -1427,6 +1446,9 @@ func _physics_body(dt):
     BullMoves.rider_down(brain,fall_t+.7)
     shake=.1
     brain.release()
+    if refereed() and rules.winner==MatchRules.BULL:
+     outcome="escaped"
+     brain.begin_escape()
   else:
    missed=true
    caught=false
@@ -1465,6 +1487,8 @@ func _physics_body(dt):
    hump_follow=Vector3.ZERO
    grip_slip=0.0
    grips+=1
+   rules.grip_started()
+   grip_from=brain.b
    taps=0
    grip_grace=.68
    cut_t=0
@@ -1502,6 +1526,7 @@ func _physics_body(dt):
    brain.go("assess",.5)
   elif brain.escaped and outcome=="":outcome="escaped"
  if outcome!="":
+  if brain.escaped and refereed() and not rules.over():rules.left_zone()
   passes=brain.charges
   over_t=0.0
  draw_game(move)
@@ -1550,7 +1575,9 @@ var startup_delay=-1.0
 
 func begin_emerge():
  brain=BullBrain.new(ai,speed_mult)
- brain.configure(GameState.assigned_bull())
+ brain.configure(card)
+ brain.tune.exit_x=420.0+rules.num("legal_zone_exit_metres")*50.0
+ brain.counter_lean=rules.num("counter_lean_seconds")
  brain.clip_len=bull_clip_len
  b=brain.b
  phase="hunt"
@@ -1573,7 +1600,11 @@ func show_result():
  var won=score>=1
  var defeat_reason=""
  if won:
-  defeat_reason="Bull tamed cleanly through all %d resistance moves!" % HOLD_EVENTS
+  defeat_reason=WIN_TEXT.get(rules.reason,"")
+ elif rules.reason=="failed_counters":
+  defeat_reason="%d power moves went unanswered and the bull broke free."%rules.failed_counters
+ elif rules.reason=="grip_broken":
+  defeat_reason="The bull broke the grip and ran clear."
  elif thrown_count>0:
   defeat_reason="Thrown from the hump before the bull escaped."
  elif knockdowns>0:
@@ -1585,19 +1616,29 @@ func show_result():
  if modes.owner_mode():
   # The player owns the bull: an escape is his win.
   won=outcome=="escaped"
-  defeat_reason=("No one laid a hand on %s." if grips==0 else "%s broke free and reached the open side.") if won else "The catcher held %s through every move."
-  defeat_reason=defeat_reason%active_bull_name
+  defeat_reason=("No one laid a hand on %s." if grips==0 else "%s broke free and reached the open side.") if won else "The catcher held %s to the end."
+  defeat_reason=defeat_reason%str(card.get("name","your bull"))
+ if bout!=null:
+  # A match from ArenaMatch.begin(): the caller pays and saves. See arena_match.gd.
+  if bout.ranked and brain!=null:BullProfile.store(bout.bull_profile,brain,outcome)
+  victory_sound(won)
+  bout.finish(rules.result())
+  leave_arena(bout.return_screen)
+  return
  if not result_recorded:
   result_recorded=true
+  ArenaMatch.last_result=rules.result()
   # Fold what the bull learned in this bout into its persistent profile before the save.
-  if brain!=null:BullProfile.store(GameState.assigned_bull(),brain,outcome)
+  if brain!=null:BullProfile.store(card,brain,outcome)
   Career.finish_bout({
    "won":won,
    "reason":defeat_reason,
    "grips":grips,
    "best_hold_secs":best_hold,
    "best_events":best_events,
-   "hold_events_target":HOLD_EVENTS,
+   # The reward sheet shows moves survived out of a target. Scale it to the real progress of the best grip.
+   "hold_events_target":maxi(1,ceili(best_events/maxf(rules.best_progress,.01))),
+   "match":rules.result(),
    "moves_survived_total":moves_survived_total,
    "horn_counters_hit":horn_counters_hit,
    "horn_counters_missed":horn_counters_missed,
@@ -1608,11 +1649,13 @@ func show_result():
    "duration":match_time,
    "event_id":GameState.active_event_id
   })
-  var audio=get_node_or_null("/root/Audio")
-  if audio:
-   if won and audio.has_method("play_victory"):audio.play_victory()
-   elif not won and audio.has_method("play_defeat"):audio.play_defeat()
+  victory_sound(won)
  leave_arena("victory")
+
+const WIN_TEXT={"grip_metres":"Held the hump for the full distance.","grip_seconds":"Held the hump for the full time.","jumps":"Stayed on through every leap."}
+func victory_sound(won:bool):
+ if won:Audio.play_victory()
+ else:Audio.play_defeat()
 
 func leave_arena(screen:String):
  if screen!="training" and pause_overlay.visible:pause_overlay.visible=false
@@ -1723,7 +1766,7 @@ func draw_game(move):
   var slip=.12*effort if brain.ev_kind=="stop" else 0.0
   var recoil=brain.yaw_bump if brain.ev_kind in ["hook","twist","shake"] else 0.0
   hand_ik.strain=imbalance
-  hand_ik.lift=sin(PI*clampf((brain.ev_t-BullBrain.TELE)/.36,0,1)) if brain.ev_kind=="buck" else 0.0
+  hand_ik.lift=sin(PI*clampf((brain.ev_t-BullBrain.TELE)/.36,0,1))*(1.0 if brain.ev_kind=="buck" else .5) if brain.ev_kind in ["buck","rear"] else 0.0
   hand_ik.load_back=lerpf(hand_ik.load_back,clampf(accel*.002+side*omega*.011,-.07,.07),.15)
   var slide=clampf(grip_slip*.6+maxf(0,.45-stamina),0,1)
   slip-=recoil*.06+slide*.24
@@ -1732,8 +1775,10 @@ func draw_game(move):
   # Trail the hips outside while the chest leans against the shoulder.
   veeran.position=bull.position+hvw*(.02+slip*.45)+nw*side*.65+Vector3(0,.072+rise,0)
   var crest_pos=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
+  # Only the solved pose knows how high the rear lifts the hump.
+  if brain.ev_kind=="rear":crest_pos=solved_hump
   var travel=crest_pos-bull.position-hvw*.14
-  var pull=Vector3(travel.x,clampf(travel.y-1.55,-.07,.15),travel.z).limit_length(.62)
+  var pull=Vector3(travel.x,clampf(travel.y-1.55,-.07,.60 if brain.ev_kind=="rear" else .15),travel.z).limit_length(.62)
   hump_follow=hump_follow.lerp(pull,.63)
   veeran.position+=hump_follow
   if horn_weight>0:
@@ -1837,7 +1882,7 @@ func draw_game(move):
   shake=.075
   kick(burst,bull.position+hvw*.1+nw*side_lock*.55+Vector3(0,.2,0))
  if dash>0 and not was_dash:kick(puff,veeran.position+Vector3(0,.05,0))
- if caught and brain!=null:shake=maxf(shake,.012+.02*float(brain.survived)/HOLD_EVENTS)
+ if caught and brain!=null:shake=maxf(shake,.012+.02*rules.progress())
  if caught and not was_caught:
   # The forward arm crosses to the crest, the trailing one braces the flank.
   hand_pick=0 if side_lock>0 else 1
@@ -1861,7 +1906,7 @@ func draw_game(move):
   alert_lbl.position=ap-Vector2(40,35)
   alert_lbl.text="!" if brain.alert>=.5 else "?"
   alert_lbl.add_theme_color_override("font_color",pal.color("accent") if brain.alert>=.5 else pal.color("gold"))
- meter.size=Vector2(1280*clampf(float(brain.survived if brain!=null else 0)/HOLD_EVENTS,0,1),5)
+ meter.size=Vector2(1280*rules.progress() if caught or outcome=="won" else 0.0,5)
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
  stam.color=pal.color("gold").lerp(pal.color("accent"),1.0-clampf(stamina,0,1))
  prompt.visible=false
@@ -1872,7 +1917,7 @@ func draw_game(move):
  touch.horn_mode=caught
  touch.dodge_ready=horn_open() if caught else cooldown<=0
  touch.queue_redraw()
- hud.text="● LIVE   %s  •  %s    |    %s    |    %02d:%02d" % [active_event_title,active_bull_name,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),int(match_time)/60,int(match_time)%60]
+ hud.text="● LIVE   %s    |    %s    |    %02d:%02d" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),int(match_time)/60,int(match_time)%60]
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
@@ -1881,7 +1926,7 @@ func draw_game(move):
  if in_zone:hint="Hold GRAB to catch" if touch.visible else "Hold SPACE to catch the hump"
  if touch.tapping:
   hint="LEAN %s   •   TAP %s %d/%d    GRIP %d%%" % [lean_word(brain.threat_vec),"GRAB" if touch.visible else "SPACE",taps,taps_per_move,int(maxf(stamina,0)*100)]
- elif caught:hint="HOLD %s   •   MOVES %d/%d    GRIP %d%%" % ["GRAB" if touch.visible else "SPACE",brain.survived,HOLD_EVENTS,int(maxf(stamina,0)*100)]
+ elif caught:hint="HOLD %s   •   %s    GRIP %d%%" % ["GRAB" if touch.visible else "SPACE",tally(),int(maxf(stamina,0)*100)]
  if caught and horn_left>0:
   hint="HORN + HUMP    •    GRIP %d%%    •    HOLD" % int(stamina*100)
  elif caught and horn_miss>0:
@@ -1896,6 +1941,11 @@ func draw_game(move):
  var special=modes.hint() if modes.special() and not ready_to_start else ""
  if special!="":hint=special
  cue.text=hint if special!="" or touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+
+func tally()->String:
+ var c=rules.cfg
+ if not refereed():return "MOVES %d"%brain.survived
+ return "%d/%d m   %d/%d s   JUMPS %d/%d   MISSED %d/%d"%[rules.grip_metres,c.win_grip_metres,rules.grip_seconds,c.win_grip_seconds,rules.jumps,c.win_jumps,rules.failed_counters,c.lose_failed_counters]
 
 func lean_word(v:Vector2)->String:
  v=BroadcastCam.world_to_screen(v)
@@ -2022,7 +2072,7 @@ func broadcast_tick(dt:float):
    cheer=1.0 if call in ["carry","won","escaped"] else .65
    Audio.arena_sound(bull,call in ["emerge","carry"])
    if call in ["emerge","escaped","won"]:
-    announce(active_bull_name,{"emerge":"At the gate","escaped":"Bull victory","won":"Veeran victory"}[call])
+    announce("THE BULL",{"emerge":"At the gate","escaped":"Bull victory","won":"Veeran victory"}[call])
  cheer=move_toward(cheer,0.0,dt*.64)
  crowd_material.set_shader_parameter("cheer",cheer)
  if slow_ticks>0:

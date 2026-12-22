@@ -11,7 +11,7 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - [x] 1 Placeholder list
 - [x] 2 Full loop
 - [ ] 2b RIGS FIRST (Vi, 22 Dec 2026): bull and player repaired. WAITING for Vi approval
-- [ ] 3 Natural movement: IN PROGRESS. Catch done, visibility done. Next: bull gait, then the player
+- [ ] 3 Natural movement: IN PROGRESS. Catch, visibility and bull done. Next: the player
 - [ ] 4 Sandai prices
 - [ ] 5 Remaining placeholders
 - [ ] 6 Mac build
@@ -44,7 +44,24 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Checks: rig_catch, grip (both sides, both players), round_catch, cam, rig_player, full_loop PASS. Max palm error 12 mm on the hump, 32 mm on the horn.
 - `grip` now passes. It measures the palm and skips the landing (0.2 s hump, 0.1 s horn), and its horn sample minimum went from 40 to 16. The horn reach takes 0.27 s, was 0.19 s.
 - Visibility: the player's own colours give back light in the arena only (`PlayerV3.arena_lift`). Arena lights unchanged. Before and after: `docs/movement/player_visibility_before_after.jpg`.
+- Bull soft parts: dewlap (all 3 bones), ears and hump follow the real motion of the neck, head and hump, so they move in every stride. Sheet `docs/movement/bull_moves.jpg`: gallop, stop, turn, left kick, right kick, toss.
+- Hoof slide max 0.03 m/s, no sinking (bull_ground, bull_turn_legs PASS).
+- `moves` toss and `bull_pacing` now PASS. Both were test faults: toss did not count a short rush as an attack, and the scripted player did not sidestep a short rush.
+- `gate_leap` and the `kick_hind` clip have faults, but the arena shows neither. It uses the rig's own kick.
+- `bull_spin` PASS. Run it with `--fixed-fps 30`. At 120 it gives a false FAIL.
+- OPEN: player run, dodge, stumble and recovery.
 - Camera choice: when the bull hides the player in a hold, a crane shot looks over its back. It stays on the tower side, so the lean keys stay true.
+
+## Match rules and match interface (22 Dec 2026)
+- Interface: `arena_match.gd`. `ArenaMatch.begin(bull_profile, arena_id, ranked)`, signal `finished(result)`, `open(tree)`. Result: winner, reason, grip_seconds, grip_metres, jumps_survived, failed_counters. The arena pays and saves nothing for these matches. The caller does.
+- Rules: `match_rules.gd`. All numbers: `data/match_rules.json`. The old path (screens set GameState, then open `arena.tscn`) uses the same rules and still pays through `Career.finish_bout`.
+- Power moves: buck and a new mounted `rear` (existing clip, lean forward to counter). Counter = correct lean and both taps.
+- Choices: a grip is established after 1 s. If the rider lets go himself, his grip progress starts again and his failed counters stay. Drills have no referee. Metres are the bull's path, not the straight line.
+- Bull fix: in a hold it no longer stalls against the side rail. After a bull win it throws the rider and runs out before the result.
+- Hidden before and during the match in the arena: name, stats, difficulty. F3 debug panel works in debug builds only. NOT hidden: the pre-bout screen `revamp/screens/gameplay_screen.gd` (name and stats). It belongs to the screens session.
+- Checks: `tests/arena_match.gd` 73 PASS. full_loop, grip, rig_catch, rig_player, rig_bull, round_catch, cam, arena_escape, scaffolding, save_persistence, bull_tactics, bull_moveset, bull_strikes, bull_engine PASS.
+- Balance, 18 AI bouts: weak catcher 0 of 6 wins, middle 2 of 6, strong 4 of 6. Every win came by metres (about 7 to 13 s). 30 s, 3 jumps and 3 failed counters did not decide a bout: the bull travels 15 m first, and two bad answers already empty the grip.
+- Rear hold: the body follows the solved hump. Max palm error 9 mm.
 
 ## Where movement work stopped (22 Dec 2026)
 Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `arm_ik.gd` cleans the pose before slerp
@@ -69,7 +86,7 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 
 ### Bull soft parts (rig check complete)
 - Hump, dewlap, tail and ears carry skin: PASS in `rig_bull`.
-- TO FIX in the movement step (Vi, 22 Dec 2026), not before: the dewlap reacts only to speed changes and is still in a steady gallop. The ears do not react to momentum. `dew3` is not driven.
+- FIXED 22 Dec 2026, see Movement step. Before: the dewlap reacts only to speed changes and is still in a steady gallop. The ears do not react to momentum. `dew3` is not driven.
 - Log noise: library clips have a blend shape track `Breath` that the bull mesh does not have.
 
 ### New player (Vi, 22 Dec 2026)

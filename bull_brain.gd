@@ -284,6 +284,7 @@ var horn_grip=false
 var previous_move=""
 var earlier_move=""
 var last_countered=false
+var counter_lean=.12      # s of correct lean that counters a move. The arena sets it from data/match_rules.json
 
 func start_fight():
 	# A high grip loads the neck. A loose rider is vulnerable to a stop.
@@ -301,6 +302,7 @@ func start_fight():
 		"stop":pace*(.6+balance_loss),
 		"spin":confidence*agility*fresh+(.42 if room else -.4)+(.38 if entrance=="burst" else -.24),
 		"buck":(.46 if last_countered and previous_move=="spin" else .0)+fresh*(.62+ai.cunning()*.65)*(.97-.6*balance_loss)+(.22 if entrance=="hidden" else .0),
+		"rear":fresh*(.58+ai.stubborn()*.5+(.25 if pace<.5 else .0))*(.97-.5*balance_loss),
 		"hook":ai.aggression()*.72+(.54 if entrance=="stand" else .0)+(.8 if horn_grip else .0),
 		"twist":ai.cunning()*.75+balance_loss*.55+(.35 if not room else .0),
 		"shake":fatigue+(.32 if last_countered and earlier_move=="hook" else .0)+ai.stubborn()*.53+(.65 if horn_grip else .0)
@@ -333,12 +335,12 @@ func start_fight():
 	lean_ok=0.0
 	turn_dir=aim if aim!=0.0 else (-grip_side if room else grip_side)
 	var side=Vector2(-sin(h),cos(h))
-	# He is thrown sideways (buck, hook, spin) or forward (sudden stop). Lean into it.
-	threat_vec=(hv() if ev_kind=="stop" else side*turn_dir)
+	# He is thrown sideways (buck, hook, spin), forward (sudden stop) or back (rear). Lean into it.
+	threat_vec=(hv() if ev_kind in ["stop","rear"] else side*turn_dir)
 	note("fight_"+ev_kind)
 
 func end_fight():
-	var ok=lean_ok>=.12
+	var ok=lean_ok>=counter_lean
 	last_countered=ok
 	# The rider's counter is visible to the bull: it learns which resistance worked.
 	learn("f_"+ev_kind,-.5 if ok else .8)
@@ -901,7 +903,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				if hunt_t>hunt_limit:
 					face((Vector2(tune.exit_x+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
 				else:
-					face(h+weave if b.x<620.0 else (Vector2(380.0,245.0)-b).angle(),1.0,dt)
+					# Weave along the lane. Near a side rail, come back to the middle instead of stalling against it.
+					var run=Vector2(1.0 if cos(h)>=0 else -1.0,(245.0-b.y)/150.0).angle()
+					var rail=smoothstep(60.0,130.0,absf(b.y-245.0))
+					face(lerp_angle(h+weave,run+weave*.4,rail) if b.x<620.0 else (Vector2(380.0,245.0)-b).angle(),lerpf(1.0,1.9,rail),dt)
 				set_clip("carry",clampf(spd/125.0,.65,1.65),.16)
 				if ev_gap<=0.0:
 					start_fight()
@@ -920,6 +925,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 					"buck":
 						drive(105.0*speed_mult,dt)
 						set_clip("buck",1.0,.1)
+					"rear":
+						# Stop, sink on the hocks, then lift the forehand over planted hind feet.
+						drive(0.0,dt)
+						set_clip("rear",1.0,.1)
 					"hook":
 						drive(80.0*speed_mult,dt)
 						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir

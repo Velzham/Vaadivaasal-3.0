@@ -22,7 +22,7 @@ func _ready():
 	visible=OS.get_environment("VV_AI_DEBUG")=="1"
 
 func _unhandled_key_input(e):
-	if e.pressed and not e.echo and e.keycode==KEY_F3:
+	if e.pressed and not e.echo and e.keycode==KEY_F3 and OS.is_debug_build():
 		visible=not visible
 		get_viewport().set_input_as_handled()
 

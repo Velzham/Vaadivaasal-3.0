@@ -70,7 +70,7 @@ func run_toss(br):
 		check("peak height >= 1.8 m",peak>=1.8,"%.2f"%peak)
 		check("carried along the charge line",a.p.distance_to(marks.start_p)>120.0,"%.0f px"%a.p.distance_to(marks.start_p))
 		check("down time 1.6 to 3.0 s",t-marks.launch>=1.6 and t-marks.launch<=3.0,"%.2f"%(t-marks.launch))
-	if marks.has("stand") and br.st in ["windup","charge","hook","kick"] and not marks.has("attack"):
+	if marks.has("stand") and br.st in ["windup","charge","hook","kick"]+BullMoves.STRIKES and not marks.has("attack"):
 		marks.attack=t
 		var gap=t-marks.stand
 		if a.aaa_moves:check("full flight sampled",flight_done)
@@ -78,7 +78,7 @@ func run_toss(br):
 		print("SEQ ",seq)
 		finish()
 	if marks.has("stand") and t-marks.stand>12.0:
-		check("bull attacks again",false)
+		check("bull attacks again",false,str(seq))
 		finish()
 func run_kick(br):
 	if not started and br.st=="stalk" and t>1.0:

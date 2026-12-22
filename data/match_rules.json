@@ -1,0 +1,17 @@
+{
+  "notes": "All numbers of the win rules. A match reads this file at its start. Edit here only. Distances in metres, times in seconds.",
+  "win_grip_metres": 15.0,
+  "win_grip_seconds": 30.0,
+  "win_jumps": 3,
+  "lose_failed_counters": 3,
+  "power_moves": ["buck", "rear"],
+  "grip_established_seconds": 1.0,
+  "counter_lean_seconds": 0.12,
+  "counter_taps": 2,
+  "drain_per_second": 0.04,
+  "drain_shaken_per_second": 0.034,
+  "drain_missed_lean": 0.36,
+  "drain_missed_taps": 0.55,
+  "legal_zone_exit_metres": 8.6,
+  "escape_view_seconds": 4.0
+}
