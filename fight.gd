@@ -5,7 +5,6 @@ extends Control
 ## arena.gd calls it and applies the results. It never decides a win or a loss.
 
 const TOUCH := 0.12            # m of daylight still counted as a visible touch
-const LESSON_FILE := "user://fight_lesson.cfg"
 const LESSONS := ["leap", "brace", "lean"]
 # Bull bone, radius in the arena (m).
 const BULL_PARTS := [["horn_L", .10], ["horn_R", .10], ["head", .30], ["neck2", .32], ["neck1", .40],
@@ -19,6 +18,8 @@ var man_at := []
 var falls := []                # one entry for every fall of this bout
 var lesson := ""               # "", leap, brace, lean
 var learned := {}
+# A test or a trial copy with its own save keeps its lessons beside that save, not in the player's folder.
+var lesson_file: String = OS.get_environment("VV_SAVE_PATH") + ".lesson.cfg" if OS.get_environment("VV_SAVE_PATH") != "" else "user://fight_lesson.cfg"
 var key := 0                   # spin: -1 left, 1 right
 var flash_t := 0.0             # s of feedback after a counter
 var flash_good := false
@@ -31,7 +32,7 @@ func setup(arena: Node3D, teach: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if teach:
 		var file := ConfigFile.new()
-		if file.load(LESSON_FILE) == OK:
+		if file.load(lesson_file) == OK:
 			for k in LESSONS:
 				learned[k] = bool(file.get_value("done", k, false))
 		_next_lesson()
@@ -96,7 +97,7 @@ func done(k: String) -> void:
 	var file := ConfigFile.new()
 	for n in learned:
 		file.set_value("done", n, learned[n])
-	file.save(LESSON_FILE)
+	file.save(lesson_file)
 	_next_lesson()
 
 ## The only hold move the bull may try while this lesson is open.
