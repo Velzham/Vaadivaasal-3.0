@@ -10,6 +10,10 @@ func _ready():
 class KeyTest extends Node:
 	const WAYS := {KEY_W: Vector2.UP, KEY_A: Vector2.LEFT, KEY_S: Vector2.DOWN, KEY_D: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_LEFT: Vector2.LEFT, KEY_DOWN: Vector2.DOWN, KEY_RIGHT: Vector2.RIGHT}
 	var bad := 0
+	var lost := 0      # the window lost the keyboard: the system then releases every held key
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: lost += 1
 
 	func key(k: int, down: bool) -> void:
 		var e := InputEventKey.new()
@@ -32,6 +36,7 @@ class KeyTest extends Node:
 				key(k, true)
 				await ticks(24)
 				var way: Vector2 = BroadcastCam.world_to_screen(a.vel).normalized()
+				var speed: float = a.vel.length()
 				var good: bool = a.vel.length() > 60 and way.dot(WAYS[k]) > .9
 				var did := ""
 				var took := ""
@@ -48,7 +53,7 @@ class KeyTest extends Node:
 					key(with, false)
 				key(k, false)
 				if not good: bad += 1
-				print("%s %s%s %s %s" % ["PASS" if good else "FAIL", OS.get_keycode_string(k), " + " + OS.get_keycode_string(with) if with else "", did, took])
+				print("%s %s%s %s %s  v %.0f dir %.2f focus lost %d" % ["PASS" if good else "FAIL", OS.get_keycode_string(k), " + " + OS.get_keycode_string(with) if with else "", did, took, speed, way.dot(WAYS[k]), lost])
 		var was: bool = Audio.muted()
 		key(KEY_M, true)
 		key(KEY_M, false)
