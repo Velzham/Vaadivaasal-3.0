@@ -417,20 +417,6 @@ static func _marigold_mesh() -> ArrayMesh:
 static func _add_garland(root: Node3D, skel: Skeleton3D, pal: VVPaletteTokens) -> void:
 	if skel == null or root.find_child("VV_Garland", true, false):
 		return
-	var garland := Node3D.new()
-	garland.name = "Garland"
-	var centre := Vector3(0.0, 0.86, 0.50)
-	var neck_dir := Vector3(0.0, 0.62, 0.78).normalized()
-	var basis := Basis(Quaternion(Vector3.UP, neck_dir))
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.288
-	torus.outer_radius = 0.316
-	torus.rings = 48
-	torus.ring_segments = 10
-	torus.material = _acc_mat(pal.color("bull_hide_dark"), 0.9)
-	ring.mesh = torus
-	garland.add_child(ring)
 	var flower_mats := [
 		_acc_mat(pal.color("marigold"), 0.78),
 		_acc_mat(pal.color("gold"), 0.78),
@@ -439,31 +425,11 @@ static func _add_garland(root: Node3D, skel: Skeleton3D, pal: VVPaletteTokens) -
 		_acc_mat(pal.color("base").lerp(pal.color("marigold"), 0.25), 0.78),
 		_acc_mat(pal.color("accent").lerp(pal.color("warm"), 0.45), 0.78),
 	]
-	var flower := _marigold_mesh()
-	var count := 38
-	for i in count:
-		var a := TAU * float(i) / float(count)
-		var radial := Vector3(cos(a), 0.0, sin(a))
-		var f := MeshInstance3D.new()
-		f.mesh = flower
-		f.material_override = flower_mats[i % flower_mats.size()]
-		var r := 0.0295 + 0.0045 * _hash3(i, 7, 3)
-		# Face the petal disc outward, squash along the ring tangent.
-		var z_axis := radial
-		var x_axis := Vector3(-sin(a), 0.0, cos(a))
-		var y_axis := z_axis.cross(x_axis).normalized()
-		f.transform = Transform3D(
-			Basis(x_axis * r * 0.95, y_axis * r, z_axis * r * 0.88),
-			radial * 0.304)
-		f.rotate_object_local(Vector3.FORWARD, float(i) * 2.39996)  # golden-angle variety
-		garland.add_child(f)
 	# Gold bells hanging at the throat arc.
 	var bell_mat := _std(pal.color("gold"), 0.28, 0.65)
-	for k in 5:
-		var a := PI * 0.5 + (float(k) - 2.0) * 0.30  # bottom-front of ring
-		var pos := Vector3(cos(a) * 0.310, -0.042, sin(a) * 0.310)
+	var bells: Array[Node3D] = []
+	for k in Garland.BELLS:
 		var bell := Node3D.new()
-		bell.position = pos
 		bell.add_child(_sphere(0.022, bell_mat, Vector3(0, 0.004, 0),
 			Vector3(1.0, 1.08, 1.0), 18, 12))
 		var skirt := MeshInstance3D.new()
@@ -476,8 +442,15 @@ static func _add_garland(root: Node3D, skel: Skeleton3D, pal: VVPaletteTokens) -
 		skirt.mesh = cone
 		skirt.position = Vector3(0, -0.016, 0)
 		bell.add_child(skirt)
-		garland.add_child(bell)
-	_attach(skel, "neck2", garland, Transform3D(basis, centre))
+		bells.append(bell)
+	var radii := PackedFloat32Array()
+	for i in Garland.count():
+		radii.append(0.0295 + 0.0045 * _hash3(i, 7, 3))
+	# It hangs and swings by itself: garland.gd.
+	var garland := Garland.new()
+	garland.name = "Garland"
+	_attach(skel, "neck2", garland, Transform3D.IDENTITY)
+	garland.setup(skel, _marigold_mesh(), flower_mats, _acc_mat(pal.color("bull_hide_dark"), 0.9), bells, radii)
 
 
 # -------------------------------------------------------------- player ----
