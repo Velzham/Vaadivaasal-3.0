@@ -118,11 +118,13 @@ extends Resource
 @export_group("Lessons")
 ## bull and man: share of the learning each lesson gives at a perfect score.
 @export var lessons: Array[Dictionary] = [
-	{"id": "sprint", "name": "Long Run", "icon": "heart", "raises": "Bull stamina and speed", "desc": "Run beside him. Stay at the shoulder for 15 seconds.", "goal": 15.0, "unit": "s", "bull": {"stamina": 0.16, "speed": 0.10}, "man": {"speed": 2}},
-	{"id": "weave", "name": "Pole Weave", "icon": "dodge", "raises": "Bull agility and mind", "desc": "Steer him through 16 gates with A and D.", "goal": 16.0, "unit": "", "bull": {"agility": 0.18, "arivu": 0.08}, "man": {}},
-	{"id": "dodge", "name": "Read the Attack", "icon": "time", "raises": "Your timing and reaction", "desc": "Read 3 attacks and get clear of each one.", "goal": 3.0, "unit": "", "bull": {"arivu": 0.06}, "man": {"timing": 3, "courage": 2}},
-	{"id": "hump", "name": "Hump Practice", "icon": "grip", "raises": "Your grip, bull strength", "desc": "Catch the hump and hold through 3 moves.", "goal": 3.0, "unit": "", "bull": {"strength": 0.14}, "man": {"grip": 3}},
-	{"id": "care", "name": "Calm Approach", "icon": "bond", "raises": "Bond and a steady temper", "desc": "Walk up slowly. Feed, groom and settle him.", "goal": 3.0, "unit": "", "bull": {"iyal": 0.12}, "man": {}, "bond": 3},
+	{"id": "sprint", "who": "bull", "name": "Long Run", "icon": "heart", "raises": "Bull stamina and speed", "desc": "Run beside him. Stay at the shoulder for 15 seconds.", "goal": 15.0, "unit": "s", "bull": {"stamina": 0.16, "speed": 0.10}, "man": {"speed": 2}},
+	{"id": "weave", "who": "bull", "stage": true, "name": "Pole Weave", "icon": "dodge", "raises": "Bull agility and mind", "desc": "Steer him through 16 gates with A and D.", "goal": 16.0, "unit": "", "bull": {"agility": 0.18, "arivu": 0.08}, "man": {}},
+	{"id": "dodge", "who": "man", "name": "Read the Attack", "icon": "time", "raises": "Your timing and reaction", "desc": "Read 3 attacks and get clear of each one.", "goal": 3.0, "unit": "", "bull": {"arivu": 0.06}, "man": {"timing": 3, "courage": 2}},
+	{"id": "hump", "who": "man", "name": "Hump Practice", "icon": "grip", "raises": "Your grip, bull strength", "desc": "Catch the hump and hold through 3 moves.", "goal": 3.0, "unit": "", "bull": {"strength": 0.14}, "man": {"grip": 3}},
+	{"id": "care", "who": "bull", "name": "Calm Approach", "icon": "bond", "raises": "Bond and a steady temper", "desc": "Walk up slowly. Feed, groom and settle him.", "goal": 3.0, "unit": "", "bull": {"iyal": 0.12}, "man": {}, "bond": 3},
+	{"id": "call", "who": "bull", "stage": true, "name": "Call and Follow", "icon": "bell", "raises": "Bond and attention", "desc": "Walk through 5 rings. Call him when he looks away.", "goal": 5.0, "unit": "", "bull": {"arivu": 0.10, "iyal": 0.05}, "man": {}, "bond": 3},
+	{"id": "guard", "who": "bull", "stage": true, "name": "Guard the Hump", "icon": "horns", "raises": "Bull mind and agility", "desc": "Turn his horns to the catcher 6 times. Watch for feints.", "goal": 6.0, "unit": "", "bull": {"arivu": 0.14, "agility": 0.08}, "man": {}},
 ]
 @export var lesson_pass: float = 0.6
 @export var lesson_repeat: Array[float] = [1.0, 0.4, 0.1]   # first, second and later times on the same day

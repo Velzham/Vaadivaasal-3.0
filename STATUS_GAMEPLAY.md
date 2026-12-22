@@ -28,12 +28,14 @@ No visible button on the reachable screens was found without a handler (code rea
 - `Career.player_wears()` answers no, so the arena's own gear bonus is off without an arena edit.
 - The gift is given at the touch, not at the name. A relaunch continues at the name or on the walk.
 - An older save is copied to `save.json.v<N>` before its first upgrade to schema 3.
+- A script error now fails the gameplay, loop and screen tests. Before, it could end a test early and still show PASS.
 - The test runner now runs tests side by side, stops at once on a compile error, and never reads the real save.
 
 ## Missing hooks
 | Hook | Needed from |
 |---|---|
 | `R` and pause > Restart replay a ranked bout from the start. A losing player can retry before a result exists. Needed: a `ranked` check on both, or signal `ArenaMatch.abandoned` | `arena.gd _input()`, pause menu |
+| **Defect:** a bout can go on without an end. Veeran stood still in the corner (830, 490); the bull stayed near (812, 425) and knocked him down 52 and 56 times in 155 s. Seen in 2 of 12 idle bouts. Needed: a time limit in `match_rules.json`, or the bull leaves after a number of charges | `bull_brain.gd`, `match_rules.gd` |
 | `horn_counters_hit:int`, `knockdowns:int` in `ArenaMatch.result`. Without them the Horn Counter badge cannot be won and stars use failed counters | `arena_match.gd` |
 | `BullProfile.from_record()` works out its own agility and ignores `agility:int` and `fatigue:int` of the record | `bull_profile.gd` |
 | No agility lesson in the arena. Pole Weave runs on the menu stage instead | `bout_modes.gd` |
@@ -76,6 +78,12 @@ Closed by `511293f`: contract fields, win rules of spec 4, bull name in the aren
 - `career`: `run {id, arena, mode, bout, seed, opp}`, `rec`, `queues`, `met`, `fate`, `streak`, `best_streak`, `strong_wins`, `drilled`, `regs[]`, `cup`, `cups_won`, `bull_streak`, `homegrown`.
 - Missing keys get defaults, so a save from slice A or B loads.
 
+## Slice E choices
+- Two more lessons: Call and Follow (bond, attention) and Guard the Hump (awareness, defence, turning). Pole Weave covers directional movement. All three run on the menu stage through `LessonScreen`.
+- Ropes and horn paint are worn one in each slot. They have no effect on any value.
+- Hook: ropes and paint show on the menu stage only. For the arena, `arena.gd` must call `Ornaments.dress(bull, record)` after `Wardrobe.dress_bull()`.
+- Whistle and childhood bell sounds do not exist. A call uses the menu confirm sound.
+
 ## Commits
 | Slice | Commit |
 |---|---|
@@ -83,10 +91,11 @@ Closed by `511293f`: contract fields, win rules of spec 4, bull name in the aren
 | B | `99d5cfb` |
 | C | `21b589d` |
 | Merge of `511293f`, adapter | `2929000`, `91b8f6b` |
-| D | the commit that adds this table |
+| D | `f77ca5f` |
+| E | the commit that adds this row |
 
-## Tests (22 Dec 2026, after slice D)
-PASS: gameplay_a, gameplay_b, gameplay_c, gameplay_d, revamp_screens, save_persistence, scaffolding_checks, full_loop win, loss, drills, market, relaunch.
+## Tests (22 Dec 2026, after slice E)
+PASS: gameplay_a, gameplay_b, gameplay_c, gameplay_d, gameplay_e, revamp_screens, save_persistence, scaffolding_checks, full_loop win, loss, drills, market, relaunch.
 One real win (`grip_metres`, 15.0 m) and one real loss (`left_zone`) went through the arena: all six fields arrived and each paid once.
 NOT RUN: the arena session's own rig and movement suites on this branch, play by a person, frame rate, a Mac export.
 The real save has the same checksum as before slice A.

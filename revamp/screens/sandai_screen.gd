@@ -109,7 +109,12 @@ func _gear() -> void:
 	shown_bull = gs().bull()
 	var holder := side_body(620)
 	var col := scroll_column(holder, 8)
+	var head := ""
 	for x in Career.GEAR:
+		var kind: String = {"rope": "கயிறுகள்  Ropes", "horn": "கொம்பு அலங்காரம்  Horns"}.get(x.get("slot", ""), "அலங்காரம்  Ornaments" if x["for"] == "bull" else "வீரன்  Veeran")
+		if kind != head:
+			head = kind
+			col.add_child(RevampUI.chip(kind, "crimson"))
 		var c := RevampUI.glass_card()
 		var r := RevampUI.row(14)
 		r.add_child(RevampUI.icon(x.icon, 36, "warm"))

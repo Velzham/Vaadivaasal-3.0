@@ -15,8 +15,10 @@ func _process(_dt: float) -> bool:
 func snap(id: String, frames: int = 24) -> void:
 	for i in frames:
 		await process_frame
+	paused = true   # a covered window can draw late. A lesson must not run on meanwhile
 	RenderingServer.force_draw(false)
 	await RenderingServer.frame_post_draw
+	paused = false
 	root.get_texture().get_image().save_png("%s/%s.png" % [out, id])
 	# Anything taller than the window is a layout defect.
 	var c: Control = router.current_screen().content
@@ -45,6 +47,20 @@ func run_all() -> void:
 	await snap("04_training_result")
 	router.show_screen("weave")
 	await snap("04_weave", 330)
+	router.show_screen("call")
+	await snap("04_call", 260)
+	router.show_screen("guard")
+	await snap("04_guard", 300)
+	for id in ["rope_red", "horn_sky"]:
+		gs.career.gear[id] = 1
+		Career.toggle_gear(id)
+	router.show_screen("home")
+	await snap("10_ornaments_a")
+	for id in ["rope_gold", "horn_gold"]:
+		gs.career.gear[id] = 1
+		Career.toggle_gear(id)
+	router.show_screen("home")
+	await snap("10_ornaments_b")
 	router.show_screen("arena_select")
 	await snap("05_arena")
 	gs.stats.total_trainings = 1

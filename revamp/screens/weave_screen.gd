@@ -1,6 +1,5 @@
-extends RevampScreen
+extends LessonScreen
 ## Pole Weave: steer your own animal through gates around the ring. A/D or arrows, or hold the left or right half.
-## It borrows the menu stage (bull, field, camera) and gives it back on exit.
 
 const GATES := 16
 const HALF := 0.95        # half of a gate's opening, metres
@@ -11,35 +10,15 @@ const TROT_STRIDE := 1.55 # metres a second at clip speed 1 on the calf-size rig
 var _gates: Array = []    # {node, at, along, state}
 var _next := 0
 var _passed := 0
-var _time := 0.0
-var _yaw := 0.0
 var _cam_yaw := 0.0
-var _count := 3.0
-var _over := false
-var _hud: Label
-var _props := Node3D.new()
 
 func _init() -> void:
-	shot = "train"
-
-func build_screen() -> void:
-	content.add_child(RevampUI.header("Pole Weave", "Steer him through every gate. A and D, or the arrow keys.", back))
-	content.add_child(RevampUI.fill())
-	_hud = RevampUI.gold_title("", 34)
-	content.add_child(_hud)
-
-func _ready() -> void:
 	super()
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	stage.set_process(false)
+	lesson = "weave"
+	hint = "Steer him through every gate. A and D, or the arrow keys."
+
+func open_lesson() -> void:
 	stage.veeran.visible = false
-	stage.add_child(_props)
-	var lib: AnimationLibrary = stage._bull_anim.get_animation_library("")
-	if not lib.has_animation("trot"):
-		var src: Node = load(ArenaStage.CLIPS).instantiate()
-		lib.add_animation("trot", src.get_node("AnimationPlayer").get_animation("trot").duplicate())
-		src.free()
-	lib.get_animation("trot").loop_mode = Animation.LOOP_LINEAR
 	for i in GATES:
 		var a := TAU * (i % 8 + 1) / 8.0 + (0.0 if i < 8 else TAU / 16.0)
 		var side := 0.45 if i % 2 == 0 else -0.45
@@ -53,7 +32,6 @@ func _ready() -> void:
 	_cam_yaw = _yaw
 	_colour()
 	_place(1.0)
-	stage._bull_anim.play("idle_breathe", 0.2)
 
 func _gate(at: Vector3, across: Vector3) -> Node3D:
 	var g := Node3D.new()
@@ -82,20 +60,7 @@ func _colour() -> void:
 		for m in _gates[i].node.get_children():
 			m.material_override.albedo_color = c
 
-func steer() -> float:
-	var s := Input.get_axis("ui_left", "ui_right") + float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_local_mouse_position().y > 120.0:
-		s += 1.0 if get_local_mouse_position().x > size.x * 0.5 else -1.0
-	return clampf(s, -1.0, 1.0)
-
-func _process(dt: float) -> void:
-	if _over:
-		return
-	if _count > 0.0:
-		_count -= dt
-		_hud.text = str(ceili(_count)) if _count > 0.0 else ""
-		_place(dt)
-		return
+func step(dt: float) -> void:
 	run(dt, steer())
 
 ## One step of the lesson. The test drives it with its own steering.
@@ -122,30 +87,14 @@ func run(dt: float, s: float) -> void:
 	_hud.text = RevampUI.t("Gates %d / %d     Time %d") % [_passed, GATES, ceili(maxf(0.0, LIMIT - _time))]
 	_place(dt)
 	if _next >= GATES or _time >= LIMIT:
-		_finish()
+		finish_with(_passed)
 
 func _place(dt: float) -> void:
 	var bull: Node3D = stage.bull
 	bull.rotation.y = _yaw
-	var ap: AnimationPlayer = stage._bull_anim
-	if _count <= 0.0 and ap.current_animation != "trot":
-		ap.play("trot", 0.25)
 	if _count <= 0.0:
-		ap.speed_scale = 2.4 / (TROT_STRIDE * bull.scale.y / 0.8)
+		play(stage._bull_anim, "trot", 2.4 / (TROT_STRIDE * bull.scale.y / 0.8))
 	_cam_yaw = lerp_angle(_cam_yaw, _yaw, 1.0 - exp(-3.0 * dt))
 	var back_dir := -Vector3(sin(_cam_yaw), 0, cos(_cam_yaw))
 	stage.camera.position = bull.position + back_dir * 5.0 + Vector3(0, 5.6, 0)
 	stage.camera.look_at(bull.position - back_dir * 2.6)
-
-func _finish() -> void:
-	_over = true
-	Career.finish_drill("weave", _passed)
-	nav("training", {"_replace": true})
-
-func _exit_tree() -> void:
-	if is_instance_valid(_props):
-		_props.queue_free()
-	if is_instance_valid(stage):
-		stage._bull_anim.speed_scale = 1.0
-		stage._bull_anim.play("idle_breathe", 0.2)
-		stage.set_process(true)

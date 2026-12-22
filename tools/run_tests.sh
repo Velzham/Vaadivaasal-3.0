@@ -51,6 +51,8 @@ run_one() {
   wait $pid; ec=$?
   # Godot exits 0 when a script does not parse. That is not a pass, in the test or in the game code.
   if grep -qE "$bad" "$log"; then ec=98; fi
+  # A script error ends a test function early, so the checks after it never ran.
+  case "$name" in gameplay_*|full_loop*|revamp_screens) if grep -q "SCRIPT ERROR" "$log"; then ec=97; fi ;; esac
   if [ $ec -eq 0 ]; then echo "PASS $name ($((SECONDS-t0)) s)" | tee "$OUT/$name.pass"
   else { echo "FAIL $name (exit $ec)"; grep -E "FAIL|SCRIPT ERROR|ERROR" "$log" | grep -v "blend shape track" | head -8; grep -A2 -E "SCRIPT ERROR" "$log" | grep "at:" | sort -u | head -5; } | tee "$OUT/$name.fail"; fi
 }

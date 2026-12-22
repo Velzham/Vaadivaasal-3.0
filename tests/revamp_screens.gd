@@ -44,7 +44,7 @@ func run_all() -> void:
 	Career.finish_bout({"won": true, "reason": "Test", "grips": 1, "event_id": gs.active_event_id})
 	check("a bout closes its ticket", Career.run().is_empty())
 	Career.enter(0)
-	for screen_name in ["home", "tholuvam", "bull_profile", "training", "arena_select", "sandai", "weave", "receipts", "profile", "settings", "how_to_play", "gameplay", "victory"]:
+	for screen_name in ["home", "tholuvam", "bull_profile", "training", "arena_select", "sandai", "weave", "call", "guard", "receipts", "profile", "settings", "how_to_play", "gameplay", "victory"]:
 		router.show_screen(screen_name)
 		await process_frame
 		await process_frame

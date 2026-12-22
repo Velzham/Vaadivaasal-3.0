@@ -14,12 +14,18 @@ func build_screen() -> void:
 		g.last_train_feedback = {}
 	elif g.bulls.size() > 1:
 		content.add_child(bull_tabs())
+	var who: String = params.get("who", "bull")
+	content.add_child(RevampUI.segments([["காளை  His lessons", "bull"], ["வீரன்  Your lessons", "man"]], who, func(x: String) -> void:
+		params = {"who": x}
+		refresh()))
 	content.add_child(RevampUI.fill())
 	var row := RevampUI.row(12)
 	content.add_child(row)
 	var first := true
 	var why := ""
 	for d in g.config.lessons:
+		if d.who != who:
+			continue
 		var c := RevampUI.glass_card()
 		var v := RevampUI.column(6)
 		v.add_child(RevampUI.icon_line(d.icon, d.name, 20, "crimson", true))
@@ -40,8 +46,8 @@ func build_screen() -> void:
 		first = first and stop != ""
 		go.disabled = stop != ""
 		go.pressed.connect(func() -> void:
-			if d.id == "weave":
-				nav("weave")
+			if d.get("stage", false):   # runs on the menu stage, not in the arena
+				nav(d.id)
 				return
 			Career.begin_drill(d.id)
 			launch_arena.emit(d.id))

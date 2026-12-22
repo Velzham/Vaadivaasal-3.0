@@ -12,8 +12,13 @@ const RIVAL_NAMES := ["Selvam", "Muthu", "Kavin", "Ilango", "Bala", "Durai", "Pa
 ## Gear. favour = share added to bout coins. Nothing here changes a bout.
 const GEAR := [
 	{"id": "bells", "name": "Brass Bells", "icon": "bell", "for": "bull", "price": 150, "favour": 0.05, "perk": "+5% bout coins"},
-	{"id": "horncaps", "name": "Painted Horn Caps", "icon": "horns", "for": "bull", "price": 400, "favour": 0.08, "perk": "+8% bout coins"},
 	{"id": "cloth", "name": "Zari Cloth", "icon": "cloth", "for": "bull", "price": 900, "favour": 0.15, "perk": "+15% bout coins"},
+	{"id": "rope_red", "name": "Red Rope", "icon": "bond", "for": "bull", "price": 60, "perk": "For the look", "slot": "rope", "color": "accent", "color2": "base"},
+	{"id": "rope_gold", "name": "Gold Rope", "icon": "bond", "for": "bull", "price": 120, "perk": "For the look", "slot": "rope", "color": "gold", "color2": "crimson"},
+	{"id": "rope_sky", "name": "Sky Rope", "icon": "bond", "for": "bull", "price": 90, "perk": "For the look", "slot": "rope", "color": "ice", "color2": "base"},
+	{"id": "horncaps", "name": "Painted Horn Caps", "icon": "horns", "for": "bull", "price": 400, "favour": 0.08, "perk": "+8% bout coins", "slot": "horn"},
+	{"id": "horn_sky", "name": "Sky Horn Tips", "icon": "horns", "for": "bull", "price": 180, "perk": "For the look", "slot": "horn", "paint": "tips", "color": "ice", "color2": "gold"},
+	{"id": "horn_gold", "name": "Gold Horn Rings", "icon": "horns", "for": "bull", "price": 260, "perk": "For the look", "slot": "horn", "paint": "rings", "color": "gold", "color2": "accent"},
 	{"id": "towel", "name": "Signal Towel", "icon": "towel", "for": "player", "price": 200, "perk": "For the look"},
 	{"id": "wraps", "name": "Grip Wraps", "icon": "grip", "for": "player", "price": 350, "perk": "For the look"},
 ]
@@ -317,6 +322,8 @@ static func toggle_gear(id: String) -> void:
 		for b in g.bulls:
 			b.worn.erase(id)
 		if not was:
+			var slot: String = gear(id).get("slot", id)
+			g.bull().worn = g.bull().worn.filter(func(o: String) -> bool: return gear(o).get("slot", o) != slot)
 			g.bull().worn.append(id)
 	elif was:
 		g.career.player_worn.erase(id)

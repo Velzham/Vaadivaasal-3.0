@@ -51,7 +51,9 @@ func refresh() -> void:
 	build_screen()
 	if stage:
 		stage.visible = poster == ""
-		stage.dress(shown_bull if not shown_bull.is_empty() else gs().bull())
+		var on_show: Dictionary = shown_bull if not shown_bull.is_empty() else gs().bull()
+		stage.dress(on_show)
+		Ornaments.dress(stage.bull, on_show)
 		stage.show_shot(shot)
 	_focus_first.call_deferred()
 

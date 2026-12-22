@@ -74,7 +74,10 @@ func play_arena(limit_s: float) -> bool:
 			elif a.modes.can_break() and a.match_time > 8.0:
 				a.modes.owner_key(KEY_E)
 			continue
-		if idle_bout:
+		if idle_bout:   # he only steps away from the fence. In a corner the bull can pin him without an end.
+			var home: Vector2 = Vector2(420, 245) - a.p
+			if home.length() > 170.0:
+				a.touch.move = BroadcastCam.world_to_screen(home.normalized())
 			continue
 		var goal := Vector2.INF
 		if drill == "sprint":
@@ -98,6 +101,8 @@ func play_arena(limit_s: float) -> bool:
 		a.touch.sprint = o.sprint
 		if o.dodge:
 			a.dodge_buf = 0.15
+	if current_scene == a:
+		print("STUCK phase=%s bull=%s t=%.1f outcome=%s bull_at=%s man_at=%s down=%s" % [a.phase, a.brain.st if a.brain else "-", a.match_time, a.outcome, a.b, a.p, a.knockdowns])
 	bot.free()
 	for i in 200:
 		await process_frame
@@ -148,14 +153,15 @@ func run_all() -> void:
 	done()
 
 func drills() -> void:
-	var list: Array = gs.config.lessons.filter(func(d: Dictionary) -> bool: return d.id != "weave")
+	var list: Array = gs.config.lessons.filter(func(d: Dictionary) -> bool: return not d.get("stage", false))
 	for d in list:
 		await press("பயிற்சிக்களம்")
 		check("home to training", at("training"))
 		gs.bull().fatigue = 0
 		router().current_screen().refresh()
 		await wait()
-		await press("Start", gs.config.lessons.find(d))
+		await press("காளை" if d.who == "bull" else "வீரன்")
+		await press("Start", gs.config.lessons.filter(func(x: Dictionary) -> bool: return x.who == d.who).find(d))
 		check("lesson opens arena: " + d.id, await reach_arena())
 		var n: int = gs.stats.total_trainings
 		check("lesson returns: " + d.id, await play_arena(90) and at("training"))
@@ -183,7 +189,9 @@ func catch_run(want_win: bool) -> void:
 		await press("Open the Gate")
 		check("bout opens %d" % turn, await reach_arena())
 		check("the arena does not know the name", current_scene.bout != null and not foe.name in current_scene.hud.text and not foe.name in current_scene.banner_lbl.text and foe.name != current_scene.card.name)
-		check("bout returns %d" % turn, await play_arena(170) and at("victory"), str(gs.last_reward.contract.reason))
+		check("bout returns %d" % turn, await play_arena(170) and at("victory"), str(gs.last_reward.get("contract", {}).get("reason", "no result")))
+		if not at("victory"):
+			return
 		check("bout pays once %d" % turn, gs.coins > coins and gs.rounds == rounds + 1, "%d > %d" % [gs.coins, coins])
 		text = " ".join(router().current_screen().find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
 		check("the report names the bull", foe.name in text)

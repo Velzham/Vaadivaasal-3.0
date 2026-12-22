@@ -28,6 +28,10 @@ func build_screen() -> void:
 	left.add_child(_state_card(b))
 	left.add_child(_food_card(b) if params.get("food", false) else _care_card(b))
 	right.add_child(_growth_card(b))
+	var come := RevampUI.button("Call him to you", false, 52, "bell")
+	come.disabled = Career.drill_blocked("call") != ""
+	come.pressed.connect(func() -> void: nav("call"))
+	right.add_child(come)
 	var more := RevampUI.button("Life story", false, 52, "scroll")
 	more.pressed.connect(func() -> void: nav("bull_profile"))
 	right.add_child(more)
