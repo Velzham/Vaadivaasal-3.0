@@ -304,3 +304,14 @@ Bull Lab · 20 Dec 2026 · Seven Stride03 actions staged for review. Both 30 fps
 - A fall comes only from a throw (spin or scoop) or a horn, body or hoof within 0.12 m (tests/fall_audit.gd).
 - First bout: leap, brace, lean lessons with a slow, non-attacking bull (user://fight_lesson.cfg).
 - Vi's verdict: pending.
+
+## Garland, tail and dewlap
+
+- `revamp/skin/garland.gd` (values `data/garland.json`): 20-point Verlet string, 54 flowers, 0.22 ms a frame. It replaces the rigid ring.
+- `revamp/skin/soft_parts.gd` (values `data/soft_parts.json`): tail and dewlap swing on top of the animation, 0.03 ms. Rig and clips are unchanged.
+- Tests: `tests/garland.gd` (`COST=1` alone enforces 0.3 ms), `tests/soft_parts.gd`.
+- Known: in the duel about 1 sampled moment in 8 has a flower inside the hide (7.4 cm at most) and the string peaks at 7.2 % stretch. The shop bells are still fixed to the neck. Vi's visual verdict is pending.
+
+## The First Gift (calf scene)
+
+- `first_gift/first_gift.tscn`, isolated greybox, see `HANDOFF_CALF.md`. Not linked from the game. Vi's visual approval is pending.
