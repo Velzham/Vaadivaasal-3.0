@@ -10,6 +10,10 @@ var fails:=[]
 var worst:={}        # joint -> [angle, move]
 var low:={}          # move -> lowest hoof sole (m)
 var move:=""
+const SOFT:=["hump","dew1","dew2","dew3","tail1","tail2","tail3","tail4","tail5","tail6","ear_L","ear_R"]
+var swing:={}        # soft bone -> degrees of travel per phase
+var last_q:={}
+var phase:=""
 
 func _initialize():run.call_deferred()
 func check(ok:bool,label:String):
@@ -44,6 +48,20 @@ func skeleton_and_skin():
 			if h<.999:soft+=1
 	check(bad==0 and per==4,"every vertex weighted, 4 bones at most, sum 1 (%d vertices, %d bad)"%[v.size(),bad])
 	check(horn>300 and soft==0,"horns rigid with the head (%d vertices, %d soft)"%[horn,soft])
+	# Soft parts must carry skin, or follow-through cannot show. The bones of one part move as a chain: add their weights.
+	var held:={}
+	for i in v.size():
+		var part:={}
+		for k in per:
+			var bn:String=mi.skin.get_bind_name(b[i*per+k])
+			if bn=="":bn=s.get_bone_name(mi.skin.get_bind_bone(b[i*per+k]))
+			if bn in SOFT:
+				var key:=bn.rstrip("0123456789");part[key]=part.get(key,0.0)+w[i*per+k]
+		for key in part:
+			if part[key]>=.5:held[key]=held.get(key,0)+1
+	var ok:=true
+	for key in ["hump","dew","tail","ear_L","ear_R"]:ok=ok and held.get(key,0)>=100
+	check(ok,"hump, dewlap, tail and ears carry skin (vertices held 50 percent or more) %s"%[held])
 	n.free();o.free()
 
 # Signed bend in the leg plane. 0 is straight, sign shows the side.
@@ -52,7 +70,14 @@ func bend(p:String,q:String,r:String)->float:
 	var u:Vector3=y-x;var v:Vector3=z-y;return rad_to_deg(atan2(u.y*v.z-u.z*v.y,u.y*v.y+u.z*v.z))
 func note(j:String,x:float,more:bool):
 	if not worst.has(j) or (x>worst[j][0] if more else x<worst[j][0]):worst[j]=[snapped(x,.1),move]
+func soft_sample():
+	for bn in SOFT:
+		var q:=sk.get_bone_pose_rotation(sk.find_bone(bn))
+		if last_q.has(bn):
+			var k:String=phase+":"+bn;swing[k]=swing.get(k,0.0)+rad_to_deg(q.angle_to(last_q[bn]))
+		last_q[bn]=q
 func sample():
+	if phase!="":soft_sample()
 	if move=="":return
 	var X=sk.global_transform
 	for l in ["fN_","fF_"]:
@@ -77,6 +102,17 @@ func run():
 			if i==25:move=row[0]
 			a.draw_game(Vector2.ZERO);await process_frame
 		move=""
+	# Information for the movement step, not a rig gate: how far the soft parts swing in a gallop and after a stop.
+	br.clip="dash";br.spd=350;phase="run"
+	for i in 40:
+		a.draw_game(Vector2.ZERO);await process_frame
+	br.spd=0;br.clip="load";phase="stop"
+	for i in 40:
+		a.draw_game(Vector2.ZERO);await process_frame
+	phase="";var table:={}
+	for bn in SOFT:
+		var r:Array=[snapped(swing.get("run:"+bn,0.0),.1),snapped(swing.get("stop:"+bn,0.0),.1)];table[bn]=r
+	print("soft travel, degrees over 40 frames [gallop, after stop] ",table)
 	br.spd=0;br.go("windup");br.clip="load"
 	for i in 20:
 		a.draw_game(Vector2.ZERO);await process_frame

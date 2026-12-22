@@ -60,6 +60,17 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - Remaining: small dark notches at the shoulder and armpit in wide arm poses.
 - After the player rig: loop PASS. Suite FAIL: `bull_pacing`, `moves` toss, `grip` (all failed before the player rig).
 
+### Bull soft parts (rig check complete)
+- Hump, dewlap, tail and ears carry skin: PASS in `rig_bull`.
+- Movement step, not rig: the dewlap reacts only to speed changes and is still in a steady gallop. The ears do not react to momentum. `dew3` is not driven.
+- Log noise: library clips have a blend shape track `Breath` that the bull mesh does not have.
+
+### New player (Vi, 22 Dec 2026)
+- New look approved: curly hair, red headband with tails, white vest, red shorts. It replaces the zebra bandana and black kit. Update the Art Bible only after Vi approves the mesh.
+- Upload permission: only the four cut-outs in `art/veeran_v2/refs/`, only to microsoft/TRELLIS.2 and trellis-community/TRELLIS. Maximum 3 generations (0 used). No payment, no accounts.
+- WAITING: the fingers touch each other in the images. Vi must decide before upload.
+- After generation: STOP and show the mesh. After approval: about 30,000 triangles, 65 bones, scarf bones, rig checks.
+
 ## Tests after step 2
 - `tests/full_loop.gd`: PASS (drills, catcher bout, market, owner bout, relaunch). `STAGE` picks one part.
 - The runner counted 3 test files that do not parse as passes: `bull_pacing`, `fresh_bull`, `character_skin`. Runner and files are fixed.
