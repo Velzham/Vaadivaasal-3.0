@@ -28,6 +28,11 @@ var bend := 0.0
 var pitch := 0.0               # rad, + = nose down
 var shift := 0.0               # m, the mass forward (+) or back over the haunches (-)
 var sink := Vector2.ZERO       # m lower: fore, hind
+var rise := 0.0                # m, the forehooves higher than in the clip
+var hop := 0.0                 # m, the whole bull off the sand
+var sway := 0.0                # m, the mass to his left (+) or right
+var leg_k := 1.0               # size of the clip's leg movement
+var travel := false            # a hoof in the air comes down under the body, not on its old spot
 
 var _add := {}                 # bone -> Quaternion now
 var _com := Vector3.ZERO
@@ -36,6 +41,7 @@ var _late := {}                # leg -> the clip that it sits out, it was in the
 var _ease := {}                # leg -> offset now
 var _rows := {}                # clip -> {"rot": {bone: track}, "com": track, "feet": [[Vector3]]}
 var _s := 1.0
+var _air := 0.0
 
 func reset() -> void:
 	_add.clear()
@@ -95,7 +101,8 @@ func trunk(rig: BullRig, sk: Skeleton3D, X: Transform3D, dt: float) -> void:
 	# Weight over the haunches in a brake or a launch, nose down in a stop. The hooves do not move with it.
 	var g := sk.get_bone_global_pose(ci)
 	g.origin += sk.get_bone_global_pose(sk.get_bone_parent(ci)).basis * _com
-	g.origin += Vector3(0, -lerpf(sink.y, sink.x, .4), shift) / _s
+	g.origin += Vector3(sway, hop - lerpf(sink.y, sink.x, .4), shift) / _s
+	if travel: g.origin.y += maxf(0.0, sin(pitch)) * .95      # in a buck the rump goes up, the shoulders do not go down
 	g.basis = Basis(Vector3.RIGHT, pitch + (sink.x - sink.y) * .8) * g.basis
 	sk.set_bone_global_pose(ci, g)
 	# The shoulders lead, the spine bends, the hips come last. The chest stays over the forelegs.
@@ -118,15 +125,26 @@ func _act_legs(rig: BullRig, X: Transform3D, row: Dictionary, dt: float) -> void
 		var to := Vector3.ZERO
 		if legs and clip != null:
 			var n := mini(int(clip_t * 60.0), row.feet[j].size() - 2)
-			to = (row.feet[j][n].lerp(row.feet[j][n + 1], clampf(clip_t * 60.0 - n, 0.0, 1.0)) - row.feet[j][0]) * _s
+			to = (row.feet[j][n].lerp(row.feet[j][n + 1], clampf(clip_t * 60.0 - n, 0.0, 1.0)) - row.feet[j][0]) * _s * leg_k
 			if Vector2(to.x, to.z).length() < .03 and to.y < .02: to = Vector3.ZERO
 			to.y = maxf(to.y, 0.0)
 			if to != Vector3.ZERO and not rig.planted[j] and _ease.get(j, Vector3.ZERO) == Vector3.ZERO: _late[j] = clip
 			if _late.get(j) == clip: to = Vector3.ZERO
+			elif j < 2 and to.y > .02: to += Vector3(0, rise * clampf(to.y / .3, 0.0, 1.0), 0)
+			if j < 2 and rise > .15 and to.y > .4:
+				# High up he strikes the air, one foreleg after the other.
+				_air += dt * 5.5
+				to += Vector3(0, .09 * sin(_air + j * PI), .10 * cos(_air + j * PI)) * smoothstep(.4, .7, to.y)
 		else: _late.erase(j)
+		if hop > .005: to.y += hop
 		var now: Vector3 = (_ease.get(j, Vector3.ZERO) as Vector3).lerp(to, 1.0 - exp(-dt * 40.0))
 		if now.length() < .004: now = Vector3.ZERO
+		if travel and rig.planted[j] and to.y <= 0.0 and now.y < .03 and now != Vector3.ZERO:
+			# Out of a leap the hoof stays where it meets the sand.
+			rig.foot[j] += turned * Vector3(now.x, 0, now.z)
+			now = Vector3.ZERO
 		_ease[j] = now
+		if j < 2 and not rig.planted[j] and sink.x > .05: rig._s_lift[j] = maxf(rig._s_lift[j], .06 + sink.x * .6)      # low in front: the hoof must clear the sand
 		if now == Vector3.ZERO or not rig.planted[j]: continue
 		if to == Vector3.ZERO and Vector2(now.x, now.z).length() > .025:
 			# The act is over or broken off with the hoof away from its spot: he steps back, he does not drag it.
@@ -140,6 +158,10 @@ func _act_legs(rig: BullRig, X: Transform3D, row: Dictionary, dt: float) -> void
 			rig._s_rush[j] = false
 			_ease[j] = Vector3.ZERO
 			continue
+		if travel and now.y > .08:
+			var under: Vector3 = rig._neutral_world(j, X)
+			under.y = rig.foot[j].y
+			rig.foot[j] = rig.foot[j].lerp(under, 1.0 - exp(-dt * 16.0))
 		_own[j] = rig.foot[j]
 		rig.foot[j] = rig.foot[j] + turned * now
 		rig.planted[j] = false

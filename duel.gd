@@ -14,9 +14,11 @@ const PX := 50.0
 const ROOM := Rect2(85, 48, 755, 394)
 ## The state names that the rest of the game reads from the brain.
 const TAG := {"watch": "stalk", "show": "display", "tell": "windup", "launch": "charge", "charge": "charge", "brake": "recover",
-	"whip": "pivot", "hook": "hook", "kick": "kick", "swing": "evade", "prowl": "stalk", "circle": "stalk"}
+	"whip": "pivot", "hook": "hook", "kick": "kick", "swing": "evade", "prowl": "stalk", "circle": "stalk", "rear": "display", "buck": "display", "spent": "stalk"}
 const LEAVE := ["emerge", "brake", "carry", "escape", "calm", "loom"]      # states that the brain keeps
-const SHOWS := {"paw": 1.0, "paw_m": 1.0, "root": 1.25, "stomp": .75, "stomp_r": .75, "toss": .85}
+## What he does while he waits, by rage. FULL is a power move.
+const SHOWS := [["sway", "stomp"], ["paw", "toss", "stomp"], ["root", "paw"], ["root", "paw"]]
+const TELLS := [["low", "stomp"], ["paw", "toss", "stomp"], ["root", "paw"], ["root", "paw"]]
 
 static var _clips := {}
 static func clips() -> Dictionary:
@@ -29,6 +31,8 @@ static func clips() -> Dictionary:
 		for id in old.get_animation_list(): _clips[String(id)] = old.get_animation(id)
 		_clips.lr = Struggle.clips().lr
 		_clips.lrm = Struggle.clips().lrm
+		_clips.rear = Struggle.clips().rear
+		_clips.buck = Struggle.clips().buck
 	return _clips
 
 var cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/duel.json"))
@@ -47,8 +51,19 @@ var live := false                # horns or hoof can hurt now
 var baited := false
 var dodged := 9.0                # s since he last dodged (the arena sets it)
 var struck := false
+var rage := Rage.new()           # hidden, shared with the hold
 var show_id := ""
-var last_show := ""
+var show_side := 1.0
+var show_k := 1.0                # strength
+var show_n := 1                  # strokes of a paw
+var paced := false               # the pause has shown its walk, a display comes next
+var boost := false               # the explosive charge after a rear
+var bucks := []                  # [s, turn, strength] for each buck of the chain
+var buck_i := 0
+var buck_t := 0.0
+var away_side := 0.0
+var up_t := 0.0                  # s that the man is on his feet again
+var owed := false                # he threw the man and bucks as soon as he is clear of him
 var man_side := 1.0
 var flank_t := 0.0
 var hook_wait := 0.0
@@ -67,6 +82,11 @@ var clip_w := 0.0                # share of the clip in the trunk
 var clip_legs := false           # the clip moves its acting leg too
 var shift := 0.0                 # m of body mass: + forward, - over the haunches
 var sink := Vector2.ZERO         # m lower: fore, hind
+var rise := 0.0                  # m, forehooves above the clip
+var hop := 0.0                   # m, all hooves off the sand
+var sway := 0.0                  # m, mass to his left
+var leg_k := 1.0
+var beat := 0.0
 var neck := Vector3.ZERO
 var bend := 0.0
 var pitch := 0.0
@@ -105,6 +125,10 @@ func reset() -> void:
 	live = false
 	clip = null
 	log.clear()
+	boost = false
+	owed = false
+	paced = false
+	rage.begin(rng)
 	seen.clear()
 	last_p = Vector2.INF
 
@@ -138,11 +162,12 @@ func tick(br, dt: float, p: Vector2, down: bool) -> void:
 		# Taken over from the gate or from a throw.
 		run = br.spd / PX
 		slip = 0.0
-		turn = 0.0
+		turn = clampf(br.omega, -2.0, 2.0)
 		open = 0.0
 		again = 0
 		chain = 0
 		calm = 0.0
+		boost = false
 		hips = br.h
 		_watch(br)
 	t += dt
@@ -163,6 +188,11 @@ func tick(br, dt: float, p: Vector2, down: bool) -> void:
 	br.sensed = true
 	var before := vel
 	run_was = run
+	rage.now += dt
+	if act != "spent":
+		rage.gain("time", dt)
+		if not down and br.b.distance_to(p) < float(rage.cfg.gain.near_px): rage.gain("near", dt)
+	if act in ["hook", "kick", "whip", "swing", "prowl"]: calm = 0.0      # the pause is over
 	call("_" + act + "_tick", br, dt, p, down)
 	_travel(br, dt)
 	acc = acc.lerp((vel - before) / dt, 1.0 - exp(-dt * 30.0))
@@ -259,12 +289,13 @@ func _guard(br, dt: float, p: Vector2) -> bool:
 		if flank_t < float(cfg.space.notice): return false
 		flank_t = 0.0
 		var lat: float = absf((p - br.b).cross(br.hv()))
-		if off > 2.2 and lat < 48.0 and kick_wait <= 0.0 and run < 1.0: _kick(br, p)
+		if off > 2.2 and lat < 48.0 and kick_wait <= 0.0 and run < 1.0 and rage.last != "kick": _kick(br, p)
 		else: _whip(br, p)
 		return true
 	flank_t = 0.0
-	if d < float(cfg.space.hook) and off <= .95 and hook_wait <= 0.0:
-		_hook(br, p)
+	if d < float(cfg.space.hook) and off <= .95 and hook_wait <= 0.0 and act != "tell":
+		if rage.last == "hook": _tell(br, false)      # never the same twice: this time he drives through him
+		else: _hook(br, p)
 		return true
 	return false
 
@@ -297,6 +328,15 @@ func _watch_tick(br, dt: float, p: Vector2, down: bool) -> void:
 		_rest(br, d)
 		return
 	calm = 0.0
+	if rage.full() and off_ok(br, p):
+		# He roots and paws first, if this bout has not seen it. Then the power move.
+		if rage.warned(): _power(br, p)
+		elif _pressed(br, p): _tell(br, true)
+		else: _show(br)
+		return
+	if rage.overdue() != "" and t > .15 and off_ok(br, p) and br.b.distance_to(p) > float(cfg.watch.show) and not _pressed(br, p):
+		_show(br)
+		return
 	fuse -= dt * (1.0 + (float(cfg.watch.provoke) if man_v.length() < 25.0 or fleeing else 0.0))
 	# He faces the place where the man is going, and walks or trots to cut him off.
 	var off := _face(br, (_meet(br, .7) - br.b).angle(), float(cfg.body.turn), dt)
@@ -307,20 +347,35 @@ func _watch_tick(br, dt: float, p: Vector2, down: bool) -> void:
 	if fuse <= 0.0 and off < .55: _tell(br, true)
 	elif d > float(cfg.watch.show) and off < .3 and fuse > .45 and run < .3 and absf(turn) < .6 and not _comes(br, p) and man_v.length() > 25.0: _show(br)
 
-# The pause between attacks: he circles, paws, roots, stomps and stares.
+func off_ok(br, p: Vector2) -> bool: return _off(br, p) < .9
+
+# The pause between attacks: he walks round, then a display that shows his rage, and so on.
 func _rest(br, d: float) -> void:
-	if d > float(cfg.watch.show) and last_show != "" and run < .4: _show(br)
+	if d > float(cfg.watch.show) and paced and run < .4: _show(br)
 	else:
-		last_show = "-" if last_show == "" else last_show
+		paced = true
 		_go(br, "circle", rng.randf_range(1.1, 1.9))
 		var hv: Vector2 = br.hv()
 		round_side = 1.0 if (ROOM.get_center() - br.b).dot(Vector2(-hv.y, hv.x)) >= 0.0 else -1.0
 
 func _show(br) -> void:
-	var ids := SHOWS.keys().filter(func(k): return k != last_show)
-	show_id = ids[rng.randi_range(0, ids.size() - 1)]
-	last_show = show_id
-	_go(br, "show", SHOWS[show_id])
+	paced = false
+	show_id = rage.pick(rage.choice(SHOWS), rng)
+	show_side = rage.other_side(rng)
+	show_k = lerpf(.75, 1.1, rage.value) * rng.randf_range(.9, 1.1)
+	rage.did(show_id)
+	var s := 1.0
+	match show_id:
+		"sway": s = rng.randf_range(1.0, 1.5)
+		"stomp": s = .75
+		"toss": s = rng.randf_range(.75, 1.05)
+		"root": s = rng.randf_range(1.2, 2.1)
+		"paw":
+			show_n = rng.randi_range(1, 2) + int(rage.level() >= Rage.HIGH)
+			s = (.71 + .29 * (show_n - 1)) / _paw_rate()
+	_go(br, "show", s)
+
+func _paw_rate() -> float: return lerpf(.8, 1.15, rage.value)
 
 func _circle_tick(br, dt: float, p: Vector2, down: bool) -> void:
 	calm -= dt
@@ -338,51 +393,109 @@ func _circle_tick(br, dt: float, p: Vector2, down: bool) -> void:
 		round_side = -round_side
 		length = minf(length, t + .1)
 	_face(br, way.angle(), 1.7, dt)
-	_speed(float(cfg.watch.circle_speed), dt)
-	if t >= length:
-		var id := last_show
+	_speed(float(cfg.watch.circle_speed) if t < length - .25 else 0.0, dt)      # he stops, then he shows his rage
+	if rage.full(): calm = 0.0
+	if t >= length or rage.full():
 		_watch(br)
-		last_show = id if id != "" else "-"
 
 func _show_tick(br, dt: float, p: Vector2, down: bool) -> void:
 	calm -= dt
 	_speed(0.0, dt)
 	_ease_turn(dt)
-	var ids := {"paw": "pawing", "paw_m": "pawing_m", "root": "rooting", "stomp": "stomp", "stomp_r": "stomp_right"}
-	if ids.has(show_id):
-		clip = clips()[ids[show_id]]
-		clip_w = 1.0
-		clip_legs = show_id != "root"
-		match show_id:
-			"root":
-				# The clip folds the head too far under him, so he stays in its first part and the neck ploughs.
-				clip_t = .175 * smoothstep(0.0, .25, t) * (1.0 - smoothstep(length - .25, length, t))
-				if fmod(t, .2) < dt and t > .2 and t < length - .2: dirt.emit("root")
-			"paw", "paw_m":
-				clip_t = minf(t, clip.length)
-				for beat in [.36, .63]:
-					if t >= beat and t - dt < beat: dirt.emit(show_id)
-			_:
-				clip_t = minf(.15 + t * 1.12, clip.length)
-				if t >= .33 and t - dt < .33: stomp.emit(.7)
-	if down or _pressed(br, p) or _off(br, p) > 1.6: _watch(br, .1)
-	elif t >= length: _watch(br, .35 if calm <= 0.0 else -1.0)
+	_display(show_id, t, length, dt)
+	var waits: bool = down or BullMoves.busy(br)
+	if waits:
+		calm = 0.0
+		if br.b.distance_to(p) < 175.0 or t >= length: _go(br, "prowl")
+	elif _pressed(br, p): _strike_now(br, p)
+	elif _off(br, p) > 1.6: _watch(br, .1)
+	elif t >= length: _watch(br, .3 if calm <= 0.0 else -1.0)
+
+# Paw, root, stomp, toss, shift of weight: s seconds into it, whole seconds long.
+func _display(id: String, s: float, whole: float, dt: float) -> void:
+	var left := show_side > 0.0
+	clip_w = 1.0
+	clip_legs = id in ["paw", "stomp"]
+	leg_k = show_k
+	match id:
+		"paw":
+			# One stroke in, the middle part as often as he wants, one stroke out.
+			clip = clips().pawing_m if left else clips().pawing
+			var x := s * _paw_rate()
+			var loops := .29 * (show_n - 1)
+			var was := clip_t
+			clip_t = x if x < .21 else .21 + fmod(x - .21, .29) if x < .21 + loops else x - loops
+			clip_t = minf(clip_t, clip.length)
+			for beat in [.36, .63]:
+				if clip_t >= beat and was < beat: dirt.emit("paw_m" if left else "paw")
+		"root":
+			clip = clips().rooting
+			clip_t = .175 * smoothstep(0.0, .25, s) * (1.0 - smoothstep(whole - .2, whole, s))
+			if fmod(s, .16) < dt and s > .22 and s < whole - .1: dirt.emit("root")
+		"stomp":
+			clip = clips().stomp if left else clips().stomp_right
+			clip_t = minf(.15 + s * 1.12, clip.length)
+			if s >= .33 and s - dt < .33: stomp.emit(.6 * show_k)
+
+# The man comes in while he paws or roots: he goes at him at once, out of that pose.
+func _strike_now(br, p: Vector2) -> void:
+	calm = 0.0
+	var d: float = br.b.distance_to(p)
+	if _off(br, p) > .95: _whip(br, p)
+	elif d < float(cfg.space.hook) + 20.0 and rage.last != "hook": _hook(br, p)
+	elif t > .45 and _off(br, p) < .5: _charge_now(br)      # the display was the warning
+	else:
+		tell_id = "on"
+		tell_from = show_id
+		_go(br, "tell", maxf(.2, .45 - t) if t > .1 else .45)
 
 # While the man lies on the sand: he goes clear, turns, and threatens. He never attacks a fallen man.
+# The man does not lie where the hooves will come down.
+func _clear(br, p: Vector2) -> bool:
+	var rel: Vector2 = p - br.b
+	return rel.length() > 200.0 or rel.length() > 180.0 and rel.dot(br.hv()) < -60.0
+
 func _prowl_tick(br, dt: float, p: Vector2, down: bool) -> void:
+	if t <= dt * 1.5:
+		away_side = 0.0
+		up_t = 0.0
+	if owed and _clear(br, p) and (down or BullMoves.busy(br)):
+		_buck(br, true)
+		return
 	var d: float = br.b.distance_to(p)
 	var off := _off(br, p)
 	if d < 200.0:
-		var out: Vector2 = br.b + (br.b - p).normalized() * 120.0
-		if not ROOM.grow(-20).has_point(out): out = br.b + (ROOM.get_center() - br.b).normalized() * 120.0
-		if (out - p).length() < d: out = br.b + (out - br.b).rotated(.9)
-		var turned := _face(br, (out - br.b).angle(), 2.6, dt)
-		_speed(2.4 if turned < 1.2 else 1.0, dt)
+		# Past him, never over him. The hooves sweep 65 px round his middle when he turns.
+		var rel: Vector2 = p - br.b
+		var fwd: float = rel.dot(br.hv())
+		var beside: float = rel.cross(br.hv())
+		var ahead: bool = fwd > -20.0 and absf(beside) < 52.0
+		if ahead and fwd < 125.0:
+			_ease_turn(dt)
+			_speed(-1.4 if _rail(br.b, -br.hv()) > 1.0 else 0.0, dt, 5.0)
+		elif not ahead and d < 105.0 and _rail(br.b, br.hv()) < 1.3:
+			# The rail in front and the man at his feet: no turn here. Back along him, or wait for him to get up.
+			_ease_turn(dt)
+			_speed(-1.2 if absf(beside) >= 52.0 and _rail(br.b, -br.hv()) > 1.0 else 0.0, dt, 5.0)
+		elif ahead or _rail(br.b, br.hv()) < 1.3:
+			# Round, away from him, on the spot.
+			if away_side == 0.0:
+				away_side = signf(beside) if beside != 0.0 else 1.0
+				if not ahead: away_side = signf(angle_difference(br.h, (ROOM.get_center() - br.b).angle()))
+			_face(br, br.h + away_side * 1.2, 2.4, dt)
+			_speed(0.0, dt)
+		else:
+			_ease_turn(dt)
+			_speed(2.6, dt)
 	else:
 		_face(br, (p - br.b).angle(), 2.6, dt)
 		_speed(0.0 if off < 1.2 else 1.0, dt)
+		if off < .5 and run < .2 and d > 190.0 and t > .3 and (down or BullMoves.busy(br)):
+			_show(br)      # he waits, and he shows what he thinks
+			return
 	# He gives a man who gets up room and time before he comes again.
-	if not down and not BullMoves.busy(br) and (d > 190.0 or t > 5.0): _watch(br, .6)
+	up_t = up_t + dt if not down and not BullMoves.busy(br) else 0.0
+	if up_t > 0.0 and (d > 190.0 or up_t > .8): _watch(br, .6)
 
 # ---------------------------------------------------------------- the charge
 
@@ -391,7 +504,20 @@ func _tell(br, fresh: bool) -> void:
 	var s: float = cfg.charge.tell if fresh else cfg.charge.next
 	if attacks < 2: s *= float(cfg.charge.first)
 	if easy: s *= float(cfg.lesson.tell)
+	# He loads in another way each time: a scrape, a stamp, a toss, horns in the soil.
+	tell_from = rage.last
+	var ids: Array = rage.choice(TELLS)
+	if rage.last in ["charge", "low"]: ids = ids.filter(func(x): return x != "low")
+	if absf(angle_difference(br.h, (man - br.b).angle())) > (.8 if rage.overdue() != "" else .4): ids = ids.filter(func(x): return x in ["low", "toss"]) + (["toss"] if rage.last != "toss" else ["low"])      # he still turns: all four hooves are busy
+	tell_id = rage.pick(ids, rng)
+	rage.did(tell_id)
+	show_side = rage.other_side(rng)
+	show_k = lerpf(.8, 1.1, rage.value)
+	show_n = 1
 	_go(br, "tell", s)
+
+var tell_id := "low"
+var tell_from := ""
 
 func _tell_tick(br, dt: float, p: Vector2, down: bool) -> void:
 	if down:
@@ -400,20 +526,28 @@ func _tell_tick(br, dt: float, p: Vector2, down: bool) -> void:
 	# Low and loaded. When the man comes in, he walks at him with the horns down.
 	_speed(1.3 if _comes(br, p) and br.b.distance_to(p) > float(cfg.space.hook) else 0.0, dt)
 	_face(br, (_meet(br, .5) - br.b).angle(), 2.8 if t < length * .75 else 1.0, dt)
-	if t < length * .7 and _guard(br, dt, p): return
+	if t < length * .7:
+		if _guard(br, dt, p): return
+		if rage.last != "hook" and tell_from != "hook" and br.b.distance_to(p) < float(cfg.space.hook) and _off(br, p) <= .95 and hook_wait <= 0.0:
+			_hook(br, p)
+			return
+	if tell_id in ["paw", "root", "stomp"]: _display(tell_id, t * (.40 / length if tell_id == "paw" else 1.0), length, dt)
 	if t >= length:
 		if _off(br, p) > .9: _whip(br, p)
-		else:
-			attacks += 1
-			br.charges += 1
-			struck = false
-			baited = false
-			_go(br, "launch", 1.2)
-			clip_t = .30
-			br.events.append("dust_burst")
+		else: _charge_now(br)
+
+func _charge_now(br) -> void:
+	attacks += 1
+	br.charges += 1
+	struck = false
+	baited = false
+	rage.did("charge")
+	_go(br, "launch", 1.2)
+	clip_t = .30
+	br.events.append("dust_burst")
 
 func _top(br) -> float:
-	return minf(8.6, float(cfg.charge.speed) * br.speed_mult) * (float(cfg.lesson.speed) if easy else 1.0)
+	return (float(cfg.power.speed) if boost else minf(8.6, float(cfg.charge.speed) * br.speed_mult)) * (float(cfg.lesson.speed) if easy else 1.0)
 
 func _aim(br, dt: float) -> void:
 	aim_at = _meet(br, float(cfg.charge.lead))
@@ -425,7 +559,7 @@ func _launch_tick(br, dt: float, p: Vector2, _down: bool) -> void:
 	clip_w = .55 * (1.0 - smoothstep(.35, .6, t))
 	clip_t = minf(1.0, .30 + t * 1.1)
 	# The push grows in the first tenth of a second and fades as he nears full speed.
-	var push: float = float(cfg.body.start) * smoothstep(-.05, .10, t) * lerpf(1.0, .7, run / _top(br))
+	var push: float = float(cfg.power.start if boost else cfg.body.start) * smoothstep(-.05, .10, t) * lerpf(1.0, .7, run / _top(br))
 	_speed(_top(br), dt, maxf(push, .1))
 	_aim(br, dt)
 	live = t > .12 and not struck
@@ -439,6 +573,9 @@ func _charge_tick(br, dt: float, p: Vector2, _down: bool) -> void:
 
 # He is past the man, or the rail comes too near.
 func _passed(br, p: Vector2) -> bool:
+	if struck:
+		_brake(br, false)      # he hit him: straight on and stop
+		return true
 	var rel: Vector2 = p - br.b
 	var hv: Vector2 = br.hv()
 	if rel.dot(hv) < 12.0:
@@ -453,6 +590,8 @@ func _passed(br, p: Vector2) -> bool:
 func _brake(br, was_baited: bool) -> void:
 	# The hump opens only when he made the bull miss: a dodge from the line of the charge.
 	baited = was_baited and not struck and dodged < late()
+	boost = false
+	if baited: rage.gain("miss")
 	var stop := run / float(cfg.body.brake)
 	if baited: _open_for(stop)
 	_go(br, "brake", stop + float(cfg.open.after))
@@ -476,11 +615,13 @@ func _brake_tick(br, dt: float, p: Vector2, down: bool) -> void:
 		_open_for(run / float(cfg.body.brake))
 		length = t + open
 	if down and run < 2.6:
-		# The man lies on the sand: he trots on and clear of him, no turn over his body.
-		_go(br, "prowl")
+		# He threw him. He trots on and clear of him and bucks.
+		owed = struck
+		if struck and _clear(br, p): _buck(br, true)
+		else: _go(br, "prowl")
 		return
 	# Once the speed is off he begins to come round, unless the hump is open.
-	if run < 3.0 and open <= 0.0 and not leaping: _face(br, (p - br.b).angle(), float(cfg.body.turn), dt)
+	if run < 3.0 and open <= 0.0 and not leaping and not down: _face(br, (p - br.b).angle(), float(cfg.body.turn), dt)
 	else: _ease_turn(dt)
 	if t >= length and open <= 0.0 and not leaping: _next(br, p)
 
@@ -497,14 +638,15 @@ func _next(br, p: Vector2) -> void:
 	else: _come_again(br, p)
 
 func _come_again(br, p: Vector2) -> void:
-	if br.b.distance_to(p) < float(cfg.space.hook) + 15.0 and _off(br, p) < 1.0: _hook(br, p)
+	if br.b.distance_to(p) < float(cfg.space.hook) + 15.0 and _off(br, p) < 1.0 and rage.last != "hook": _hook(br, p)
+	elif rage.full() and off_ok(br, p): _burst(br, p)
 	elif again > 0:
 		again -= 1
 		_tell(br, false)
 	else:
 		if attacks > 1 and (chain > 1 or rng.randf() < float(cfg.watch.calm_chance)):
 			calm = _span(cfg.watch.calm)
-			last_show = ""
+			paced = false
 		chain = 0
 		_watch(br, .05 if _pressed(br, p) else -1.0)
 
@@ -526,7 +668,146 @@ func _whip_tick(br, dt: float, p: Vector2, down: bool) -> void:
 	_face(br, (_meet(br, .5) - br.b).angle(), float(cfg.body.turn), dt)
 	if off < .45 or t >= length:
 		if down or BullMoves.busy(br): _go(br, "prowl")
+		elif rage.full(): _burst(br, p)
 		else: _come_again(br, p)
+
+# ---------------------------------------------------------------- full rage
+
+# Full rage with the man close: no more turning and guarding.
+func _burst(br, p: Vector2) -> void:
+	if rage.warned(): _power(br, p)
+	else: _tell(br, true)
+
+func _power(br, _p: Vector2) -> void:
+	calm = 0.0
+	if rage.next_power() == "rear": _rear(br)
+	else: _buck(br, false)
+
+# Up on the hind legs over the man, a crash on both forehooves, and out of that the hardest charge he has.
+func _rear(br) -> void:
+	show_k = rng.randf_range(.8, 1.2)
+	show_side = rage.other_side(rng)
+	struck = false
+	rage.did("rear")
+	rage.spend("rear")
+	_go(br, "rear", UP + .26 + .16 * show_k + FALL + .12)
+
+const UP := .52
+const FALL := .24
+func _rear_tick(br, dt: float, p: Vector2, down: bool) -> void:
+	var top := length - FALL - .12          # he starts to fall
+	clip = clips().rear
+	clip_w = 1.0
+	clip_legs = true
+	leg_k = 1.0
+	if t < UP: clip_t = lerpf(.22, .92, smoothstep(0.0, 1.0, t / UP))
+	elif t < top: clip_t = lerpf(.92, 1.03, (t - UP) / (top - UP))
+	else: clip_t = lerpf(1.03, 1.48, pow(minf(1.0, (t - top) / FALL), 1.6))
+	_speed(1.6 if t > top - .05 and t < top + FALL else 0.0, dt, 12.0)
+	_face(br, (p - br.b).angle(), 1.1 if t < top else 0.0, dt)
+	live = not struck and t > top + .08 and t < top + FALL + .04
+	var land := top + FALL * .9
+	if t >= land and t - dt < land:
+		stomp.emit(1.0)
+		hoof.emit(0, 1.0)
+		hoof.emit(1, 1.0)
+	if t >= length:
+		if down or BullMoves.busy(br): _go(br, "prowl")
+		elif _off(br, p) > .9: _whip(br, p)
+		else:
+			boost = true
+			_charge_now(br)
+
+# A chain of bucks. Each one has its own strength, twist and pace.
+func _buck(br, won: bool) -> void:
+	var n := rng.randi_range(2, 4)
+	bucks.clear()
+	for i in n:
+		var k := rng.randf_range(.75, 1.05) + .12 * i
+		bucks.append([rng.randf_range(.54, .66), rng.randf_range(.5, 1.7) * (1.0 if i % 2 == 0 else -1.0) * rage.side, k])
+	owed = false
+	buck_i = 0
+	buck_t = 0.0
+	struck = false
+	if rage.last != "buck": rage.did("buck")      # else the chain of the hold goes on
+	rage.spend("thrown" if won else "buck")
+	var s := .1
+	for q in bucks: s += q[0]
+	_go(br, "buck", s)
+
+const RISE := .34                # share of a buck in which the forehand goes up
+func _buck_tick(br, dt: float, p: Vector2, down: bool) -> void:
+	buck_t += dt
+	if buck_i < bucks.size() and buck_t >= bucks[buck_i][0]:
+		buck_t -= bucks[buck_i][0]
+		buck_i += 1
+	clip_w = 1.0
+	clip_legs = true
+	live = false
+	if down and not _clear(br, p) and buck_i < bucks.size() and buck_t <= dt:
+		_go(br, "prowl")
+		return
+	if buck_i >= bucks.size():
+		clip = null
+		clip_legs = false
+		_ease_turn(dt)
+		_speed(0.0, dt)
+	else:
+		var q: Array = bucks[buck_i]
+		var u: float = buck_t / q[0]
+		var was: float = u - dt / q[0]
+		leg_k = q[2]
+		if u < RISE:
+			clip = clips().rear
+			clip_t = lerpf(.38, .72, u / RISE)
+		else:
+			var x := (u - RISE) / (1.0 - RISE)
+			clip = clips().buck
+			clip_t = lerpf(.30, .80, x)
+			live = not struck and x > .2 and x < .6
+			if was < RISE + .1 and u >= RISE + .1:
+				stomp.emit(.7 * q[2])
+				hoof.emit(0, .9)
+				hoof.emit(1, .9)
+			if was < .96 and u >= .96:
+				hoof.emit(2, .9)
+				hoof.emit(3, .9)
+		# He travels and turns in the leap. He lands on still hooves.
+		var air := u > .10 and u < RISE - .02
+		turn = move_toward(turn, q[1] * 1.7 if air else 0.0, float(cfg.body.spin) * dt)
+		_speed(2.4 if air else 0.0, dt, 14.0)
+	if t >= length:
+		if down or BullMoves.busy(br): _go(br, "prowl")
+		elif _off(br, p) > .5: _whip(br, p)
+		else: _come_again(br, p)
+
+## He threw the man off his back: the bucking goes straight on.
+func threw(br) -> void:
+	run = clampf(br.spd / PX, 0.0, 3.0)
+	slip = 0.0
+	turn = clampf(br.omega, -2.0, 2.0)
+	hips = br.h
+	open = 0.0
+	again = 0
+	chain = 0
+	calm = 0.0
+	last_p = Vector2.INF
+	seen.clear()
+	owed = true
+	_go(br, "prowl")
+
+## The man held him to the end. He is beaten: head low, heavy breath, he walks off.
+func beaten(br) -> void:
+	threw(br)
+	rage.value = .6
+	_go(br, "spent", 60.0)
+
+func _spent_tick(br, dt: float, p: Vector2, _down: bool) -> void:
+	var to: Vector2 = ROOM.get_center() + Vector2(150, 0).rotated(time * .35) - br.b
+	var away: Vector2 = br.b - p
+	var want: float = to.angle() if away.length() > 130.0 else br.h
+	_face(br, want, .8, dt)
+	_speed(1.1, dt)
 
 # ---------------------------------------------------------------- horns and hooves at close range
 
@@ -534,6 +815,7 @@ func _hook(br, p: Vector2) -> void:
 	man_side = _side(br, p)
 	struck = false
 	attacks += 1
+	rage.did("hook")
 	var c: Dictionary = cfg.hook
 	_go(br, "hook", float(c.tell) * (float(cfg.lesson.tell) if easy else 1.0) + float(c.strike) + float(c.rest))
 
@@ -572,6 +854,7 @@ func _kick(br, p: Vector2) -> void:
 	struck = false
 	attacks += 1
 	kick_wait = float(cfg.kick.wait)
+	rage.did("kick")
 	_go(br, "kick", 1.0)
 
 func _kick_tick(br, dt: float, p: Vector2, _down: bool) -> void:
@@ -589,17 +872,18 @@ func refuse(br, p: Vector2) -> void:
 	if br.b.distance_to(p) > 200.0:
 		fuse = minf(fuse, .15)
 		return
-	if act in ["launch", "charge", "hook", "kick", "prowl"] or run > 2.0: return
+	if act in ["launch", "charge", "hook", "kick", "prowl", "rear", "buck"] or run > 2.0 or act == "tell" and rage.full(): return
 	man_side = _side(br, p)
 	_go(br, "swing", float(cfg.swing.len))
 
 func _swing_tick(br, dt: float, p: Vector2, down: bool) -> void:
 	run = move_toward(run, 0.0, float(cfg.body.brake) * dt)
-	slip = move_toward(slip, -man_side * float(cfg.swing.speed) if t < length * .6 else 0.0, float(cfg.body.side) * dt)
+	slip = move_toward(slip, -man_side * float(cfg.swing.speed) if t < length * .6 and run > -.2 else 0.0, float(cfg.body.side) * dt)
 	_face(br, (p - br.b).angle(), float(cfg.body.turn), dt)
 	if t >= length:
 		if down: _go(br, "prowl")
-		elif br.b.distance_to(p) < float(cfg.space.hook) + 30.0 and _off(br, p) < 1.0: _hook(br, p)
+		elif rage.full() and off_ok(br, p): _burst(br, p)
+		elif br.b.distance_to(p) < float(cfg.space.hook) + 30.0 and _off(br, p) < 1.0 and rage.last != "hook": _hook(br, p)
 		else: _whip(br, p)
 
 ## Do the horns or the hoof reach him in this tick? The arena also asks for a visible touch.
@@ -611,6 +895,8 @@ func hits(br, p: Vector2) -> bool:
 	match act:
 		"launch", "charge", "brake": return f > 5.0 and f < 98.0 and absf(l) < 40.0
 		"hook": return f > 15.0 and f < 108.0 and absf(l) < 62.0
+		"rear": return f > 15.0 and f < 112.0 and absf(l) < 46.0
+		"buck": return f < -35.0 and f > -118.0 and absf(l) < 40.0
 		"kick": return f < -35.0 and f > -128.0 and l * man_side > -16.0 and absf(l) < 50.0
 	return false
 
@@ -628,6 +914,10 @@ func _shape(br, dt: float, p: Vector2) -> void:
 	var tip := 0.0
 	var to_shift := 0.0
 	var to_sink := Vector2.ZERO
+	var to_rise := 0.0
+	var to_hop := 0.0
+	var to_sway := 0.0
+	var firm := 9.0
 	var low := .2
 	var fast := 11.0
 	var look := clampf(-angle_difference(br.h, (p - br.b).angle()), -1.0, 1.0)      # model space: + is his left
@@ -637,13 +927,29 @@ func _shape(br, dt: float, p: Vector2) -> void:
 			to = Vector3(look * .55, .08, 0)
 			to_bend = look * .12
 		"show":
+			firm = 12.0
 			match show_id:
-				"root": to = Vector3(.55 * sin(t * 13.0), -.10, .2 * sin(t * 13.0)) * smoothstep(.15, .3, t) * (1.0 - smoothstep(length - .3, length, t))
+				"root":
+					# Down on his forehand, horns in the soil. He ploughs to both sides and rips up.
+					var in_it := smoothstep(.05, .32, t) * (1.0 - smoothstep(length - .22, length, t))
+					var way := sin(t * 9.0 * lerpf(.85, 1.15, show_k - .4)) * show_side
+					to = Vector3(.50 * way, .62 - .22 * absf(way), .34 * way) * in_it
+					to_sink = Vector2(.02, .0) * in_it
+					to_bend = .10 * way * in_it
+					low = 1.0
+					fast = 14.0
 				"toss":
 					var s := sin(u * TAU * 1.5)
-					to = Vector3(.45 * sin(u * TAU), .75 * maxf(0.0, s) - .65 * maxf(0.0, -s), .3 * sin(u * TAU))
+					to = Vector3(.45 * sin(u * TAU) * show_side, .75 * maxf(0.0, s) - .65 * maxf(0.0, -s), .3 * sin(u * TAU) * show_side) * show_k
 					fast = 18.0
-				_: to = Vector3(look * .3, .1, 0)
+				"sway":
+					# From one foreleg to the other, his eye on the man.
+					var s := sin(u * TAU) * show_side
+					to = Vector3(look * .5 - .22 * s, .16 + .12 * absf(s), .12 * s)
+					to_sway = .075 * s
+					to_bend = -.10 * s
+					firm = 6.0
+				_: to = Vector3(look * .3, .25, 0)
 		"tell":
 			# Head down, weight back on the haunches. Low and still: the clearest sign he gives.
 			to = Vector3(look * .3, .85, 0) * smoothstep(0.0, .5, u)
@@ -652,6 +958,46 @@ func _shape(br, dt: float, p: Vector2) -> void:
 			to_sink = Vector2(.02, .07) * smoothstep(.1, .8, u)
 			low = 1.0
 			fast = 14.0
+			var early := 1.0 - smoothstep(.45, .75, u)
+			match tell_id:
+				"root":
+					var way := sin(t * 15.0) * show_side
+					to = to + Vector3(.45 * way, .1, .3 * way) * early
+					to_sink.x += .09 * smoothstep(0.0, .3, u) * early
+				"toss": to = Vector3(.4 * show_side * sin(u * PI * 1.6), lerpf(.85, -.55, early * sin(minf(1.0, u * 2.0) * PI)), .3 * show_side * early)
+		"spent": to = Vector3(.08 * sin(t * 1.7), .55 + .08 * sin(t * 4.2), 0)
+		"rear":
+			var top := length - FALL - .12
+			var h := smoothstep(.05, UP, t) * (1.0 - smoothstep(top, top + FALL * .9, t))
+			tip = -(.16 + .16 * show_k) * h
+			to_rise = (.18 + .22 * show_k) * h
+			to_shift = -.10 * h
+			# He gathers low first, then the head goes up and back, and comes down with the horns.
+			to = Vector3(look * .3, .55 * (1.0 - smoothstep(.1, .3, t)) - .35 * h + .7 * smoothstep(top, top + FALL, t), .12 * show_side * sin(t * 9.0) * h)
+			to_sink.y = .10 * (1.0 - smoothstep(.0, .25, t)) + .14 * smoothstep(top + FALL * .8, length, t)
+			to_sink.x = .16 * smoothstep(top + FALL * .8, top + FALL, t)
+			low = .9
+			fast = 15.0
+			firm = 22.0
+		"buck":
+			if buck_i < bucks.size():
+				var q: Array = bucks[buck_i]
+				var w: float = buck_t / q[0]
+				var k: float = q[2]
+				var way := signf(q[1])
+				if w < RISE:
+					tip = -.20 * k
+					to_rise = .10 * k
+					to = Vector3(.3 * way, -.25, .1 * way)
+				else:
+					var x := (w - RISE) / (1.0 - RISE)
+					tip = .30 * k * sin(PI * clampf(x * 1.35, 0.0, 1.0))
+					to = Vector3(-.5 * way, .85 * sin(PI * clampf(x * 1.2, 0.0, 1.0)), -.3 * way) * k
+					to_bend = .16 * way * k
+				to_hop = .13 * k * maxf(0.0, sin(PI * clampf((w - .2) / .36, 0.0, 1.0)))
+			fast = 18.0
+			firm = 24.0
+			low = .7
 		"launch", "charge":
 			to.y = .42 if br.b.distance_to(p) > 110.0 else .62
 			low = .8
@@ -678,9 +1024,18 @@ func _shape(br, dt: float, p: Vector2) -> void:
 		"swing":
 			to = Vector3(look * 1.0, .45, 0)
 			to_bend = look * .2
+	if act in ["watch", "tell", "prowl"] and run < .5:
+		# He is never a statue: his weight goes from leg to leg, faster with his rage.
+		beat += dt * lerpf(4.2, 7.0, rage.value)
+		to_sway += .055 * sin(beat)
+		to.z += .05 * sin(beat)
+		to.x += .07 * sin(beat * .5)
 	neck = neck.lerp(to, 1.0 - exp(-dt * fast))
 	bend = lerpf(bend, to_bend, 1.0 - exp(-dt * 9.0))
 	pitch = lerpf(pitch, tip, 1.0 - exp(-dt * 16.0))
 	threat = move_toward(threat, low, dt * 4.0)
-	shift = lerpf(shift, to_shift, 1.0 - exp(-dt * 9.0))
-	sink = sink.lerp(to_sink, 1.0 - exp(-dt * 9.0))
+	shift = lerpf(shift, to_shift, 1.0 - exp(-dt * firm))
+	sink = sink.lerp(to_sink, 1.0 - exp(-dt * firm))
+	sway = lerpf(sway, to_sway, 1.0 - exp(-dt * firm))
+	rise = lerpf(rise, to_rise, 1.0 - exp(-dt * firm))
+	hop = lerpf(hop, to_hop, 1.0 - exp(-dt * 40.0))

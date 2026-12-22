@@ -6,7 +6,7 @@
   },
   "watch": {
     "notes": "fuse: how long he watches before he attacks. A man who stands still or runs away burns it faster by 'provoke'. show: distance from which he paws, roots, stomps or tosses his head. calm: the pause between some attacks, he circles, paws and stares.",
-    "fuse": [0.5, 1.2], "provoke": 0.8, "show": 240.0, "stalk": 260.0, "stalk_speed": 1.7, "chase_speed": 3.6,
+    "fuse": [0.4, 1.0], "provoke": 0.8, "show": 240.0, "stalk": 260.0, "stalk_speed": 1.7, "chase_speed": 3.6,
     "calm": [2.0, 4.0], "calm_chance": 0.5, "circle_speed": 1.5, "circle": 240.0
   },
   "space": {
@@ -23,6 +23,10 @@
   },
   "hook": { "tell": 0.45, "strike": 0.26, "rest": 0.55, "lunge": 3.4, "wait": 0.05 },
   "kick": { "tell": 0.44, "wait": 1.6 },
+  "power": {
+    "notes": "the charge out of a rear: top speed m/s, start m/s2",
+    "speed": 9.3, "start": 15.2
+  },
   "swing": { "len": 0.45, "speed": 1.5 },
   "lesson": { "tell": 1.4, "speed": 0.85, "open": 1.25 }
 }

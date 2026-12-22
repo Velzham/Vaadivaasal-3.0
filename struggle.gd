@@ -14,13 +14,14 @@ signal stomp(power: float)                   # the bull lands or stops hard
 
 const PX := 50.0
 const SIZE := 1.49                           # rig metres to arena metres
+const HIND := .85                            # m from his middle back to the hind hooves
 const LEGS := ["fN", "fF", "hN", "hF"]
 var ROOM := Rect2(100, 62, 700, 366)         # px the bull keeps to while held
 var open_side := false:                      # in a bout he may drag the man out over the line
 	set(on):
 		open_side = on
 		ROOM.size.x = 850.0 if on else 700.0
-const NAMES := {"burst": "stop", "whip": "twist", "spin": "spin", "buck": "buck", "hook": "hook", "scoop": "scoop", "trot": ""}
+const NAMES := {"burst": "stop", "whip": "twist", "spin": "spin", "buck": "buck", "hook": "hook", "scoop": "scoop", "rear": "rear", "trot": ""}
 
 static var _clips := {}
 static func clips() -> Dictionary:
@@ -42,7 +43,9 @@ var log := []                    # moves of this hold, for tests
 
 # --- 1. the bull ------------------------------------------------------------------------
 
-var move := ""                   # burst, whip, spin, buck, hook, scoop, trot
+var rage := Rage.new()           # hidden, shared with the duel. Full: a rear or a chain of bucks
+var powers := 0                  # power moves in this hold: each one is stronger
+var move := ""                   # burst, whip, spin, hook, scoop, trot; at full rage buck, rear
 var queue := []                  # segments of the present move
 var seg := {}
 var seg_t := 0.0
@@ -97,6 +100,8 @@ func begin(heading_side: float, speed: Vector2, seed_v := -1) -> void:
 	lazy = 0.0
 	aim_h = INF
 	last_move = ""
+	powers = 0
+	rage.value = clampf(rage.value, rage.cfg.hold_start[0], rage.cfg.hold_start[1])      # one ordinary move, then the first power move
 	grip = 1.0
 	arms = 1.0
 	spent = false
@@ -140,12 +145,25 @@ func _build(id: String, dir: float) -> Array:
 			return [{"clip": "", "len": .34 / k, "back": dir, "k": k}, _clip("rear", .36, .74, k * 1.05, {"heave": dir}), {"clip": "", "len": .2, "trot": 2.6}]
 		"buck":
 			var out := []
-			for i in 2:
+			var f := force()
+			var n := 2 if f < 1.05 else rng.randi_range(2, 3)
+			for i in n:
 				var kk := k * rng.randf_range(.92, 1.12)
-				out.append(_clip("rear", .38, .66, kk * 1.45, {"rise": true, "yaw": rng.randf_range(-.9, .9)}))
-				out.append(_clip("buck", .34, .92, kk * 1.45, {"kick": true, "yaw": rng.randf_range(-1.5, 1.5)}))
+				var p := f * rng.randf_range(.85, 1.1)
+				out.append(_clip("rear", .38, .66, kk * 1.45, {"rise": p, "yaw": rng.randf_range(-.9, .9)}))
+				out.append(_clip("buck", .34, .92, kk * 1.45, {"kick": p, "yaw": rng.randf_range(-1.5, 1.5)}))
 			return out
+		"rear":
+			# Up on the hind legs with the man on him, and down with all his weight.
+			var p := force() * rng.randf_range(.9, 1.1)
+			var yaw := rng.randf_range(-.7, .7)
+			return [_clip("rear", .30, .98, k * 1.35, {"tower": p, "yaw": yaw}), _clip("rear", .98, 1.44, k * 1.75, {"crash": p, "yaw": yaw}), {"clip": "", "len": .2, "trot": 2.2}]
 	return [{"clip": "", "len": .4, "trot": 2.4}]
+
+# Strength of a power move, about 0.8 to 1.4.
+func force() -> float:
+	var c: Dictionary = rage.cfg.hold_power
+	return minf(float(c.most), float(c.first) + float(c.more) * powers) * (.85 if lesson > 0 else 1.0)
 
 # Speed over the ground (forward, left) and turn that a segment asks for at time t of it.
 func _drive(s: Dictionary, t: float, dt: float, at: Vector2, h: float) -> Vector3:
@@ -161,6 +179,8 @@ func _drive(s: Dictionary, t: float, dt: float, at: Vector2, h: float) -> Vector
 		return Vector3(fwd, lat, w) if s.clip == "lr" else Vector3(fwd, -lat, -w)
 	if s.has("rise"): return Vector3(1.5 + 1.3 * u, 0, s.yaw)
 	if s.has("kick"): return Vector3(2.8 * (1.0 - smoothstep(.12, .42, u)) + .5, 0, s.yaw * (1.0 - u))
+	if s.has("tower"): return Vector3(0, -HIND * s.yaw * u, s.yaw * u)      # he turns about the hind hooves
+	if s.has("crash"): return Vector3(2.0 * sin(PI * minf(1.0, u * 1.2)), 0, s.yaw * (1.0 - u))
 	if s.has("heave"): return Vector3(2.4 * sin(PI * u), 0, s.heave * 1.2)
 	if s.has("spin"):
 		# It surges and stalls. It steps round a small circle, it does not turn on the spot.
@@ -172,7 +192,8 @@ func _drive(s: Dictionary, t: float, dt: float, at: Vector2, h: float) -> Vector
 	# He lines up on a screen direction, so that the next push is a clear left, right, up or down.
 	# Close to the rail he comes round faster, so that he never stalls against it.
 	var tight := 3.6 if not ROOM.has_point(at + Vector2(cos(h), sin(h)) * 70.0) else 2.0
-	return Vector3(s.trot, 0, clampf(wrapf(aim_h - h, -PI, PI) * 4.0, -tight, tight))
+	var walk: float = s.trot if not s.has("tell") or Rect2(90, BullBrain.Y_MIN, 755, BullBrain.Y_MAX - BullBrain.Y_MIN).grow(-3).has_point(at + Vector2(cos(h), sin(h)) * 6.0) else -1.1      # at the rail he gathers backwards
+	return Vector3(walk, 0, clampf(wrapf(aim_h - h, -PI, PI) * 4.0, -tight, tight))
 
 # The next line: one of the four screen directions, with room ahead, not far from where he looks now.
 func _aim(b: Vector2, h: float) -> float:
@@ -235,10 +256,12 @@ func _choose(b: Vector2, h: float) -> void:
 	if only == "trot":
 		_take("trot", [{"clip": "", "len": .5, "trot": 2.4}])
 		return
+	var power := rage.full() and only == ""
+	if power: w = {rage.next_power(): 1.0}
 	if only != "": w = {only: 1.0}
 	var tries := []
 	for id in w:
-		if id == last_move: w[id] *= .12
+		if id == last_move and only == "": continue      # never twice in a row
 		var dirs := [side] if id in ["spin", "hook", "scoop"] else [1.0, -1.0]
 		for d in dirs:
 			var segs := _build(id, d)
@@ -264,6 +287,10 @@ func _choose(b: Vector2, h: float) -> void:
 	left -= 1
 	last_move = move
 	log.append(move)
+	rage.did(move)
+	if move in ["buck", "rear"]:
+		powers += 1
+		rage.spend(move)
 
 var last_move := ""
 var only := ""                   # tests ask for one move
@@ -288,6 +315,8 @@ func _next_seg() -> void:
 ## One tick of the bull. Moves brain.b and brain.h and names the move for the rest of the game.
 func bull_tick(br, dt: float) -> void:
 	time += dt
+	rage.now += dt
+	rage.gain("hold", dt * (float(rage.cfg.gain.lesson) if lesson > 0 else 1.0))
 	cut = false
 	if seg.is_empty(): _choose(br.b, br.h)
 	var d := _drive(seg, seg_t, dt, br.b, br.h)
@@ -344,7 +373,7 @@ func _shape(dt: float) -> void:
 	var tip := 0.0
 	var fast := 9.0
 	horns = false
-	var puff := sin(time * lerpf(5.0, 8.5, tired))     # his breath, heavier with each move the man rides
+	var puff := sin(time * lerpf(5.0, 8.5, maxf(tired, rage.value * .8)))     # his breath, heavier with each move the man rides
 	to.y = .30 * tired + .16 * tired * puff
 	to_bend = 0.0
 	var s := -side                      # model space: + turns to the bull's left, he hangs on the right for side +1
@@ -386,13 +415,27 @@ func _shape(dt: float) -> void:
 		to = Vector3(-signf(turn) * .45, .25, 0)
 		to_bend = -signf(turn) * .16
 	elif seg.has("rise"):
-		up = .20 * smoothstep(.35, 1.0, u)
-		tip = -.16 * sin(PI * .5 * u)
+		up = .20 * seg.rise * smoothstep(.35, 1.0, u)
+		tip = -.18 * seg.rise * sin(PI * .5 * u)
 		to.y = -.1
 	elif seg.has("kick"):
-		up = .20 * (1.0 - smoothstep(0.0, .34, u))
-		tip = lerpf(-.16, .0, smoothstep(0, .25, u)) + .20 * sin(PI * clampf((u - .1) / .7, 0, 1))
-		to.y = .5 * sin(PI * u)
+		var kick := sin(PI * clampf((u - .1) / .7, 0, 1))
+		up = .20 * seg.kick * (1.0 - smoothstep(0.0, .34, u)) + .06 * seg.kick * kick
+		tip = lerpf(-.18 * seg.kick, .0, smoothstep(0, .25, u)) + .24 * seg.kick * kick
+		to.y = .6 * seg.kick * sin(PI * u)
+	elif seg.has("tower"):
+		# The hind hooves stay on the sand: the body turns about them.
+		var h := smoothstep(.12, .85, u)
+		tip = .06 * sin(PI * minf(1.0, u * 5.0)) - (.14 + .16 * seg.tower) * h
+		to = Vector3(.25 * sin(seg_t * 11.0), -.45, .15 * sin(seg_t * 11.0)) * h
+		fast = 15.0
+		up = .85 * sin(maxf(0.0, -pitch))
+	elif seg.has("crash"):
+		var fall := pow(u, 1.5)
+		tip = lerpf(-(.14 + .16 * seg.crash), .10 * seg.crash, smoothstep(0.0, .75, fall))
+		to.y = lerpf(-.3, .8 * seg.crash, u)
+		fast = 18.0
+		up = .85 * sin(maxf(0.0, -pitch))
 	elif seg.has("stop"):
 		to.y = .55 * (1.0 - u)
 		tip = .09 * sin(PI * u)
@@ -422,7 +465,13 @@ func _steps(dt: float) -> void:
 		if t0 < seg.len * .9 and t1 >= seg.len * .9:
 			hoof.emit(2, .8)
 			hoof.emit(3, .8)
-	elif seg.has("rise") and t0 <= 0.0:
+	elif seg.has("crash"):
+		var land: float = seg.len * .82
+		if t0 < land and t1 >= land:
+			stomp.emit(1.0)
+			hoof.emit(0, 1.0)
+			hoof.emit(1, 1.0)
+	elif (seg.has("rise") or seg.has("tower")) and t0 <= 0.0:
 		hoof.emit(2, .9)
 		hoof.emit(3, .9)
 
@@ -590,6 +639,7 @@ func _hold_on(dt: float) -> void:
 		var hard := (1.0 - float(cfg.bull.tire_force) * tired) * (float(g.lesson) if lesson > 0 else 1.0)
 		var firm := clamp_w * lerpf(float(g.burnt), 1.0, smoothstep(0.0, .3, arms))
 		# The real force on his hands gives the ups and downs inside the move.
+		if move in ["buck", "rear"]: hard *= lerpf(.8 + .75 * force(), .65, firm)      # his strongest moves find a loose man
 		loss += lerpf(g.bad, g.good, held) * lerpf(1.0, g.clamped, firm) * hard * lerpf(.75, 1.25, clampf((load_g - 1.0) / 3.0, 0.0, 1.0))
 	elif slack <= 0.0 and balance > .5:
 		grip = minf(1.0, grip + float(g.regrip) * dt * (1.0 if phase == "calm" else .4))
@@ -686,9 +736,15 @@ func fall_tick(dt: float, b: Vector2, h: float) -> bool:
 		if down_t > .12: _flank(b, h, 0.0)
 		_sand()
 	for i in 5:
-		at[i].x = clampf(at[i].x, -7.7, 8.1)
-		at[i].z = clampf(at[i].z, -4.8, 4.8)
-		v[i] = (at[i] - old[i]) / dt
+		# No correction may throw him: a body never leaves faster than 9 m/s.
+		v[i] = ((at[i] - old[i]) / dt).limit_length(9.0)
+		at[i] = old[i] + v[i] * dt
+		# The rail stops him. If the bull threw him over it, he slides back in at 3 m/s.
+		for k in [[0, -7.7, 8.1], [2, -4.8, 4.8]]:
+			var over: float = at[i][k[0]] - clampf(at[i][k[0]], k[1], k[2])
+			if over == 0.0: continue
+			at[i][k[0]] -= signf(over) * minf(absf(over), 3.0 * dt + maxf(0.0, v[i][k[0]] * signf(over)) * dt)
+			if v[i][k[0]] * over > 0.0: v[i][k[0]] *= -.15
 		var low: float = [.17, .17, .15, .09, .09][i]
 		if at[i].y <= low + .012:
 			if fell[i].y < -2.2:

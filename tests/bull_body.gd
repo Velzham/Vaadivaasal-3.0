@@ -61,7 +61,7 @@ func hunt():
 	if d.is_open(): missed_at = d.time
 	elif missed_at >= 0.0:
 		if a.fall_t > 0 or a.getup_t > 0 or d.calm > 0.0: missed_at = -1.0
-		elif d.act in ["tell", "hook", "kick", "launch"]:
+		elif d.act in ["tell", "hook", "kick", "launch", "rear", "buck"]:
 			back_t.append(d.time - missed_at)
 			missed_at = -1.0
 	# The man comes in and the bull does nothing at all.
@@ -185,6 +185,7 @@ func watch_bull():
 		side_g.append(absf(acc.cross(way)) / 9.81)
 		long_a.append(acc.dot(way))
 		spin.append(absf(d.turn - h_was) / step)
+		if spin[-1] > 20.0 and OS.get_environment("LIST") != "": print("turn jump %.0f in %s at %.2f s, was %.2f now %.2f, log %s" % [spin[-1], d.act, d.t, h_was, d.turn, d.log.slice(-3)])
 	v_was = d.vel
 	h_was = d.turn
 

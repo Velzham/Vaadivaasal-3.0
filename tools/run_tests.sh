@@ -36,7 +36,7 @@ run_one() {
     arena_rig) fps=60 ;;
     bull_motion_lab) mkdir -p "$OUT/home"; extra_env="HOME=$OUT/home" ;;
     moves) extra_env="MODE=${MODE:-toss}" ;;
-    rig_bull|rig_player|leap) fps=60 ;;
+    rig_bull|rig_player|leap|rage) fps=60 ;;
     rig_catch) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;
     grip) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;
     bull_spin|bull_strikes) fps=30 ;;

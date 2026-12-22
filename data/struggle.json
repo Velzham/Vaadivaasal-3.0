@@ -7,7 +7,7 @@
   "grip": {
     "notes": "Loss in the violent part: bad = no balance, good = full balance. clamped: the share that is left with Space held. burnt: how much of the clamp works with empty arms. slack: loss when he stays loose for lazy_after seconds of violent moves.",
     "bad": 0.58, "good": 0.45, "clamped": 0.55, "burnt": 0.1, "regrip": 0.1,
-    "slack": 0.23, "lazy_after": 0.9, "lesson": 0.8, "horn_hit": 0.12
+    "slack": 0.26, "lazy_after": 0.9, "lesson": 0.8, "horn_hit": 0.12
   },
   "arms": {
     "notes": "The clamp. It empties in 'last' seconds and fills in 'rest' seconds. Once empty it needs 'again' before he can clamp.",
@@ -22,9 +22,9 @@
     "tell": 0.5, "tell_linked": 0.4, "calm": [0.9, 1.15], "chain_from": 4, "chain": 0.5,
     "tire": 0.09, "tire_speed": 0.32, "tire_force": 0.45, "lesson_speed": 0.75,
     "weights": {
-      "beside": {"hook": 2.0, "spin": 2.0, "scoop": 1.4, "burst": 1.6, "buck": 1.4, "whip": 1.6},
-      "back":   {"hook": 0.5, "spin": 0.8, "scoop": 0.6, "burst": 1.4, "buck": 2.6, "whip": 2.6},
-      "braced": {"hook": 1.0, "spin": 1.0, "scoop": 1.0, "burst": 2.6, "buck": 1.8, "whip": 1.8}
+      "beside": {"hook": 2.0, "spin": 2.0, "scoop": 1.4, "burst": 1.6, "whip": 1.6},
+      "back":   {"hook": 0.5, "spin": 0.8, "scoop": 0.6, "burst": 1.4, "whip": 2.6},
+      "braced": {"hook": 1.0, "spin": 1.0, "scoop": 1.0, "burst": 2.6, "whip": 1.8}
     }
   }
 }

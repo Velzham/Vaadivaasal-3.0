@@ -194,7 +194,10 @@ func watch_bull():
 	while log_n < d.log.size():
 		var e: Array = d.log[log_n]
 		if log_n > 0 and d.log[log_n - 1][1] == "tell" and e[1] == "launch":
-			tell_min.charge = minf(tell_min.get("charge", 9.0), e[0] - d.log[log_n - 1][0])
+			# A display that he breaks off is part of the warning.
+			var from := log_n - 1
+			if from > 0 and d.log[from - 1][1] == "show": from -= 1
+			tell_min.charge = minf(tell_min.get("charge", 9.0), e[0] - d.log[from][0])
 			launch_at = e[0]
 		if e[1] in ["hook", "kick"]: tell_min["at_" + e[1]] = e[0]
 		log_n += 1

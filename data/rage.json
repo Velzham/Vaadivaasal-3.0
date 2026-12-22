@@ -1,0 +1,10 @@
+{
+  "notes": "How angry the bull is, 0 to 1. Hidden: the player reads it from the body, the breath and the dust. Gains per second or per event. At 1 a power move comes and spends it.",
+  "start": [0.2, 0.45],
+  "gain": { "time": 0.06, "near": 0.1, "near_px": 260.0, "dodge": 0.14, "miss": 0.08, "hold": 0.27, "lesson": 0.6 },
+  "level": { "rising": 0.35, "high": 0.68 },
+  "due": { "notes": "s in a bout after which a signature move that he has not shown comes first", "paw": 4.0, "root": 9.0, "again": 16.0 },
+  "after": { "rear": 0.05, "buck": 0.1, "thrown": 0.4 },
+  "hold_start": [0.35, 0.5],
+  "hold_power": { "notes": "strength of the power moves in one hold: first, more for each, most", "first": 0.8, "more": 0.15, "most": 1.4 }
+}

@@ -727,7 +727,7 @@ func drive_duel():
   else:hold_pose.carry_over(.2)
   duel_fresh=false
  bull_rig.strike_pose("",brain.mv,1.0)
- bull_rig.preparing_kick=duel.act=="kick" or duel.act=="show"
+ bull_rig.preparing_kick=duel.act in ["kick","show","rear","buck"]
  bull_rig.windup=duel.act=="tell"
  if duel.act=="launch" and duel_was!="launch":bull_rig.kick_off()
  duel_was=duel.act
@@ -735,7 +735,8 @@ func drive_duel():
  bull_rig.yaw_rate=-duel.turn
  bull_rig.hip_yaw=duel.hip_yaw(brain.h)
  bull_rig.accel=Vector3(duel.acc.x,0,duel.acc.y)
- bull_rig.arousal=1.0
+ bull_rig.arousal=.35+.65*duel.rage.value
+ bull_rig.fatigue=.85*duel.rage.value
  bull_rig.gaze_target=veeran.position+Vector3(0,1.1,0)
  bull_rig.attention=1.0
  bull_rig.threat=duel.threat
@@ -748,6 +749,14 @@ func drive_duel():
  duel_body.pitch=duel.pitch
  duel_body.shift=duel.shift
  duel_body.sink=duel.sink
+ duel_body.rise=duel.rise
+ duel_body.hop=duel.hop
+ duel_body.sway=duel.sway
+ duel_body.leg_k=duel.leg_k
+ # In a power move his hooves leave the sand together: no walking steps in between.
+ var mighty:bool=duel.act in ["rear","buck"]
+ duel_body.travel=mighty
+ bull_rig.hold=0.0 if mighty else 1.0
  hold_pose.clip=null
  hold_pose.neck=Vector3.ZERO
  hold_pose.bend=0.0
@@ -763,6 +772,8 @@ func end_duel_body():
  if bull_rig==null or bull_rig.body==null:return
  bull_rig.body=null
  bull_rig.hip_yaw=0.0
+ bull_rig.hold=1.0
+ bull_rig.fatigue=0.0
  bull_rig.P=hold_params
  duel_was=""
 
@@ -822,11 +833,11 @@ func slam_fx(speed:float):
 
 # His breath shows: more often and thicker as he tires.
 var breath_t=0.0
-func hold_breath(dt:float):
+func hold_breath(dt:float,hard:float):
  breath_t-=dt
  if breath_t>0.0:return
- breath_t=lerpf(1.7,.55,struggle.tired)
- vapor.amount_ratio=lerpf(.35,1.0,struggle.tired)
+ breath_t=lerpf(1.7,.55,hard)
+ vapor.amount_ratio=lerpf(.35,1.0,hard)
  kick(vapor,bull_skel.global_transform*bull_skel.get_bone_global_pose(bull_skel.find_bone("head")).origin+hvw*.5)
 
 func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->bool:
@@ -1196,6 +1207,7 @@ func make_ik():
  struggle.hoof.connect(hoof_fx)
  struggle.stomp.connect(stomp_fx)
  struggle.slam.connect(slam_fx)
+ struggle.rage=duel.rage
  duel.hoof.connect(hoof_fx)
  duel.stomp.connect(stomp_fx)
  duel.dirt.connect(dirt_fx)
@@ -1592,7 +1604,7 @@ func _physics_body(dt):
   if outcome=="escaped" and launch_t<=0:
    vel=vel.move_toward(Vector2.ZERO,560.0*dt)
    p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
-  if brain!=null and brain.st=="escape":brain.tick(dt,p,true);b=brain.b
+  if brain!=null and (brain.st=="escape" or brain.duel!=null and duel.act=="spent" and duel.on(brain)):brain.tick(dt,p,true);b=brain.b
   draw_game(Vector2.ZERO)
   return
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
@@ -1656,6 +1668,7 @@ func _physics_body(dt):
  if dash_pressed and cooldown<=0 and dash<=0 and not caught and not leap.active() and fall_t<=0 and getup_t<=0:
   dash=DODGE_T
   duel.dodged=0.0
+  if in_duel():duel.rage.gain("dodge")
   dodges_performed+=1
   cooldown=DODGE_T+dodge_cd
   dodge_buf=0.0
@@ -1766,7 +1779,8 @@ func _physics_body(dt):
   while struggle.jumps>jumps_seen:
    jumps_seen+=1
    if refereed():rules.move_ended("buck",true)
-  hold_breath(dt)
+  hold_breath(dt,maxf(struggle.tired,duel.rage.value))
+ elif in_duel():hold_breath(dt,duel.rage.value)
  b=brain.b
  for ev in brain.events:
   if ev=="skid":kick(burst,bull.position+Vector3(0,.1,0))
@@ -1829,6 +1843,7 @@ func _physics_body(dt):
     score=1
     outcome="won"
     brain.start_calm()
+    if in_duel_bout():duel.beaten(brain)
    elif refereed() and not hold_only and rules.reason in ["time_up","left_zone"]:
     if rules.reason=="time_up":announce("TIME UP","The bull was not held long enough")
     else:announce("OVER THE LINE","The bull is out of the zone")
@@ -1909,6 +1924,8 @@ func step_off(forward:Vector2):
  brain.release()
 
 # The grip is gone. He leaves at once, with the speed and the direction that the bull gave him.
+func in_duel_bout()->bool:return brain.duel!=null and not hold_only
+
 func thrown_off():
  var by_horn:bool=struggle.horns and horn_cd>1.0
  if refereed() and rules.winner=="" and not hold_only and not duel_only:rules.grip_broken()
@@ -1926,7 +1943,8 @@ func thrown_off():
  vel=Vector2(out_v.x,out_v.z)*50.0
  walked=0.0
  BullMoves.rider_down(brain,2.5)
- brain.loom()
+ if in_duel_bout():duel.threw(brain)
+ else:brain.loom()
  if not hold_only:announce("THROWN OFF","%.1f seconds on the hump"%held_for)
 
 func ground_of(at:Vector3)->Vector2:
@@ -2630,7 +2648,7 @@ func duel_hint()->String:
  if not in_duel():return "It guards its hump. Make it charge" if fall_t<=0 and getup_t<=0 else "Get up. It is waiting"
  if leap_ready():return "SPACE now"
  if duel.is_open():return "Its hump is open. Get to it"
- return {"tell":"It loads. Get ready to dodge","launch":"Dodge late","charge":"Dodge late","hook":"Horn hook! Step aside","kick":"Hind kick! Get out from behind","swing":"It guards its hump. Make it miss first","show":"It warns you","prowl":"Get up. It is waiting"}.get(duel.act,"It guards its hump. Make it charge")
+ return {"tell":"It loads. Get ready to dodge","launch":"Dodge late","charge":"Dodge late","hook":"Horn hook! Step aside","kick":"Hind kick! Get out from behind","rear":"It rears! Get clear","buck":"Stay clear of the hooves","swing":"It guards its hump. Make it miss first","show":"It warns you","prowl":"Get up. It is waiting"}.get(duel.act,"It guards its hump. Make it charge")
 
 func tally()->String:
  var c=rules.cfg
@@ -2672,6 +2690,14 @@ func launch_rider(kind:String):
  launch_dur=c.dur*sqrt(strength)
  launch_from=p
  launch_to=(p+away*c.dist*sqrt(strength)+(side*30.0 if kind!="kick" else Vector2.ZERO)).clamp(Vector2(30,0),Vector2(830,490))
+ if in_duel() and kind in ["toss","flick"]:
+  # The horns throw him aside, not onto the bull's own path. To his side of the line, or to the side with room.
+  var n=Vector2(-hv.y,hv.x)
+  var off=(p-b).dot(n)
+  var s=1.0 if off>=0 else -1.0
+  var on=p+away*c.dist*.6*sqrt(strength)
+  if not Rect2(40,10,780,470).has_point(on+n*(s*115.0-off)):s=-s
+  launch_to=(on+n*(s*115.0-off)).clamp(Vector2(30,0),Vector2(830,490))
  launch_t=launch_dur
  fall_t=launch_dur+c.lie
  thrown=kind!="flick"

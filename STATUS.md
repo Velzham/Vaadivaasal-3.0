@@ -25,6 +25,16 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - [x] 6 Mac build: `build/VaadiVaasal.app` on `integration/mac-build`
 - [ ] 7 Bull texture and player face attempts (separate commits, not default)
 
+## Duel stage 6: rage (23 Dec 2026, `veeran/stage6-rage`)
+- One hidden value, 0 to 1 (`rage.gd`, `data/rage.json`), shared by duel and hold. It rises with time, closeness, dodges, misses and the hold. No bar: he shows it by body, breath and dust.
+- LOW stare, circle, sway, stamp. RISING paw, toss. HIGH root, paw. FULL: rear, crash, faster charge (9.3 m/s), or a chain of 2 to 4 bucks. A power move spends the rage.
+- A bout never misses a warning: a paw or root that is due comes first (`Rage.overdue`).
+- Hold: rear and buck come only from full rage, each stronger than the last. The other four moves fill the time.
+- After a throw he goes clear of the man, then bucks. A toss lands the man beside the bull's line. No hoof on a fallen man.
+- Fixed: a throw at the rail sent the man through the ring at 117 m/s (`Struggle.fall_tick`).
+- Test: `tests/rage.gd` (ten bouts; `BOUTS`, `FIRST`). Clip: `build/veeran6_rage.mp4`.
+- PENDING: Vi's visual verdict.
+
 ## Duel stage 5: the bull's body and hunt (23 Dec 2026, `veeran/stage5-body`)
 - Cause of the slide: clips were played with BullRig off, so the hooves were fixed to a body that code moved.
 - BullRig now places every hoof in the whole duel. `bull_body.gd` lays the clips over the trunk and the acting leg, moves the weight, and keeps the joint limits. The rig file is unchanged.
