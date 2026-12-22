@@ -7,6 +7,8 @@ var tracks={}
 var current={}
 var source:Animation
 var sway=0.0
+var head_down=0.0     # rad: the head drops before a buck, a rear or a scoop
+var head_turn=0.0     # rad toward a rising heading: the head leads a spin
 var load_shift=0.0
 var lag=0.0
 var bones={}
@@ -65,6 +67,13 @@ func _process_modification():
 		var pose=sk.get_bone_global_pose(id)
 		pose.basis=pose.basis.rotated(Vector3.UP,-turn*(.26 if part=="spine2" else .55)-(0.0 if part=="spine2" else look*.5))
 		sk.set_bone_global_pose(id,pose)
+	if absf(head_down)>.001 or absf(head_turn)>.001:
+		for share in [["neck1",.5],["neck2",.25],["head",.35]]:
+			var id=sk.find_bone(share[0])
+			if id<0:continue
+			var pose=sk.get_bone_global_pose(id)
+			pose.basis=Basis(Vector3.UP,-head_turn*share[1])*Basis(Vector3.RIGHT,head_down*share[1])*pose.basis
+			sk.set_bone_global_pose(id,pose)
 	update_legs(sk)
 
 # A travelling bend, with a quieter dock and a loose switch. Set each

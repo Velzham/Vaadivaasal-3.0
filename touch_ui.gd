@@ -86,5 +86,5 @@ func _draw():
 	draw_arc(SNEAK_C,56,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
 	draw_string(f,SNEAK_C+Vector2(-52,8),"SNEAK",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
 	draw_string(f,SPRINT_C+Vector2(-52,8),"SPRINT",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
-	draw_string(f,HOLD_C+Vector2(-52,9),("TAP" if tapping else ("GRAB" if prompt else "HOLD")),HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
-	draw_string(f,DODGE_C+Vector2(-52,8),("HORN" if horn_mode else "DODGE"),HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
+	draw_string(f,HOLD_C+Vector2(-52,9),("BRACE" if tapping else ("GRAB" if prompt else "HOLD")),HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
+	draw_string(f,DODGE_C+Vector2(-52,8),("STEP OFF" if horn_mode else "DODGE"),HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)

@@ -270,3 +270,10 @@ Bull Lab · 20 Dec 2026 · Seven Stride03 actions staged for review. Both 30 fps
 20 Dec · Revised seven Bull Lab actions after partial approval. Side, front and rear playbacks passed. Approval pending for this pass.
 
 20 Dec · Bull Lab power actions and tail pending visual approval. All ten clips passed contact checks at 30 and 60 fps.
+
+## Veeran stage 2 (fight loop)
+- Hold moves are buck, rear (brace with Space) and spin (lean into the turn). Shake, twist, hook and stop are no longer used against a rider. Horn grab removed: two counters only.
+- Choices: the hold needs no key; E steps off (never a fall). A miss costs 34% grip, a good counter returns 15%. Time alone never empties the grip. The head shows a move 0.35 s before the body starts it.
+- A fall comes only from a throw (spin or scoop) or a horn, body or hoof within 0.12 m (tests/fall_audit.gd).
+- First bout: leap, brace, lean lessons with a slow, non-attacking bull (user://fight_lesson.cfg).
+- Vi's verdict: pending.

@@ -128,11 +128,10 @@ func step(dt: float, p: Vector2, b: Vector2, hv: Vector2, bull_v: Vector2) -> St
 	vel = (next - at) / dt
 	at = next
 	height = arc * 4.0 * u * (1.0 - u)
-	if kind == "horn" and u >= .7:
-		reset()
+	if kind == "horn" and u >= .7 and u < 1.0:
 		return "horn"
 	if u < 1.0:
 		return ""
 	phase = ""
 	height = 0.0
-	return kind if at.distance_to(goal) <= CONTACT else "miss"
+	return "miss" if kind == "horn" or at.distance_to(goal) > CONTACT else kind

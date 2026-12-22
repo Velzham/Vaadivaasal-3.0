@@ -106,10 +106,10 @@ func build():
 	ctrl_grid.add_theme_constant_override("v_separation", 6)
 	rv.add_child(ctrl_grid)
 	for row in [
-		["WASD / Arrows", "Move & Lean against throws"],
+		["WASD / Arrows", "Move & Lean into a spin"],
 		["SHIFT  /  C", "Sprint  /  Sneak quietly"],
-		["SPACE", "Hold to catch hump • Tap 2× on cues"],
-		["E", "Dodge roll  /  HORN NOW counter"],
+		["SPACE", "Leap to the hump  •  Brace"],
+		["E", "Dodge roll  /  Step off"],
 		["P  /  ESC", "Pause menu (R quick retry)"]
 	]:
 		ctrl_grid.add_child(VVUI.label(row[0], 17, VVTheme.GOLD))

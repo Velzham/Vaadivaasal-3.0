@@ -294,9 +294,9 @@ func _build_step_gameplay_intro(body: VBoxContainer):
 	body.add_child(flow)
 	var stages := [
 		["1. Stalk & Sneak", "Watch the bull's cone. Approach the flank quietly."],
-		["2. Arm Raised", "Get beside or behind the shoulder. Hold SPACE to leap."],
-		["3. Clench & Lean", "Keep SPACE held. Lean with WASD & tap SPACE 2× on cues."],
-		["4. Horn Counter", "When HORN NOW flashes after leaning, press E to recover grip!"]
+		["2. Gold Ring", "Get beside or behind the shoulder. Press SPACE to leap."],
+		["3. Brace", "Head drops: press SPACE to brace."],
+		["4. Lean In", "Head turns: hold LEFT or RIGHT into the turn."]
 	]
 	for st in stages:
 		var p := VVUI.panel("SubtlePanel")

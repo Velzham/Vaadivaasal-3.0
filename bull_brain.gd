@@ -59,6 +59,14 @@ var survived=0          # fight events finished while still holding
 var countered=0
 const TELE=.5           # OPEN
 const ACT=.55           # OPEN
+const LEAD=.35          # s: the head shows the move before the body starts it
+const HOLD_MOVES=["buck","rear","spin"]   # the only moves against a rider: brace, brace, lean into the turn
+const THROW_END={"throw_spin":.9,"throw_scoop":.95}
+var only_move=""        # a lesson asks for one move
+var braced=false        # the rider pressed brace in time. Set by the arena.
+var braces_by_press=false
+var wrong_t=0.0         # s of lean the wrong way
+var flee=false          # leave the ring when the throw is over
 # Awareness. The bull sees inside a cone and hears footsteps inside a noise radius.
 var alert=0.0          # 0 unaware .. 1 locked on. Hunts at 0.5 or more.
 var known=Vector2(560,245)   # last place it sensed Veeran
@@ -312,6 +320,9 @@ func start_fight():
 		"twist":ai.cunning()*.75+balance_loss*.55+(.35 if not room else .0),
 		"shake":fatigue+(.32 if last_countered and earlier_move=="hook" else .0)+ai.stubborn()*.53+(.65 if horn_grip else .0)
 	}
+	for k in scores.keys():
+		if not k in HOLD_MOVES or (only_move!="" and k!=only_move):scores.erase(k)
+	if scores.size()>1:scores.erase(previous_move)
 	var best=-INF
 	var aim=0.0
 	if tactics.enabled():
@@ -321,13 +332,13 @@ func start_fight():
 		var fit={}
 		for k in scores:
 			fit[k]=.38*float(scores[k])+.35*float(pref.get("f_"+k,0.0))+holding.fit(k)*lerpf(1.0,float(holding.cfg.clever_habit),tactics.traits.intelligent)
-		if spd<40:fit.stop-=.65
+		if spd<40 and fit.has("stop"):fit.stop-=.65
 		var pick=tactics.pick("hump",scores.keys(),sides,fit)
 		ev_kind=pick.id
 		aim=pick.side
 	else:
 		for kind in scores:
-			if kind==previous_move:continue
+			if kind==previous_move and scores.size()>1:continue
 			var score=float(scores[kind])-.17*float(log.get("fight_"+kind,0))-(.55 if kind==earlier_move else .0)+2.0*float(pref.get("f_"+kind,0.0))
 			if score>best:
 				best=score
@@ -336,8 +347,10 @@ func start_fight():
 	previous_move=ev_kind
 	self.scores=scores
 	last_pick=ev_kind
-	ev_t=0.0
+	ev_t=-LEAD
 	lean_ok=0.0
+	wrong_t=0.0
+	braced=false
 	turn_dir=aim if aim!=0.0 else (-grip_side if room else grip_side)
 	var side=Vector2(-sin(h),cos(h))
 	# He is thrown sideways (buck, hook, spin), forward (sudden stop) or back (rear). Lean into it.
@@ -345,7 +358,8 @@ func start_fight():
 	note("fight_"+ev_kind)
 
 func end_fight():
-	var ok=lean_ok>=counter_lean
+	var ok=lean_ok>=counter_lean and wrong_t<counter_lean
+	if braces_by_press and ev_kind in ["buck","rear"]:ok=braced
 	last_countered=ok
 	# The rider's counter is visible to the bull: it learns which resistance worked.
 	learn("f_"+ev_kind,-.5 if ok else .8)
@@ -381,6 +395,41 @@ func grab():
 	buck_t=0.0
 	buck_roll=0.0
 	gore_open=false
+
+# The bull throws him. The rider stays on until the arena lets go of him, then the bull finishes the move.
+func start_throw(kind:String,side:float):
+	ev_kind=kind
+	ev_t=-LEAD
+	threat=2
+	turn_dir=side          # spin: toward the rider, so he is on the inside of the whip
+	yaw_bump=0.0
+	note(kind)
+
+func throw_tick(dt:float):
+	ev_t+=dt
+	if ev_kind=="throw_spin":
+		if ev_t<0.0:drive(30.0,dt)
+		else:
+			drive(maxf(spd-200.0*dt,20.0),dt)
+			var swing=sin(PI*clampf(ev_t/.7,0,1))
+			omega=turn_dir*5.6*swing
+			h=wrap_a(h+omega*dt)
+			_faced=true
+			set_clip("buck",1.15,.1)
+	else:
+		# Scoop: back off him, drop the head under him, then lift with the neck and forelegs.
+		if ev_t<.1:
+			spd=move_toward(spd,-95.0,520.0*dt)
+			set_clip("carry",-.8,.1)
+		else:
+			spd=move_toward(spd,55.0 if ev_t>.3 else 0.0,600.0*dt)
+			set_clip("rear",1.25,.14)
+	if ev_t>=THROW_END[ev_kind]:
+		var go_on:bool=flee
+		release()
+		if go_on:
+			flee=false
+			begin_escape()
 
 # Rider let go, was thrown, or the hold failed.
 func release():
@@ -901,7 +950,9 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		"carry":
 			# Rider on the hump. The bull runs for the open side and fights: buck, hook back, spin, sudden stop.
 			spin+=dt
-			if ev_kind=="":
+			if ev_kind.begins_with("throw"):
+				throw_tick(dt)
+			elif ev_kind=="":
 				ev_gap-=dt
 				holding.judge(dt,balance_loss,hunt_t>hunt_limit)
 				match holding.now:
@@ -934,37 +985,43 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				ev_t+=dt
 				var act=ev_t>=TELE and ev_t<TELE+ACT
 				threat=2 if act else (1 if ev_t<TELE else 0)
-				if act and lean.length()>.3 and lean.normalized().dot(threat_vec)>.55:lean_ok+=dt
+				if lean.length()>.3 and ev_t>-LEAD+.15:
+					if lean.normalized().dot(threat_vec)>.55:lean_ok+=dt
+					elif lean.normalized().dot(threat_vec)<-.55:wrong_t+=dt
 				var share=float(holding.tactic().move_pace)
-				match ev_kind:
-					"shake","twist":
-						drive(85.0*share*speed_mult,dt)
-						var phase=clampf(ev_t/(TELE+ACT),0,1)
-						yaw_bump=sin(phase*PI)*sin(phase*TAU*(3 if ev_kind=="shake" else 1))*.48*turn_dir
-						var action="body_shake" if ev_kind=="shake" else "body_twist"
-						set_clip(action,clip_len.call(action)/(TELE+ACT) if clip_len.is_valid() else 1.0,.12)
-					"buck":
-						drive(105.0*share*speed_mult,dt)
-						set_clip("buck",1.0,.1)
-					"rear":
-						# Stop, sink on the hocks, then lift the forehand over planted hind feet.
-						drive(0.0,dt)
-						set_clip("rear",1.0,.1)
-					"hook":
-						drive(80.0*share*speed_mult,dt)
-						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
-						set_clip("horn_hook_left" if turn_dir<0 else "horn_hook_right",1.14,.1)  # fresh defensive clip, 1.2s over TELE+ACT
-					"spin":
-						# Plant before peak rotation and step out as the diagonal unloads.
-						var swing=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))
-						drive(45.0*speed_mult*(1.0-smoothstep(.0,.55,swing)),dt)
-						omega=turn_dir*minf(4.25*agility,tune.a_lat/maxf(spd,1.0))*swing
-						h=wrap_a(h+omega*dt)
-						_faced=true
-						set_clip("buck",1.2,.1)
-					"stop":
-						drive(0.0 if ev_t>=TELE else maxf(spd-150.0*dt,0.0),dt)
-						set_clip("sudden_brake",1.0,.1)
+				if ev_t<0.0:
+					# The tell: only the head moves. The body keeps its stride.
+					drive(holding.pace()*speed_mult,dt)
+				else:
+					match ev_kind:
+						"shake","twist":
+							drive(85.0*share*speed_mult,dt)
+							var phase=clampf(ev_t/(TELE+ACT),0,1)
+							yaw_bump=sin(phase*PI)*sin(phase*TAU*(3 if ev_kind=="shake" else 1))*.48*turn_dir
+							var action="body_shake" if ev_kind=="shake" else "body_twist"
+							set_clip(action,clip_len.call(action)/(TELE+ACT) if clip_len.is_valid() else 1.0,.12)
+						"buck":
+							drive(105.0*share*speed_mult,dt)
+							set_clip("buck",1.0,.1)
+						"rear":
+							# Stop, sink on the hocks, then lift the forehand over planted hind feet.
+							drive(0.0,dt)
+							set_clip("rear",1.0,.1)
+						"hook":
+							drive(80.0*share*speed_mult,dt)
+							yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
+							set_clip("horn_hook_left" if turn_dir<0 else "horn_hook_right",1.14,.1)  # fresh defensive clip, 1.2s over TELE+ACT
+						"spin":
+							# Plant before peak rotation and step out as the diagonal unloads.
+							var swing=smoothstep(TELE*.6,TELE+.08,ev_t)*(1.0-smoothstep(TELE+ACT-.15,TELE+ACT,ev_t))
+							drive(45.0*speed_mult*(1.0-smoothstep(.0,.55,swing)),dt)
+							omega=turn_dir*minf(4.25*agility,tune.a_lat/maxf(spd,1.0))*swing
+							h=wrap_a(h+omega*dt)
+							_faced=true
+							set_clip("buck",1.2,.1)
+						"stop":
+							drive(0.0 if ev_t>=TELE else maxf(spd-150.0*dt,0.0),dt)
+							set_clip("sudden_brake",1.0,.1)
 				if ev_t>=TELE+ACT:
 					end_fight()
 			b+=hv()*spd*dt

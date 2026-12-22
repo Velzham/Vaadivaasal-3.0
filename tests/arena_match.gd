@@ -93,14 +93,14 @@ func arena_case(c:String):
 				else:
 					last_seen=last_seen or "LAST HOLD" in a.hud.text
 					if c=="last_hold_break":a.stamina=0.0
-					if c=="last_hold_let_go":a.touch.grip=false;a.grip_grace=0.0;let=true
+					if c=="last_hold_let_go":a.let_go();let=true
 			"grip_metres":
 				br.ev_gap=1.0
 			"grip_seconds":
 				br.b=Vector2(420,245);a.b=br.b;a.grip_from=br.b;br.spd=0.0;br.ev_gap=1.0;a.stamina=1.0
 			"jumps","failed_counters":
 				br.b=Vector2(420,245);a.grip_from=br.b
-				if br.ev_kind!="" and br.ev_t<.03:
+				if br.ev_kind in ["buck","rear","spin"] and br.ev_t<.03:
 					br.ev_kind="rear" if a.rules.jumps+a.rules.failed_counters==1 else "buck";br.previous_move=br.ev_kind
 				if c=="failed_counters":
 					a.touch.move=Vector2.ZERO;a.taps=0;a.stamina=1.0
@@ -115,7 +115,7 @@ func arena_case(c:String):
 				# Drag, but not for the open side, so distance decides.
 				br.ev_gap=1.0;br.holding.now="run";br.holding.to_exit=false;br.holding.spell=99.0
 				if a.grips==1 and a.rules.grip_metres>5.0:
-					a.touch.grip=false;a.grip_grace=0.0
+					a.let_go()
 	var r:Dictionary=got[0] if got.size()>0 else {}
 	check(c+": ends by "+want,r.get("reason","")==want,"%.1f s %s"%[t,r])
 	if c=="let_go":check("let_go: the new grip started from zero",a.grips==2 or not is_instance_valid(a),str(r))

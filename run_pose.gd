@@ -17,10 +17,11 @@ var hold:={"l":Vector3.ZERO,"r":Vector3.ZERO}   # correction now, world
 var spot:={}          # planted feet: world position
 const EVEN={"l":-.08,"r":.11}
 var ids:={}
+var look:=0.0          # rad, + to his left: chest and head turn from the line of his legs to the bull
 
 func _ready():
 	var sk:=get_skeleton()
-	for n in ["spine_01","spine_02","spine_03","upperarm_l","upperarm_r","Head","thigh_l","thigh_r","foot_l","foot_r","ball_l","ball_r"]:
+	for n in ["neck_01","spine_01","spine_02","spine_03","upperarm_l","upperarm_r","Head","thigh_l","thigh_r","foot_l","foot_r","ball_l","ball_r"]:
 		var k:=sk.find_bone(n)
 		if k<0:k=sk.find_bone(n.to_lower())
 		if k>=0:ids[n]=k
@@ -34,6 +35,9 @@ func _process_modification_with_delta(dt:float)->void:
 			# Angle of the hip-to-foot line, 0 straight down, positive in front of him (+Z).
 			turn(sk,"thigh_"+s,Basis(Vector3.RIGHT,-atan2(leg.z,-leg.y)*(stride*(1.0+EVEN[s]*sprint)-1.0)))
 	for s in ["l","r"]:keep_foot(sk,s,dt)
+	if absf(look)>.01:
+		for share in [["spine_01",.18],["spine_02",.2],["spine_03",.22],["neck_01",.2],["Head",.2]]:
+			turn(sk,share[0],Basis(Vector3.UP,look*share[1]))
 	if amount<.01:return
 	var sway:=sin(phase)
 	# Model space: he faces +Z, his left is +X.

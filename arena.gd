@@ -11,6 +11,13 @@ var man_tree:AnimationTree
 var aaa_moves=OS.get_environment("VV_AAA_MOVES")!="0"
 var flight
 var leap=preload("res://leap.gd").new()
+var fight:FightHud
+var release_hold=false    # E: he chose to step off
+var hand_peel=0.0
+var rider_speed=Vector3.ZERO   # m/s, world: how fast he is carried, for the throw
+var rider_prev=Vector3.ZERO
+var plant_t=0.0           # s left of the planted foot that turns him
+var back_pedal=false
 var leapt=false           # this grip came from a leap
 var grip_weak=0.0         # s left with only one arm on
 var settle=0.0            # s left of the unsteady moment after contact
@@ -71,8 +78,8 @@ const DODGE_CD=.5     # cooldown after the roll ends
 var dodge_dir=Vector2(1,0)
 var dodge_inv=false
 var dodge_buf=0.0   # a tap is remembered for 0.15 s so a quick press is never lost
-const ACC=950.0      # speeding up (19 m/s2: quick, but he has weight)
-const DEC=1250.0     # braking and reversing
+const ACC=850.0      # speeding up (19 m/s2: quick, but he has weight)
+const DEC=860.0      # braking and reversing
 const TURN_MAX=15.0  # rad/s, body yaw. A half turn takes about 0.2 s
 var vel=Vector2.ZERO
 var turn_rate=0.0
@@ -918,6 +925,9 @@ func _ready():
  skin_fix()
  PlayerV3.arena_lift(veeran)
  make_ik()
+ fight=FightHud.new()
+ fight.setup(self,modes.drill=="" and not modes.owner_mode() and (OS.get_environment("VV_LESSON")=="1" or OS.get_environment("VV_NO_SAVE")!="1"))
+ fight.watch(bull_skel,hand_ik.get_skeleton())
  flight=preload("res://rider_flight.gd").new(veeran)
  make_dust()
  power=BullPower.new()
@@ -957,6 +967,7 @@ func _ready():
   label.modulate=pal.color("on_accent")
  make_broadcast_ui()
  overlay.add_child(modes)
+ overlay.add_child(fight)
  overlay.add_child(meter)
  overlay.add_child(stam)
  overlay.add_child(prompt)
@@ -1052,6 +1063,8 @@ func grip_ik(dt:float):
   if i!=hand_pick:
    if flying and leap.kind=="weak":far=1.0-smoothstep(0.0,.6,leap.u)
    elif catching and grip_weak>0:far=1.0-smoothstep(0.0,.35,grip_weak)
+  # Hand by hand: the far hand goes first, the near one last.
+  if catching:far*=1.0-smoothstep(0.0 if i!=hand_pick else .45,.55 if i!=hand_pick else 1.0,hand_peel)
   hand_ik.arms[i].w=far
  if catching or flying:place_grip()
 
@@ -1072,6 +1085,10 @@ func place_grip():
   rear=hump*Vector3(.0,.055,-.180)
   front=hump*Vector3(.0,.065,.222)
  var horn=frame*bull_skel.get_bone_global_pose(horn_bone)*horn_local
+ var slid=Vector3.ZERO
+ var out_way=Vector3(-hvw.z,0,hvw.x)*side
+ var far_slide=smoothstep(.34,.66,grip_slip)*(1.0-horn_weight)
+ var near_slide=smoothstep(.62,.9,grip_slip)*(1.0-horn_weight)
  hand_ik.near_hand=hand_pick
  hand_ik.along=hvw
  hand_ik.power=horn_weight
@@ -1086,11 +1103,16 @@ func place_grip():
  hand_mark[hand_pick].global_position=rear.lerp(brace,horn_weight)+hand_ik.shift
  # The hump is wider at the front, so the front hand sits further out.
  hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+hand_ik.shift+Vector3.UP*.095*sin(PI*horn_weight)+outward*.04*(1.0-horn_weight)
+ if caught:
+  # A slipping grip shows: first the far hand slides down the hump, then the near one.
+  hand_mark[1-hand_pick].global_position+=(out_way*.10-Vector3.UP*.17)*far_slide
+  hand_mark[hand_pick].global_position+=(out_way*.09-Vector3.UP*.14)*near_slide
 
 func horn_open()->bool:
- return caught and not horn_tried and brain.ev_kind!="" and brain.ev_t>=horn_window.x and brain.ev_t<horn_window.y and taps>=taps_per_move and brain.lean_ok>=.18
+ return false and caught and not horn_tried and brain.ev_kind!="" and brain.ev_t>=horn_window.x and brain.ev_t<horn_window.y and taps>=taps_per_move and brain.lean_ok>=.18
 
 func horn_tick(dt:float,move:Vector2,pressed:bool):
+ pressed=false      # two counters only during a hold
  horn_left=maxf(0,horn_left-dt)
  horn_miss=maxf(0,horn_miss-dt)
  if not caught:
@@ -1234,8 +1256,8 @@ func grip_press():
    catch_buffer=.62
    leap.press()
   return
- if brain.ev_kind=="":return
- taps=mini(taps+1,taps_per_move)
+ # Brace: only a press inside a buck or a rear, before it peaks.
+ if brain.ev_kind in ["buck","rear"] and brain.ev_t<BullBrain.TELE+.4:taps=taps_per_move
 
 func _toggle_pause():
  if round_done() or result_shown:return
@@ -1258,9 +1280,26 @@ func _input(event):
    if event.keycode==KEY_SPACE:
     ready_to_start=false
     grip_press()
-   if event.keycode==KEY_E:dodge_buf=.15
+   if event.keycode==KEY_E:
+    if caught:let_go()
+    else:dodge_buf=.15
   if event.keycode==KEY_R and not result_shown and not ranked_bout():get_tree().reload_current_scene()
   if event.keycode==KEY_P or event.keycode==KEY_ESCAPE:_toggle_pause()
+
+# He chooses to step off. No fall. The grip starts again from zero.
+func let_go():
+ if caught and not brain.ev_kind.begins_with("throw"):release_hold=true
+
+func hump_point()->Vector3:
+ return bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
+
+# The marker: a leap from here reaches the hump.
+func leap_ready()->bool:
+ if caught or brain==null or round_done() or leap.active() or fall_t>0 or getup_t>0 or dash>0:return false
+ if brain.st in ["emerge","brake","calm","carry","kick","toss"] or not brain.catchable(p):return false
+ var hv=brain.hv()
+ var s=signf((p-b).dot(leap.left_of(hv)))
+ return p.distance_to(b+leap.left_of(hv)*(s if s!=0 else 1.0)*leap.SIDE_OUT)<=leap.reach(vel.length())
 
 func ranked_bout()->bool:
  return bout!=null and bout.ranked
@@ -1303,7 +1342,7 @@ func _physics_body(dt):
   if outcome=="escaped" and launch_t<=0:
    vel=vel.move_toward(Vector2.ZERO,560.0*dt)
    p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
-  if brain!=null and brain.st=="escape":brain.tick(dt,p,true);b=brain.b
+  if brain!=null and (brain.st=="escape" or brain.ev_kind.begins_with("throw")):brain.tick(dt,p,true);b=brain.b
   draw_game(Vector2.ZERO)
   return
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
@@ -1312,6 +1351,7 @@ func _physics_body(dt):
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
  dodge_buf=maxf(0.0,dodge_buf-dt)
  var dodge_edge=touch.take_dash() or dodge_buf>0
+ if caught and dodge_edge and not modes.owner_mode():let_go()      # touch: the dodge button steps off
  if modes.owner_mode():
   # The AI plays Veeran. The person at the keys helps the bull (bout_modes.gd).
   var ai_in=modes.pilot(dt)
@@ -1419,10 +1459,14 @@ func _physics_body(dt):
   else:
    var tv=move*(SNEAK_V if sneaking else (SPRINT_V if sprint else RUN_V)*run_mult)
    var rate=ACC if tv.length()>.1 else DEC
+   # A sharp change at speed: he plants a foot, sheds speed, then drives the new way.
+   if tv.length()>.1 and vel.length()>170 and vel.normalized().dot(tv.normalized())<-.2 and plant_t<=0:plant_t=.14
+   plant_t=maxf(0.0,plant_t-dt)
    if recovering_step:
     rate=315.0
     if vel.length()<28 or move.length()>.1:recovering_step=false
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
+   if plant_t>0:rate=2100.0
    rate*=1.0-.55*stumble
    vel=vel.move_toward(tv,rate*dt)
    if move.length()>.1:walked+=vel.length()*.02*dt
@@ -1438,11 +1482,25 @@ func _physics_body(dt):
   brain.horn_grip=horn_weight>.5
  # The bull reads the player's action through its reaction delay (bull_tactics.gd).
  brain.player_action=BullMoveset.classify(brain,p,move,vel,dash>0,dodge_dir,grip and not caught,caught)
+ brain.braces_by_press=true
+ brain.braced=caught and taps>0
+ brain.only_move=fight.only_move()
+ if fight.lesson!="":
+  # First bout: a slow bull that does not attack until the three moves are learned.
+  brain.speed_mult=speed_mult*.55
+  brain.mv.recovery=maxf(brain.mv.recovery,.5)
+ else:brain.speed_mult=speed_mult
+ var move_before=brain.ev_kind
  var pt=BullPerf.t0()
  if modes.leads():modes.lead_bull(dt,p)
  else:brain.tick(dt,p,down,noise_r,move)
  modes.after_tick(dt)
  BullPerf.add("brain.tick",pt)
+ if caught and brain.ev_kind=="spin" and move_before!="spin":brain.threat_vec=fight.new_spin(brain.h,brain.turn_dir)
+ # A lesson slows everything while the prompt waits for him.
+ if fight.lesson in ["brace","lean"] and slow_ticks<=0:
+  var waiting=caught and ((brain.ev_kind=="buck" and taps==0) or (brain.ev_kind=="spin" and brain.lean_ok<brain.counter_lean)) and brain.ev_t<BullBrain.TELE
+  Engine.time_scale=.4 if waiting else 1.0
  if ai_debug.visible:
   ai_debug.note_action(brain.player_action)
   ai_debug.refresh(brain,caught)
@@ -1456,12 +1514,9 @@ func _physics_body(dt):
  var strain=clampf((load_ratio+effort)*(1.0+.28*(1.0-stamina)),0,1)*(1.0-.75*brace)
  imbalance=move_toward(imbalance,strain if caught else 0.0,dt*3.4)
  if caught and resisting and brain.ev_kind=="":
-  if refereed():rules.move_ended(brain.previous_move,brain.last_countered and taps>=taps_per_move)
-  # Resolve the final beat before awarding a win. The player can re-hold
-  # after the last upstroke without dropping between events.
-  if taps<taps_per_move:
-   stamina-=rules.num("drain_missed_taps")*grip_mult
-   shake=.07
+  # In a lesson a miss costs nothing: he tries again.
+  if refereed() and (fight.lesson=="" or brain.last_countered):rules.move_ended(brain.previous_move,brain.last_countered)
+  if brain.last_countered:fight.done("brace" if brain.previous_move in ["buck","rear"] else "lean")
   taps=0
   grip_grace=.32
  else:
@@ -1473,9 +1528,13 @@ func _physics_body(dt):
    kick(puff,bull.position+Vector3(0,.15,0))
    power.release(bull.position)
   elif ev=="grip_fail":
-   stamina-=rules.num("drain_missed_lean")*grip_mult
+   fight.counter(false)
+   if fight.lesson=="":stamina-=rules.num("drain_missed_counter")*grip_mult
    shake=.07
-  elif ev=="counter_ok":kick(puff,bull.position+Vector3(0,.2,0))
+  elif ev=="counter_ok":
+   fight.counter(true)
+   stamina=minf(1.0,stamina+rules.num("recover_counter"))
+   kick(puff,bull.position+Vector3(0,.2,0))
   else:move_fx(ev)
  brain.events.clear()
  if brain.st=="emerge":
@@ -1491,73 +1550,51 @@ func _physics_body(dt):
    var result:String=leap.step(dt,p,b,hvp,hvp*brain.spd)
    p=leap.at.clamp(Vector2(30,0),Vector2(830,490))
    vel=leap.vel
-   if result!="":end_leap(result)
+   if result=="horn" and not fight.touching():result=""      # not yet: no touch, no fall
+   if result!="":
+    if result=="horn":leap.reset()
+    end_leap(result)
  elif not caught and not down and dash<.12 and not rules.over() and modes.drill not in ["sprint","care"] and brain.st not in ["emerge","calm","carry","kick","toss"] and (cut_t<=0 or not leap.horn_side(p,b,hvp)):
   if leap.try_start(dt,p,vel,b,hvp,hvp*brain.spd,grip,brain.catchable(p)):begin_leap()
  var contact=separate_body(hvp) if not caught and not leap.active() and launch_t<=0 else false
  rel=p-b
  if caught:
   p=b
-  if grip or brain.ev_kind!="" or grip_grace>0 or horn_left>0:
+  if brain.ev_kind.begins_with("throw"):
+   if brain.ev_t>={"throw_spin":.46,"throw_scoop":.56}[brain.ev_kind]:throw_release()
+  elif not release_hold:
+   # The hold needs no key. It ends by a win, by a throw, or because he steps off.
    hold+=dt
    best_hold=maxf(best_hold,hold)
    best_events=maxi(best_events,brain.survived)
    if brain.survived>prev_brain_survived:
     moves_survived_total+=brain.survived-prev_brain_survived
     prev_brain_survived=brain.survived
-   grip_slip=move_toward(grip_slip,imbalance,dt*(1.25 if imbalance>grip_slip else .65))
-   stamina-=(rules.num("drain_per_second")+rules.num("drain_shaken_per_second")*grip_slip)*grip_mult*dt
+   grip_slip=move_toward(grip_slip,maxf(imbalance,1.0-stamina),dt*(1.25 if imbalance>grip_slip else .65))
+   # Time alone tires the grip but never breaks it: only the bull does.
+   var tire=(rules.num("drain_per_second")+rules.num("drain_shaken_per_second")*grip_slip)*grip_mult*dt
+   stamina=maxf(stamina-tire,minf(stamina,.08))
    if refereed() and jump_t<=0:
     rules.grip_tick(dt,b.distance_to(grip_from)*.02)
    grip_from=b
    if refereed() and brain.escaped:rules.left_zone()
-   elif stamina<=0:rules.grip_broken()
    if refereed() and rules.winner==MatchRules.VEERAN:
     caught=false
     p=b+Vector2(-hvp.y,hvp.x)*side_lock*40
     score=1
     outcome="won"
     brain.start_calm()
+   elif refereed() and rules.reason in ["time_up","left_zone"]:
+    if rules.reason=="time_up":announce("TIME UP","The bull was not held long enough")
+    else:announce("OVER THE LINE","The bull is out of the zone")
+    step_off(hvp)
+    outcome="escaped"
+    brain.begin_escape()
    elif stamina<=0 or (refereed() and rules.winner==MatchRules.BULL):
-    if rules.reason=="failed_counters":announce("THROWN OFF","%d counters missed"%rules.failed_counters)
-    elif rules.reason=="time_up":announce("TIME UP","The bull was not held long enough")
-    elif rules.reason=="left_zone":announce("OVER THE LINE","The bull is out of the zone")
-    else:announce("GRIP LOST","Veeran falls clear")
-    thrown=true
-    thrown_count+=1
-    # Release along the last impulse and carry momentum into the fall.
-    var outward=Vector2(-hvp.y,hvp.x)*side_lock
-    p=(b+outward*38).clamp(Vector2(30,0),Vector2(830,490))
-    vel=outward*(105+50*imbalance)+hvp*minf(brain.spd,90.0)
-    jump_t=0.0
-    missed=true
-    caught=false
-    fall_t=1.45
-    BullMoves.rider_down(brain,fall_t+.7)
-    shake=.1
-    brain.release()
-    if refereed() and rules.winner==MatchRules.BULL:
-     outcome="escaped"
-     brain.begin_escape()
+    start_throw()
   else:
-   missed=true
-   caught=false
-   announce("RELEASE","Veeran lets go")
-   var clear=Vector2(-hvp.y,hvp.x)*side_lock
-   p=(b+clear*40).clamp(Vector2(30,0),Vector2(830,490))
-   vel=hvp*minf(115,brain.spd*.72)+clear*(sqrt(630.0*54.0*brain.reach)+25*imbalance)
-   # At the rail redirect the recovery stride behind the shoulder.
-   var stride_end=p+vel*vel.length()/630.0
-   if stride_end!=stride_end.clamp(Vector2(30,0),Vector2(830,490)):
-    vel=clear*35-hvp*sqrt(630.0*88.0*brain.reach)
-   recovering_step=true
-   trip(.45+.55*imbalance)
-   cooldown=maxf(cooldown,.24+.3*imbalance)
-   if imbalance>.65:
-    recovering_step=false
-    fall_t=1.05
-    BullMoves.rider_down(brain,fall_t+.7)
-   brain.release()
+   announce("RELEASE","Veeran steps off")
+   step_off(hvp)
   if brain.escaped and practice_mode:
    brain.escaped=false
    brain.b=Vector2(360,245)
@@ -1566,22 +1603,25 @@ func _physics_body(dt):
  else:
   prev_brain_survived=0
   in_zone=brain.catchable(p) and not down
-  if brain.gore_open and not down and not dodge_inv and contact and brain.st in ["charge","hook"]:
+  if brain.gore_open and not down and not dodge_inv and contact and brain.st in ["charge","hook"] and fight.touching():
    # Gored: the charge tosses him, a hook flicks him. The bull keeps hunting after a grace period.
    var gore_kind="toss" if brain.st=="charge" else "flick"
+   fight.fell("charge" if brain.st=="charge" else "hook")
    brain.on_gore()
    launch_rider(gore_kind)
    power.power_up()
    moment(gore_kind)
    missed=true
-  elif not down and not dodge_inv and BullMoves.strike_hits(brain,p,contact):
+  elif not down and not dodge_inv and BullMoves.strike_hits(brain,p,contact) and fight.touching():
+   fight.fell(brain.st)
    brain.hit_flag=true
    brain.learn(brain.st,1.0)
    brain.tactics.event("hit")
    launch_rider("check" if brain.st=="shoulder_check" else "flick")
    moment(brain.st)
    missed=true
-  elif BullMoves.kick_hits(brain,p) and not down and not dodge_inv:
+  elif BullMoves.kick_hits(brain,p) and not down and not dodge_inv and fight.touching("hoof"):
+   fight.fell("kick")
    launch_rider("kick")
    moment("kick")
    missed=true
@@ -1595,6 +1635,66 @@ func _physics_body(dt):
   passes=brain.charges
   over_t=0.0
  draw_game(move)
+
+# He leaves the bull on his feet. Never a fall.
+func step_off(forward:Vector2):
+ release_hold=false
+ missed=true
+ caught=false
+ var clear=Vector2(-forward.y,forward.x)*side_lock
+ p=(b+clear*40).clamp(Vector2(30,0),Vector2(830,490))
+ vel=forward*minf(115,brain.spd*.72)+clear*(sqrt(630.0*54.0*brain.reach)+25*imbalance)
+ # At the rail redirect the recovery stride behind the shoulder.
+ var stride_end=p+vel*vel.length()/630.0
+ if stride_end!=stride_end.clamp(Vector2(30,0),Vector2(830,490)):
+  vel=clear*35-forward*sqrt(630.0*88.0*brain.reach)
+ recovering_step=true
+ trip(.45+.55*imbalance)
+ cooldown=maxf(cooldown,.24+.3*imbalance)
+ brain.release()
+
+# The grip is gone. The bull now throws him: a whip after a missed spin, else a scoop with the neck.
+func start_throw():
+ var spin_last:bool=brain.previous_move=="spin" if brain.previous_move!="" else brain.holding.now=="fight"
+ if rules.winner=="" and stamina<=0 and refereed():rules.grip_broken()
+ if rules.reason=="failed_counters":announce("THROWN OFF","%d counters missed"%rules.failed_counters)
+ else:announce("GRIP LOST","The bull throws him")
+ brain.start_throw("throw_spin" if spin_last else "throw_scoop",side_lock)
+
+# His speed and direction come from how the bull is carrying him at this moment.
+func throw_release():
+ var kind:String="spin" if brain.ev_kind=="throw_spin" else "scoop"
+ var hv=brain.hv()
+ var outward=Vector2(-hv.y,hv.x)*side_lock
+ var carried=Vector2(rider_speed.x,rider_speed.z)*50.0
+ var away=carried.normalized() if carried.length()>60.0 else outward
+ # He must fall clear of the animal, not through it.
+ if away.dot(outward)<.35:away=(away+outward*(.35-away.dot(outward)+.4)).normalized()
+ thrown_count+=1
+ caught=false
+ missed=true
+ p=Vector2(veeran.position.x/.02+420,veeran.position.z/.02+245).clamp(Vector2(30,0),Vector2(830,490))
+ fight.fell("throw_"+kind)
+ var c=LAUNCH[kind]
+ var strength=clampf(carried.length()/250.0,.6,1.25)
+ launch_kind=kind
+ launch_dur=c.dur
+ launch_from=p
+ launch_to=(p+away*c.dist*strength).clamp(Vector2(30,0),Vector2(830,490))
+ launch_t=launch_dur
+ fall_t=launch_dur+c.lie
+ thrown=true
+ jump_t=0.0
+ vel=Vector2.ZERO
+ shake=.1
+ walked=0.0
+ BullMoves.rider_down(brain,fall_t+.7)
+ flight.begin(self,Vector3(away.x,0,away.y))
+ flight_cue.emit("contact",flight.position_at(0))
+ moment(kind)
+ if refereed() and rules.winner==MatchRules.BULL:
+  outcome="escaped"
+  brain.flee=true
 
 # --- The running jump and clench. See leap.gd.
 func begin_leap():
@@ -1614,6 +1714,7 @@ func aim_grip(flank:float):
 func end_leap(result:String):
  if result=="horn":
   # He came in from the front.
+  fight.fell("horn_front")
   var closing=(vel-brain.hv()*brain.spd).length()
   brain.on_gore()
   launch_rider("check" if closing<260.0 else "flick")
@@ -1647,6 +1748,9 @@ func start_grip(weak:bool):
  horn_tried=false
  grip_weak=.9 if weak else 0.0
  settle=SETTLE
+ release_hold=false
+ rider_speed=Vector3.ZERO
+ fight.done("leap")
  hump_follow=Vector3.ZERO
  grip_slip=.6 if weak else 0.0
  grips+=1
@@ -1802,6 +1906,20 @@ func leave_arena(screen:String):
 func world(pos):
  return Vector3((pos.x-420)*.02,0,(pos.y-245)*.02)
 
+# The bull says what is coming with its head, before its body moves.
+func head_tell(dt:float):
+ var down=0.0
+ var turn=0.0
+ if brain!=null:
+  var k=brain.ev_kind
+  var et=brain.ev_t
+  if k in ["buck","rear"]:down=.75*smoothstep(-BullBrain.LEAD,-.08,et)*(1.0-smoothstep(.22,.5,et))
+  elif k in ["spin","throw_spin"]:turn=brain.turn_dir*.85*smoothstep(-BullBrain.LEAD,-.08,et)*(1.0-smoothstep(.55,.9,et))
+  elif k=="throw_scoop":down=.95*smoothstep(-BullBrain.LEAD,-.05,et)*(1.0-smoothstep(.22,.36,et))-.55*smoothstep(.28,.5,et)*(1.0-smoothstep(.6,.9,et))
+  elif leap.active() and leap.kind=="horn":down=.6*smoothstep(0,.22,leap.t+(.08 if leap.phase=="air" else 0.0))
+ emph.head_down=move_toward(emph.head_down,down,dt*7.0)
+ emph.head_turn=move_toward(emph.head_turn,turn,dt*6.0)
+
 func draw_game(move):
  var hunting=brain!=null
  var d_bp=b.distance_to(p)
@@ -1828,6 +1946,7 @@ func draw_game(move):
  hvw=Vector3(cos(h),0,sin(h))
  var nw=Vector3(-sin(h),0,cos(h))
  var st=brain.st if hunting else "idle"
+ head_tell(1.0/120.0)
  var yaw_t=0.0
  if st=="hook":yaw_t=brain.yaw_bump
  elif st=="carry":yaw_t=brain.yaw_bump*(.58 if brain.ev_kind=="hook" else .42)
@@ -1857,6 +1976,7 @@ func draw_game(move):
   nod=.045-.135*smoothstep(.02,.23,elapsed)+.09*smoothstep(.23,.68,elapsed)
  elif st=="intimidate":nod=.065*sin(PI*brain.mv.et/brain.mv.total)
  if hunting and brain.clip=="head_lower_raise":nod+=.024*sin(match_time*14.0)
+ if hunting and brain.ev_kind=="throw_scoop":nod-=.28*sin(PI*clampf((brain.ev_t-.28)/.55,0,1))
  bull.rotation=Vector3(pitch+nod,PI/2-h+yaw_off+body_lag,bank)
  emph.sway=bank
  emph.load_shift=pitch
@@ -1926,6 +2046,22 @@ func draw_game(move):
    var horn=bull_skel.global_transform*bull_skel.get_bone_global_pose(horn_bone)*horn_local
    veeran.position+=(horn-crest_pos)*.46*horn_weight
   rider_roll=lerpf(rider_roll,side*(effort*.08-move.dot(brain.threat_vec)*.045)+recoil*.18,.1)
+  var peel=0.0
+  if brain.ev_kind=="throw_spin":
+   # The whip leaves his legs behind. His feet trail out, then the hands come off.
+   var w=smoothstep(0,.42,brain.ev_t)
+   veeran.position+=nw*side*.55*w+Vector3.UP*.28*w
+   swing=(nw*side*.8-hvw*.35)*w
+   hand_ik.sway=swing
+   hand_ik.lift=1.2*w
+   peel=smoothstep(.16,.46,brain.ev_t)
+  elif brain.ev_kind=="throw_scoop":
+   # Head under him, then up: he rides the neck and leaves it.
+   var w=smoothstep(.18,.56,brain.ev_t)
+   veeran.position+=Vector3.UP*.85*w+nw*side*.4*w+hvw*.3*w
+   hand_ik.lift=1.4*w
+   peel=smoothstep(.3,.56,brain.ev_t)
+  hand_peel=peel
   man_tree.set("parameters/hold/pace/scale",clampf(speed/1.1,.05,1.65))
   if leapt:
    # His body carries its own speed into the bull, swings past and settles.
@@ -1935,8 +2071,9 @@ func draw_game(move):
     swing_v=Vector3(leap.vel.x*.02-hvw.x*speed,0,leap.vel.y*.02-hvw.z*speed).limit_length(4.0)
     bank+=side*.035
    var sdt=1.0/120.0
-   swing_v+=(-swing*95.0-swing_v*13.0)*sdt
-   swing+=swing_v*sdt
+   if brain.ev_kind!="throw_spin":
+    swing_v+=(-swing*95.0-swing_v*13.0)*sdt
+    swing+=swing_v*sdt
    entry*=exp(-24.0*sdt)
    veeran.position+=entry
    hand_ik.sway=swing.limit_length(.32)
@@ -2004,10 +2141,31 @@ func draw_game(move):
     # Align the running feet with travel while turning into the catch.
     aim=look.rotated(clampf(look.angle_to(vel.normalized()),-.62 if cut_t>0 else -1.15,.62 if cut_t>0 else 1.15))
    else:aim=look
+ # Near the bull he keeps his eyes and chest on the hump. His legs follow where he is going.
+ back_pedal=false
+ var twist=0.0
+ if focusing and action=="loco" and cut_t<=0:
+  var hp2=hump_point()
+  var toward2=Vector2(hp2.x-veeran.position.x,hp2.z-veeran.position.z).normalized()
+  if vel.length()<25:aim=toward2
+  else:
+   var way=vel.normalized()
+   var off=absf(way.angle_to(toward2))
+   if off<=1.9:aim=way
+   elif vel.length()<RUN_V*.8:
+    aim=-way
+    back_pedal=true
+   else:aim=way          # running away: he turns and goes
+   if off<=1.9 or back_pedal:
+    var legs=Vector2(sin(veeran.rotation.y),cos(veeran.rotation.y))
+    twist=clampf(-legs.angle_to(toward2),-1.35,1.35)
+   else:aim=way
+  if vel.length()<25:aim=toward2
  if action in ["brace","sneak"]:veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
  var run_v=vel.length()*.02 if action=="loco" else 0.0
  var push=(vel-vel_prev)*2.4 if not caught and action=="loco" else Vector2.ZERO
+ if plant_t>0 and not caught:veeran.position.y-=.07*sin(PI*plant_t/.14)
  vel_prev=vel
  body_acc=body_acc.lerp(push.limit_length(26.0),.11)
  if caught and action=="loco":run_v=minf(8.5,jump_from.distance_to(bull.position)/jump_duration)
@@ -2018,7 +2176,7 @@ func draw_game(move):
  var pace=need if need<1.0 else minf(sqrt(need),1.3)
  # Above the clip speed, share the rest equally: longer stride and faster steps. Playback stays under 1.3.
  man_tree.set("parameters/loco/space/blend_position",vis_v)
- man_tree.set("parameters/loco/speed/scale",pace)
+ man_tree.set("parameters/loco/speed/scale",-pace if back_pedal else pace)
  if action!=man_state:
   man_motion.travel(action)
   man_state=action
@@ -2034,8 +2192,13 @@ func draw_game(move):
  elif leap.phase=="air":lean=.20+.24*sin(PI*.5*leap.u)
  if not caught:
   leapt=false
+  hand_peel=0.0
   hand_ik.scramble=0.0
   hand_ik.sway=Vector3.ZERO
+ if caught:
+  var now_v=(veeran.position-rider_prev)*120.0
+  if was_caught and now_v.length()<20.0:rider_speed=rider_speed.lerp(now_v,.2)
+  rider_prev=veeran.position
  man_last=veeran.position
  if action=="loco" and not caught:
   # Forward into a push, back against a brake, inward in a turn.
@@ -2048,6 +2211,7 @@ func draw_game(move):
   var man_skel=hand_ik.get_skeleton()
   man_skel.add_child(run_pose)
   man_skel.move_child(run_pose,hand_ik.get_index())
+ run_pose.look=lerpf(run_pose.look,twist,.1)
  var reel=stumble if action=="loco" and not caught else 0.0
  run_pose.amount=lerpf(run_pose.amount,smoothstep(0.0,.7,reel),.14)
  run_pose.stride=maxf(1.0,pace) if action=="loco" and not caught else 1.0
@@ -2105,7 +2269,7 @@ func draw_game(move):
  prompt.visible=false
  # Fade unavailable controls during flight, retaining multi-touch ownership.
  touch.modulate.a=move_toward(touch.modulate.a,0.0 if launch_t>0 else 1.0,.08)
- touch.tapping=caught and brain.ev_kind!=""
+ touch.tapping=caught and brain.ev_kind in ["buck","rear"]
  touch.prompt=(focusing or in_zone) and not caught or touch.tapping
  touch.horn_mode=caught
  touch.dodge_ready=horn_open() if caught else cooldown<=0
@@ -2115,20 +2279,10 @@ func draw_game(move):
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
- if focusing:hint="Hold GRAB to sidestep and catch" if touch.visible else "Hold SPACE to sidestep and catch   •   Steer to choose a side"
- if cut_t>0:hint="Keep holding • Reach for the hump"
- if in_zone:hint="Hold GRAB to catch" if touch.visible else "Hold SPACE to catch the hump"
- if touch.tapping:
-  hint="LEAN %s   •   TAP %s %d/%d    GRIP %d%%" % [lean_word(brain.threat_vec),"GRAB" if touch.visible else "SPACE",taps,taps_per_move,int(maxf(stamina,0)*100)]
- elif caught:hint="HOLD %s   •   %s    GRIP %d%%" % ["GRAB" if touch.visible else "SPACE",tally(),int(maxf(stamina,0)*100)]
- if caught and horn_left>0:
-  hint="HORN + HUMP    •    GRIP %d%%    •    HOLD" % int(stamina*100)
- elif caught and horn_miss>0:
-  hint="Missed horn   •   −12 grip   •   Keep holding"
- elif horn_open():
-  hint="HORN NOW!   "+("Tap HORN" if touch.visible else "Press E")+"   •   Keep leaning "+lean_word(brain.threat_vec)
- elif touch.tapping and not horn_tried and brain.ev_t<horn_window.x:
-  hint+="   •   HORN in %.1f" % (horn_window.x-brain.ev_t)
+ if focusing:hint="Circle to its side. The gold ring means a leap can reach"
+ if cut_t>0:hint="Reach for the hump"
+ if in_zone:hint="Tap GRAB to leap" if touch.visible else "Press SPACE to leap"
+ if caught:hint="%s     %s" % [tally(),"" if touch.visible else "E  step off"]
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint=("SPACE   Open the gate" if modes.drill=="" else "SPACE   Start the drill") if not touch.visible else "Touch a control to start"
@@ -2151,6 +2305,7 @@ const HINTS={"horn_lift":"Horns dropping! Step sideways","shoulder_check":"Shoul
 # --- Rider launches: toss (charge gore), flick (hook gore) and hind-leg kick. See bull_moves.gd.
 # dur is the flight, lie is time on the ground before the existing GetUp, dist is metres x 50 px, height is metres.
 const LAUNCH={"check":{"dur":.51,"lie":.38,"dist":80.0,"height":.42,"pitch":-.46},"toss":{"dur":1.0,"lie":.55,"dist":170.0,"height":2.0,"pitch":-1.3},
+ "spin":{"dur":.66,"lie":.55,"dist":120.0,"height":.7,"pitch":-.8},"scoop":{"dur":.82,"lie":.55,"dist":95.0,"height":1.3,"pitch":-1.0},
  "flick":{"dur":.7,"lie":.5,"dist":90.0,"height":.9,"pitch":-.7},
  "kick":{"dur":.75,"lie":.5,"dist":150.0,"height":.8,"pitch":-.9}}
 var launch_t=0.0
@@ -2222,7 +2377,7 @@ var banner_lbl:Label
 var flash:ColorRect
 var banner_t=0.0
 var slow_ticks=0
-const MOMENTS={"horn_lift":["HORN LIFT","A rising strike"],"short_rush":["SHORT RUSH","A burst from close range"],"shoulder_check":["SHOULDER CHECK","The bull drives sideways"],"toss":["TOSSED!","The charge connects"],"flick":["HORN HIT!","A hook sends him flying"],"kick":["HIND KICK!","Never chase from behind"]}
+const MOMENTS={"horn_lift":["HORN LIFT","A rising strike"],"short_rush":["SHORT RUSH","A burst from close range"],"shoulder_check":["SHOULDER CHECK","The bull drives sideways"],"toss":["TOSSED!","The charge connects"],"flick":["HORN HIT!","A hook sends him flying"],"kick":["HIND KICK!","Never chase from behind"],"spin":["SPIN THROW","The whip breaks his hands loose"],"scoop":["SCOOP THROW","Under him with the neck"]}
 func make_broadcast_ui():
  flash=ColorRect.new()
  flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -2268,7 +2423,7 @@ func broadcast_tick(dt:float):
   if call in ["emerge","charge","carry","escape","escaped","won"]:
    cheer=1.0 if call in ["carry","won","escaped"] else .65
    Audio.arena_sound(bull,call in ["emerge","carry"])
-   if call in ["emerge","escaped","won"]:
+   if call in ["emerge","escaped","won"] and launch_t<=0:
     announce("THE BULL",{"emerge":"At the gate","escaped":"Bull victory","won":"Veeran victory"}[call])
  cheer=move_toward(cheer,0.0,dt*.64)
  crowd_material.set_shader_parameter("cheer",cheer)

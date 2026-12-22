@@ -60,7 +60,7 @@ func begin(a,forward:Vector3):
  direction=-forward if kick else forward
  origin=a.world(a.launch_from)
  travel=a.world(a.launch_to)-origin
- impulse=4.8 if kick else 8.0
+ impulse={"spin":5.2,"scoop":6.6}.get(a.launch_kind,4.8 if kick else 8.0)
  gravity=12.8 if kick else 16.0
  duration=2.0*impulse/gravity
  skid=.18 if kick else .25

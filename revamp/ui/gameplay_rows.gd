@@ -5,4 +5,4 @@ extends RefCounted
 static func rows(owner_mode: bool) -> Array:
 	if owner_mode:
 		return [["SPACE", "Shake when the needle is in the gold"], ["E", "Break for the open side"], ["P", "Pause"]]
-	return [["WASD", "Move. Lean against the bull's pull"], ["SPACE", "Catch and hold. Tap twice in each move"], ["E", "Dodge. Horn grip on HORN NOW"], ["SHIFT", "Sprint"], ["C", "Sneak"], ["P", "Pause"]]
+	return [["WASD", "Move. Lean into a spin"], ["SPACE", "Leap on the gold ring. Brace when he bucks"], ["E", "Dodge. Step off the hump"], ["SHIFT", "Sprint"], ["C", "Sneak"], ["P", "Pause"]]

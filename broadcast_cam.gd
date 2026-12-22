@@ -136,6 +136,12 @@ func plan(s:Dictionary)->Dictionary:
 			out.fov=FOV_WIDE
 			out.rate=2.6
 			out.shot="wide"
+	# Close work: near enough to read his head and Veeran's feet.
+	if d<6.0 and out.shot in ["wide","mid"] and s.st not in ["emerge","brake","escape","calm"]:
+		out.look=mid
+		out.fov=26.0
+		out.rate=3.2
+		out.shot="mid"
 	return out
 
 # Smallest horizontal fov (degrees) that keeps every point inside the safe part of the frame.

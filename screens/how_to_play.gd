@@ -97,21 +97,21 @@ func _build_catching(body: VBoxContainer):
 		"A faint ivory cone on the sand shows where the bull is looking; it turns red as the bull's alert rises (? suspicious, ! locked on). Sprinting makes noise and reveals your position.")
 	_section(body, "2. Sneak or Dodge Around Charges",
 		"When the bull paws, snorts, or roots the ground (throwing soil clods), a charge is coming. Sidestep or press E to dodge roll through the rush, then close in beside its flank.")
-	_section(body, "3. Watch Veeran's Raised Arm (Ready Cue)",
-		"Step beside the bull's flank or behind its hips (outside its front horns). When Veeran raises his lead arm toward the hump, you are in the catch zone. Hold SPACE (or steer sideways + SPACE during a charge) to cut in and leap onto the hump!")
+	_section(body, "3. Watch for the Gold Ring",
+		"Circle to the bull's flank, outside its front horns. A gold ring on the hump means a leap can reach. Press SPACE.")
 	_section(body, "4. Watch Out for Blind-Spot Spins & Hind Kicks",
 		"Do not linger behind the hips without grabbing — the bull can kick backward or spin around to hook you.")
 
 func _build_resistance(body: VBoxContainer):
-	body.add_child(VVUI.label("Clenching, Leaning, Tapping & Horn Counters", 26, VVTheme.GOLD))
-	_section(body, "1. Keep Holding SPACE Between Moves",
-		"Once Veeran wraps his arms over the hump, keep SPACE held down. Letting go releases the bull. Your Grip % meter drains slowly and drops sharply if you miss a cue.")
-	_section(body, "2. Lean + Tap Twice Per Resistance Move",
-		"The bull fights back with bucks, hooks, spins, body shakes, and sudden brakes. Follow the prompt: hold WASD/Arrows in the prompted LEAN direction (LEFT, RIGHT, UP, or DOWN) AND tap SPACE twice while keeping hold!")
-	_section(body, "3. HORN NOW Counter (Press E)",
-		"After completing 2 taps and holding an accurate lean during a resistance move, 'HORN NOW! Press E' appears briefly (0.74–0.88 s). Pressing E transfers your lead hand onto the horn and restores +22% Grip! Mistiming costs 12% Grip.")
+	body.add_child(VVUI.label("Holding On", 26, VVTheme.GOLD))
+	_section(body, "1. HOLD ON",
+		"The hold is automatic once your arms are round the hump. The grip bar shows how firm it is. E steps off.")
+	_section(body, "2. Brace",
+		"Before a buck or a rear, the bull drops its head. Press SPACE to brace.")
+	_section(body, "3. Lean Into the Turn",
+		"Before a spin, the bull turns its head. Hold LEFT or RIGHT as the arrow shows.")
 	_section(body, "4. Victory & Defeat Conditions",
-		"WIN (Vaagai!): Survive 6 resistance moves with Grip remaining.\nDEFEAT: Your Grip reaches 0% (Thrown!) or the bull runs past the open right exit before you complete the hold.")
+		"WIN (Vaagai!): Hold for 15 m or 30 s, or brace through 3 bucks or rears.\nDEFEAT: The bull throws you, you miss 3 bucks or rears, he crosses the open side, or 3 minutes pass.")
 
 func _build_care_career(body: VBoxContainer):
 	body.add_child(VVUI.label("Uyir, Bull Care, Training & Career", 26, VVTheme.GOLD))
