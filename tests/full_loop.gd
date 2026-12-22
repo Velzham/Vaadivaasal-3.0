@@ -225,6 +225,14 @@ func market_and_owner() -> void:
 	await press("அலங்காரம்")
 	await press("Buy")
 	check("gear bought and worn", Career.owned("bells") and Career.worn("bells"))
+	gs.bull().lessons = 1
+	gs.bull().fatigue = 0
+	router().show_screen("home")
+	await wait()
+	await press("வாடிவாசல்")
+	await press("என் காளை")
+	await press("பதிவு செய்")
+	check("a bull is registered through the button", at("receipts") and Registry.registered(gs.bull()))
 	router().show_screen("home")
 	await wait()
 	check("loop ends at home", at("home"))

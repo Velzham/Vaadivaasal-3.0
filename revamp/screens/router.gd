@@ -10,6 +10,7 @@ const SCREEN_SCRIPTS := {
 	"training": preload("res://revamp/screens/training_screen.gd"),
 	"weave": preload("res://revamp/screens/weave_screen.gd"),
 	"arena_select": preload("res://revamp/screens/arena_select_screen.gd"),
+	"receipts": preload("res://revamp/screens/receipts_screen.gd"),
 	"sandai": preload("res://revamp/screens/sandai_screen.gd"),
 	"profile": preload("res://revamp/screens/profile_screen.gd"),
 	"settings": preload("res://revamp/screens/settings_screen.gd"),

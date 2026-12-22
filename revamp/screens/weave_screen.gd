@@ -134,8 +134,8 @@ func _place(dt: float) -> void:
 		ap.speed_scale = 2.4 / (TROT_STRIDE * bull.scale.y / 0.8)
 	_cam_yaw = lerp_angle(_cam_yaw, _yaw, 1.0 - exp(-3.0 * dt))
 	var back_dir := -Vector3(sin(_cam_yaw), 0, cos(_cam_yaw))
-	stage.camera.position = bull.position + back_dir * 5.6 + Vector3(0, 3.9, 0)
-	stage.camera.look_at(bull.position - back_dir * 2.4 + Vector3(0, 0.5, 0))
+	stage.camera.position = bull.position + back_dir * 5.0 + Vector3(0, 5.6, 0)
+	stage.camera.look_at(bull.position - back_dir * 2.6)
 
 func _finish() -> void:
 	_over = true

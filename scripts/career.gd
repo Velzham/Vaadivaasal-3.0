@@ -25,7 +25,8 @@ static func fresh() -> Dictionary:
 	return {"skills": {"grip": 40, "speed": 40, "courage": 40, "timing": 40}, "run": {}, "champions": [],
 		"stars": 0, "escapes": 0, "tournaments": 0, "best": {}, "gear": {}, "player_worn": [], "palette": "",
 		"calf_seed": 0, "rec": Arenas.fresh_record(), "queues": {}, "met": {}, "fate": 0,
-		"streak": 0, "best_streak": 0, "strong_wins": 0, "drilled": {}}
+		"streak": 0, "best_streak": 0, "strong_wins": 0, "drilled": {},
+		"regs": [], "cup": {}, "cups_won": [], "bull_streak": 0, "homegrown": 0}
 
 ## JSON turns integers into floats and a hand-edited save can hold anything. Normalise once on load.
 static func clean(c: Dictionary) -> Dictionary:
@@ -33,7 +34,7 @@ static func clean(c: Dictionary) -> Dictionary:
 	for k in out:
 		if c.has(k) and (typeof(c[k]) == typeof(out[k]) or (typeof(c[k]) == TYPE_FLOAT and typeof(out[k]) == TYPE_INT)):
 			out[k] = c[k]
-	for k in ["stars", "escapes", "tournaments", "calf_seed", "fate", "streak", "best_streak", "strong_wins"]:
+	for k in ["stars", "escapes", "tournaments", "calf_seed", "fate", "streak", "best_streak", "strong_wins", "bull_streak", "homegrown"]:
 		out[k] = int(out[k])
 	for k in SKILLS:
 		out.skills[k] = clampi(int(out.skills.get(k, SKILL_BASE)), 0, 100)
@@ -118,6 +119,8 @@ static func enter(i: int, mode: String = "catcher") -> Dictionary:
 	var g := gs()
 	if not Arenas.is_open(i):
 		return {"ok": false, "message": "This arena is not open to you yet."}
+	if Tournament.running() and int(Tournament.cup().arena) != i:
+		return {"ok": false, "message": "Finish your tournament first."}
 	if not running_at(i, mode):
 		var id := Ledger.next_id("run")
 		g.career.run = {"id": id, "arena": i, "mode": mode, "bout": 1, "seed": absi(hash(id + str(g.career.fate))) % 90000 + 1, "opp": Opponents.next_id(Arenas.at(i).id)}
@@ -175,6 +178,11 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 		x["fatigue"] = maxi(0, int(x.fatigue) - g.config.match_rest)
 		Animal.sync(x)
 	g.career.run = {}
+	var in_cup := Tournament.running()
+	if in_cup:
+		Tournament.bout_done(won)
+	rw["cup"] = in_cup
+	rw["regs"] = Registry.resolve_all()   # registered bulls get their result now
 	rw.merge({"mode": "catcher", "stars": stars, "arena": i, "contract": res, "foe": foe, "met": met, "opened": opened, "favour": 0}, true)
 	var favour := 0.0
 	for id in g.bull().get("worn", []):

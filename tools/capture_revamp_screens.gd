@@ -51,9 +51,40 @@ func run_all() -> void:
 	Career.enter(0)
 	router.show_screen("gameplay")
 	await snap("06_prebout")
-	Career.finish_bout({"won": true, "reason": "Bull held through all 6 moves.", "grips": 1, "best_hold_secs": 11.2, "best_events": 6, "hold_events_target": 6, "moves_survived_total": 6, "duration": 47.0, "event_id": gs.active_event_id})
+	Registry.register(int(gs.bull().id), 0)
+	var win := {"winner": "veeran", "reason": "grip_metres", "grip_seconds": 11.2, "grip_metres": 15.0, "jumps_survived": 1, "failed_counters": 0}
+	Career.finish_bout(win)
 	router.show_screen("victory")
 	await snap("07_victory")
+	for k in 2:
+		Career.enter(0)
+		Career.finish_bout(win)
+	gs.bull().fatigue = 0
+	Registry.register(int(gs.bull().id), 0)
+	router.show_screen("receipts")
+	await snap("07_receipts")
+	for m in ["veeran", "bull", "cup"]:
+		router.show_screen("arena_select", {"mode": m})
+		await snap("05_arena_" + m)
+	gs.coins = maxi(gs.coins, 500)
+	Tournament.join(0)
+	router.show_screen("arena_select")
+	await snap("05_cup_running")
+	Career.enter(0)
+	Career.finish_bout({"winner": "bull", "reason": "failed_counters", "grip_seconds": 3.4, "grip_metres": 2.1, "jumps_survived": 0, "failed_counters": 3})
+	router.show_screen("victory")
+	await snap("07_loss")
+	router.show_screen("arena_select", {"mode": "cup", "table": true})
+	await snap("05_cup_table")
+	# The fullest report: champion, a registered bull and badges.
+	Tournament.join(0)
+	gs.bull().fatigue = 0
+	Registry.register(int(gs.bull().id), 0)
+	for k in 3:
+		Career.enter(0)
+		Career.finish_bout(win)
+	router.show_screen("victory")
+	await snap("07_champion")
 	for t in ["buy", "food", "sell", "gear", "book"]:
 		router.show_screen("sandai", {"tab": t})
 		await snap("08_sandai_" + t)

@@ -45,10 +45,8 @@ static func price(b: Dictionary) -> int:
 static func sale_block(b: Dictionary) -> String:
 	if b.get("gift", false):
 		return "%s was a gift. He stays with you." % b.name
-	if typeof(b.get("reg")) == TYPE_DICTIONARY and not b.reg.is_empty():
+	if Registry.registered(b):
 		return "%s is registered for a contest." % b.name
-	if Career.run().get("mode", "") == "owner" and int(b.id) == int(Career.gs().selected):
-		return "%s is in a tournament. Finish it first." % b.name
 	if Career.gs().bulls.size() <= 1:
 		return "%s is your only bull." % b.name
 	return ""

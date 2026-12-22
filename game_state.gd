@@ -69,7 +69,8 @@ const TIERS := [
 ]
 
 ## Achievements on these come from arena results. All others are keepsakes without reputation.
-const ARENA_STATS := ["total_grabs", "wins", "perfect_holds", "total_horn_counters", "total_escapes", "stars"]
+## Bull badges do not raise Veeran: the two careers stay apart.
+const ARENA_STATS := ["total_grabs", "wins", "perfect_holds", "total_horn_counters", "stars", "best_streak", "strong_wins", "open_palamedu", "open_alanganallur", "cup_local", "cup_palamedu", "cup_alanganallur"]
 
 signal changed
 signal toast_requested(message: String, kind: String)
@@ -194,6 +195,18 @@ func _load_achievements():
 		var a := load(ACHIEVEMENTS_DIR + "/" + f)
 		if a is AchievementDef:
 			achievement_defs.append(a)
+	for x in config.badges:
+		var d := AchievementDef.new()
+		d.id = x.id
+		d.title = x.title
+		d.description = x.desc
+		d.stat_key = x.stat
+		d.target_value = x.n
+		d.reward_coins = x.coins
+		d.reward_xp = 20 if x.who == "veeran" else 0
+		d.reward_rep = 3 if x.who == "veeran" else 0
+		d.sort_order = 100 + achievement_defs.size()
+		achievement_defs.append(d)
 	achievement_defs.sort_custom(func(a: AchievementDef, b: AchievementDef): return a.sort_order < b.sort_order)
 
 func _load_translations_csv():
@@ -559,6 +572,8 @@ func grow_bull(bull_id: int = -1) -> Dictionary:
 	var b := bull(bull_id)
 	if not Animal.grow(b):
 		return {"ok": false, "message": "Not ready to grow yet."}
+	if b.stage == "young":
+		b["raised"] = true   # he was a calf in this Tholuvam
 	FirstGift.mark("grow", int(b.id))
 	BullData.append_history(b, "Day %d · Grew into a %s" % [day, Animal.STAGE_NAMES[b.stage].to_lower()])
 	save()
@@ -933,8 +948,14 @@ func get_stat_value(stat_key: String) -> int:
 			return career.get("champions", []).size()
 		"total_escapes":
 			return int(career.get("escapes", 0))
-		"stars":
-			return int(career.get("stars", 0))
+		"stars", "best_streak", "strong_wins", "bull_streak", "homegrown":
+			return int(career.get(stat_key, 0))
+		"open_palamedu", "open_alanganallur":
+			return int(stat_key.trim_prefix("open_") in career.rec.open)
+		"cup_local", "cup_palamedu", "cup_alanganallur":
+			return int(stat_key.trim_prefix("cup_") in career.cups_won)
+		"bull_palamedu", "bull_alanganallur":
+			return int(bulls.any(func(b: Dictionary) -> bool: return stat_key.trim_prefix("bull_") in b.get("rec", {}).get("open", [])))
 		"best_hold_int":
 			return int(float(stats.get("best_hold_secs", 0.0)))
 		_:

@@ -27,7 +27,9 @@ func build_screen() -> void:
 	content.add_child(btns)
 	_buttons(btns, rw)
 
-func _title(_rw: Dictionary, won: bool) -> String:
+func _title(rw: Dictionary, won: bool) -> String:
+	if rw.get("cup", false) and int(Tournament.cup().get("place", 0)) == 1:
+		return "வாகை!  CHAMPION!"
 	return "வாகை!  VAAGAI!" if won else "The bull is free"
 
 func _panel(title: String) -> Array:
@@ -89,17 +91,30 @@ func _progress_card(rw: Dictionary) -> PanelContainer:
 		v.add_child(RevampUI.icon_line("star", RevampUI.t("LEVEL %d") % rw.level, 19, "gold", true))
 	for x in rw.opened:
 		v.add_child(RevampUI.icon_line("check", RevampUI.t("%s is open to you") % RevampUI.t(x), 19, "gold", true))
+	if rw.get("cup", false):
+		var cup := Tournament.cup()
+		if cup.status == "running":
+			v.add_child(RevampUI.icon_line("trophy", RevampUI.t("You reach the %s") % RevampUI.t(Tournament.ROUNDS[int(cup.round)]), 19, "gold", true))
+		else:
+			v.add_child(RevampUI.icon_line("trophy", RevampUI.t("Tournament place %s") % {1: "1", 2: "2", 3: "3–4", 5: "5–8"}[int(cup.place)], 19, "gold", true))
+			_pair(v, "Prize", RevampUI.comma(int(cup.prize)))
+	for x in rw.get("regs", []):
+		_pair(v, "%s  %s" % [x.no, x.bull], "%s  +%d" % [RevampUI.t("Escaped" if x.result.winner == "bull" else "Held"), int(x.result.coins)])
 	var i := int(rw.arena) + 1
-	if i < Arenas.all().size() and not Arenas.is_open(i):
+	if not rw.get("cup", false) and i < Arenas.all().size() and not Arenas.is_open(i):
 		v.add_child(RevampUI.line(RevampUI.t("Way to %s") % RevampUI.t(Arenas.at(i).name), 17, "gold"))
 		for x in Arenas.needs(i):
 			_pair(v, x[0], "%d / %d" % [x[1], x[2]])
-	for x in rw.get("achievements_unlocked", []):
+	var won_badges: Array = rw.get("achievements_unlocked", [])
+	if won_badges.size() > 3:
+		_pair(v, "More badges in your profile", "+%d" % (won_badges.size() - 3))
+	for x in won_badges.slice(0, 3):
 		v.add_child(RevampUI.icon_line("trophy", str(x.get("title", "")), 18, "gold", true))
 	return c[0]
 
 func _buttons(btns: HBoxContainer, rw: Dictionary) -> void:
-	var again := primary("Next bull", 66, "horns")
+	var cup_on: bool = Tournament.running()
+	var again := primary("Next round" if cup_on else "Next bull", 66, "horns")
 	again.pressed.connect(func() -> void:
 		if Career.enter(int(rw.arena)).ok:
 			nav("gameplay", {"_replace": true}))
@@ -107,6 +122,14 @@ func _buttons(btns: HBoxContainer, rw: Dictionary) -> void:
 	var other := RevampUI.button("Arenas", false, 66, "trophy")
 	other.pressed.connect(func() -> void: nav("arena_select", {"_replace": true}))
 	btns.add_child(other)
+	if rw.get("cup", false):
+		var table := RevampUI.button("Table", false, 66, "scroll")
+		table.pressed.connect(func() -> void: nav("arena_select", {"mode": "cup", "table": true, "_replace": true}))
+		btns.add_child(table)
+	if not rw.get("regs", []).is_empty():
+		var slips := RevampUI.button("Receipts", false, 66, "scroll")
+		slips.pressed.connect(func() -> void: nav("receipts", {"_replace": true}))
+		btns.add_child(slips)
 	var home := RevampUI.button("Home", false, 66, "home")
 	home.pressed.connect(func() -> void: nav("home"))
 	btns.add_child(home)

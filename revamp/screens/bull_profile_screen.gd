@@ -32,6 +32,9 @@ func build_screen() -> void:
 	up.add_child(RevampUI.label(RevampUI.t("Learned: %s") % ", ".join(known.map(func(x: String) -> String: return RevampUI.t(x))) if not known.is_empty() else RevampUI.t("No learned ability yet."), 18))
 	var life := _card(col, "Career")
 	life.add_child(RevampUI.line(RevampUI.t("Arena escapes %d · Times held %d") % [BullData.escapes(b), b.wins], 18))
+	life.add_child(RevampUI.line(RevampUI.t("Level %d · Stars %d · In a row %d") % [1 + int(int(b.bull_xp) / float(BullData.XP_PER_LEVEL)), b.stars, int(b.get("streak", 0))], 18))
+	if Registry.registered(b):
+		life.add_child(RevampUI.icon_line("scroll", "Registered. The result comes after your next bout.", 18))
 	if b.titles.is_empty():
 		life.add_child(RevampUI.label("No title yet.", 17, "muted"))
 	for x in b.titles:

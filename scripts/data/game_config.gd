@@ -81,6 +81,40 @@ extends Resource
 
 @export var star_grip_seconds: float = 12.0
 
+@export_group("Bull Careers")
+@export var reg_fatigue_max: int = 70
+@export var bull_purse: Array[int] = [90, 200, 450]
+@export var bull_loss_purse: int = 20
+## Simulated catcher: [base, share of the arena skill] for reaching the hump and for answering a power move.
+@export var sim_reach: Array[float] = [0.65, 0.5]
+@export var sim_counter: Array[float] = [0.95, 0.35]
+
+@export_group("Tournaments")
+## One format: 8 catchers, 3 knockout rounds, an unknown bull each round. wins: wins needed in that arena first.
+@export var cups: Array[Dictionary] = [
+	{"fee": 80, "prize": 500, "final": 200, "semi": 90, "wins": 2, "skill": 0.45},
+	{"fee": 200, "prize": 1300, "final": 520, "semi": 230, "wins": 2, "skill": 0.55},
+	{"fee": 450, "prize": 4000, "final": 1500, "semi": 600, "wins": 2, "skill": 0.65},
+]
+
+@export_group("Badges")
+## who: veeran, bull (arena results) or keepsake (care and collection: no reputation, no level).
+@export var badges: Array[Dictionary] = [
+	{"id": "b_streak", "title": "Three without defeat", "desc": "Win 3 bouts in a row.", "stat": "best_streak", "n": 3, "who": "veeran", "coins": 100},
+	{"id": "b_strong", "title": "Giant tamer", "desc": "Hold 3 bulls that are stronger than their arena.", "stat": "strong_wins", "n": 3, "who": "veeran", "coins": 120},
+	{"id": "b_q_pal", "title": "Palamedu qualified", "desc": "Open Palamedu with your results.", "stat": "open_palamedu", "n": 1, "who": "veeran", "coins": 100},
+	{"id": "b_q_ala", "title": "Alanganallur qualified", "desc": "Open Alanganallur with your results.", "stat": "open_alanganallur", "n": 1, "who": "veeran", "coins": 200},
+	{"id": "b_c_loc", "title": "Local champion", "desc": "Win the Local tournament.", "stat": "cup_local", "n": 1, "who": "veeran", "coins": 0},
+	{"id": "b_c_pal", "title": "Palamedu champion", "desc": "Win the Palamedu tournament.", "stat": "cup_palamedu", "n": 1, "who": "veeran", "coins": 0},
+	{"id": "b_c_ala", "title": "Alanganallur champion", "desc": "Win the Alanganallur tournament.", "stat": "cup_alanganallur", "n": 1, "who": "veeran", "coins": 0},
+	{"id": "b_home", "title": "Home-grown", "desc": "A calf you raised stands in an arena.", "stat": "homegrown", "n": 1, "who": "bull", "coins": 100},
+	{"id": "b_bstreak", "title": "Nobody holds him", "desc": "One bull escapes 3 times in a row.", "stat": "bull_streak", "n": 3, "who": "bull", "coins": 100},
+	{"id": "b_bq_pal", "title": "A bull for Palamedu", "desc": "One of your bulls opens Palamedu.", "stat": "bull_palamedu", "n": 1, "who": "bull", "coins": 100},
+	{"id": "b_bq_ala", "title": "A bull for Alanganallur", "desc": "One of your bulls opens Alanganallur.", "stat": "bull_alanganallur", "n": 1, "who": "bull", "coins": 200},
+]
+## Badges of the old ladder and of values the arena no longer reports. Not shown as open goals.
+@export var retired_badges: Array[String] = ["champion_village", "champion_town", "champion_madurai", "champion_alanganallur", "horn_counter"]
+
 @export_group("Lessons")
 ## bull and man: share of the learning each lesson gives at a perfect score.
 @export var lessons: Array[Dictionary] = [

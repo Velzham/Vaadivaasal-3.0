@@ -41,10 +41,12 @@ func build_screen() -> void:
 	col.add_child(c3)
 	var c4 := RevampUI.glass_card()
 	var av := RevampUI.column(8)
-	av.add_child(RevampUI.line(RevampUI.t("Achievements %d / %d") % [g.achievements_unlocked.size(), g.achievement_defs.size()], 21, "crimson", true))
+	av.add_child(RevampUI.line(RevampUI.t("Badges %d") % g.achievements_unlocked.size(), 21, "crimson", true))
 	for d in g.achievement_defs:
 		var have: int = mini(g.get_stat_value(d.stat_key), d.target_value)
 		var done: bool = g.achievements_unlocked.has(d.id)
+		if not done and d.id in g.config.retired_badges:
+			continue
 		av.add_child(RevampUI.stat_bar(d.title, have, "star" if done else "lock", "text", d.target_value, "Done" if done else "%d / %d" % [have, d.target_value]))
 	c4.add_child(av)
 	col.add_child(c4)

@@ -86,3 +86,95 @@ THOLUVAM_TITLE,THOLUVAM,தொழுவம்
 TRAINING_TITLE,TRAINING GROUNDS,பயிற்சிக் களம்
 SANDHAI_TITLE,SANDHAI,சந்தை
 ONBOARD_TITLE,NEW TAMER REGISTRATION,புதிய வீரர் பதிவு
+Enter,,நுழை
+Continue,,தொடர்
+Not open yet,,இன்னும் திறக்கவில்லை
+Local,,உள்ளூர்
+Palamedu,,பாலமேடு
+Alanganallur,,அலங்காநல்லூர்
+Tournament,,கோப்பை
+Join,,சேர்
+Entry,,நுழைவுக் கட்டணம்
+Champion,,வெற்றியாளர்
+Purse for a win,,வெற்றிப் பரிசு
+Purse for an escape,,தப்பித்தால் பரிசு
+Quarter-final,,காலிறுதி
+Semi-final,,அரையிறுதி
+Final,,இறுதிப் போட்டி
+Play the %s,,%s விளையாடு
+You reach the %s,,%s வரை வந்தாய்
+Tournament place %s,,கோப்பையில் இடம் %s
+Prize,,பரிசு
+Table,,பட்டியல்
+All tournaments,,எல்லா கோப்பைகளும்
+8 catchers. 3 rounds. One lost bout ends it.,,"8 வீரர்கள். 3 சுற்றுகள். ஒரு தோல்வி போதும், ஆட்டம் முடியும்."
+Hold your bull and you go on. The other catchers are simulated on this computer.,,காளையை அடக்கினால் அடுத்த சுற்று. மற்ற வீரர்கள் இந்தக் கணினியின் கற்பனை வீரர்கள்.
+Simulated on this computer. No online players.,,இந்தக் கணினியிலேயே கணக்கிடப்படுகிறது. இணைய வீரர்கள் இல்லை.
+Simulated on this computer. No online players. The result comes after your next bout as Veeran.,,இந்தக் கணினியிலேயே கணக்கிடப்படுகிறது. இணைய வீரர்கள் இல்லை. உன் அடுத்த ஆட்டத்திற்குப் பிறகு முடிவு வரும்.
+Receipts,,ரசீதுகள்
+Receipts (%d),,ரசீதுகள் (%d)
+No bull is registered yet.,,இன்னும் எந்தக் காளையும் பதிவாகவில்லை.
+Registered,,பதிவானது
+Escaped,,தப்பியது
+Held,,அடக்கப்பட்டது
+Owner %s,,உரிமையாளர் %s
+Catcher %s.,,வீரர் %s.
+Day %d,,நாள் %d
+The result comes after your next finished bout as Veeran. Later training does not change this entry.,,உன் அடுத்த ஆட்டம் முடிந்த பிறகு முடிவு வரும். பின் வரும் பயிற்சி இந்தப் பதிவை மாற்றாது.
+Registered. The result comes after your next bout.,,பதிவானது. உன் அடுத்த ஆட்டத்திற்குப் பிறகு முடிவு வரும்.
+One Veeran. One bull. You will know him when it is over.,,ஒரு வீரன். ஒரு காளை. ஆட்டம் முடிந்ததும் அவனை அறிவாய்.
+Your controls,,உன் கட்டுப்பாடுகள்
+Open the Gate,,வாடியைத் திற
+The bull is free,,காளை தப்பியது
+The bull you faced,,நீ சந்தித்த காளை
+The bout,,ஆட்டம்
+Progress,,முன்னேற்றம்
+Arena,,களம்
+Grip time,,பிடித்த நேரம்
+Distance,,தூரம்
+Jumps survived,,தாங்கிய துள்ளல்கள்
+Failed counters,,தவறிய எதிர்வினைகள்
+Not recorded,,பதிவாகவில்லை
+Next bull,,அடுத்த காளை
+Next round,,அடுத்த சுற்று
+Arenas,,களங்கள்
+Home,,முகப்பு
+Career,,பயணம்
+Level,,நிலை
+%s is open to you,,%s உனக்குத் திறந்தது
+Way to %s,,%s செல்லும் வழி
+Defence: %s,,தற்காப்பு: %s
+"Record before today: %d escapes, held %d times",,"இதற்கு முன்: %d முறை தப்பியது, %d முறை அடக்கப்பட்டது"
+An old rival. Meeting %d. You held him %d times.,,பழைய எதிரி. சந்திப்பு %d. நீ %d முறை அடக்கினாய்.
+Veeran held the hump for the full distance.,,வீரன் முழுத் தூரமும் திமிலைப் பிடித்தான்.
+Veeran held the hump for the full time.,,வீரன் முழு நேரமும் திமிலைப் பிடித்தான்.
+Veeran stayed on through every leap.,,எல்லாத் துள்ளலையும் வீரன் தாங்கினான்.
+The bull left the ring.,,காளை களத்தை விட்டு வெளியேறியது.
+The bull broke the grip.,,காளை பிடியை உடைத்தது.
+Three power moves went unanswered. Veeran is down.,,மூன்று துள்ளல்களுக்கு எதிர்வினை இல்லை. வீரன் விழுந்தான்.
+Strength,,வலிமை
+Speed,,வேகம்
+Stamina,,தாக்குப்பிடிப்பு
+Agility,,சுறுசுறுப்பு
+Intelligence,,அறிவு
+Temper,,சினம்
+Bond,,உறவு
+Grip,,பிடி
+Courage,,துணிவு
+Timing,,நேரக்கணிப்பு
+Start,,தொடங்கு
+Passed,,தேர்ச்சி
+Not passed,,தேர்ச்சி இல்லை
+New best,,புதிய சாதனை
+Best %s,,சிறந்தது %s
+New today,,இன்று புதியது
+Teaches less today,,இன்று குறைவாகக் கற்பிக்கும்
+Little left today,,இன்று மிகக் குறைவு
+Pole Weave,,கம்ப ஓட்டம்
+"Steer him through every gate. A and D, or the arrow keys.",,"ஒவ்வொரு வாயில் வழியாகவும் ஓட்டு. A, D அல்லது அம்பு விசைகள்."
+Gates %d / %d     Time %d,,வாயில் %d / %d     நேரம் %d
+Badges %d,,பதக்கங்கள் %d
+Last bouts,,கடைசி ஆட்டங்கள்
+No bout yet.,,இன்னும் ஆட்டம் இல்லை.
+Contests %d · Escapes %d,,போட்டிகள் %d · தப்பியது %d
+More badges in your profile,,மேலும் பதக்கங்கள் சுயவிவரத்தில்

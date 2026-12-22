@@ -33,13 +33,17 @@ No visible button on the reachable screens was found without a handler (code rea
 ## Missing hooks
 | Hook | Needed from |
 |---|---|
-| `won`, `reason` as contract fields `winner`, `reason`, `grip_metres:float`, `jumps_survived:int`, `failed_counters:int` in the dictionary for `Career.finish_bout()` | `arena.gd show_result()` |
-| Win rules of spec 4 (15 m, 30 s, 3 jumps, 3 failed counters). The arena still uses 6 resistance moves | arena session |
+| `R` and pause > Restart replay a ranked bout from the start. A losing player can retry before a result exists. Needed: a `ranked` check on both, or signal `ArenaMatch.abandoned` | `arena.gd _input()`, pause menu |
+| `horn_counters_hit:int`, `knockdowns:int` in `ArenaMatch.result`. Without them the Horn Counter badge cannot be won and stars use failed counters | `arena_match.gd` |
+| `BullProfile.from_record()` works out its own agility and ignores `agility:int` and `fatigue:int` of the record | `bull_profile.gd` |
+| No agility lesson in the arena. Pole Weave runs on the menu stage instead | `bout_modes.gd` |
+| Arena event text for Tamil: the HUD is English only | arena session |
 | Eye opening and breathing camera for the first morning: no clip or method | camera / player |
 | Calf nudge: no clip in `bull/clips_trellis.glb` | animation |
-| Snort sound: no audio file exists. The bull only plays the `snort` clip | audio |
-| Field ambience: no audio file exists | audio |
+| Snort sound and field ambience: no audio files | audio |
 | Phone haptics: `Input.vibrate_handheld`, not in the Mac build | mobile |
+
+Closed by `511293f`: contract fields, win rules of spec 4, bull name in the arena HUD, F3 panel in release builds.
 
 ## Slice B choices
 - An animal keeps `seed` and `nat` (inborn values) for life. `up` holds the learned share for each stage. Shown values are always worked out from both (`gameplay/animal.gd`).
@@ -49,4 +53,41 @@ No visible button on the reachable screens was found without a handler (code rea
 - The free grown bull is already well raised. Over 40 careers the two routes end at body 72.0 and 72.1.
 - Only Kangayam is offered: it is the only breed with a model. Pulikulam, Bargur and Umblachery are in the config with `asset: false`.
 - A saved animal is about 1.4 KB after a whole life, above the 1 KB target, mostly history text.
-- Hook: `BullProfile.from_record()` works out its own agility and ignores `agility` and `fatigue` of the record. Fields needed: `agility:int`, `fatigue:int`.
+
+## Slice C choices
+- Matches as Veeran cost nothing to enter. Only tournaments have a fee.
+- The opponent is fixed when the ticket opens. The ticket and the shuffled queue are saved, so quitting or relaunching gives the same bull.
+- Lessons give no XP and no reputation. The first lesson of a kind each day teaches fully, the second 40%, later ones 10%.
+- Stars: the win, no failed counter, a grip of 12 s or more.
+- `MatchContract.begin()` opens the arena through `ArenaMatch`. `GameState.on_match_finished()` receives the result. The ledger reference `match:<ticket>` pays it once.
+- Drills still use the older arena path, because `ArenaMatch` has no drills.
+
+## Slice D choices
+- An owner registers and then does nothing. "Send My Bull" as a live bout is gone. The arena's owner mode is kept and unused.
+- A registration freezes six attributes and fatigue, with a seed. The result is worked out after Veeran's next finished bout, with the numbers of `data/match_rules.json`.
+- Every simulated result is labelled as simulated on this computer.
+- One tournament format: 8 catchers, 3 knockout rounds. A quit keeps the round and the bull.
+- Bull badges give coins only. They do not raise Veeran's level or reputation.
+- Old ladder badges that were won stay. Those that can no longer be won are not listed as goals.
+
+## Save schema 3 (additions)
+- `ledger {seq, refs, recent}`; `profile.gift`; `food`.
+- Bull: `uid, seed, nat, up, stage, pot, train, fatigue, rec {open, at{arena: m, w, form}}, lessons, memories, streak, raised`.
+- `career`: `run {id, arena, mode, bout, seed, opp}`, `rec`, `queues`, `met`, `fate`, `streak`, `best_streak`, `strong_wins`, `drilled`, `regs[]`, `cup`, `cups_won`, `bull_streak`, `homegrown`.
+- Missing keys get defaults, so a save from slice A or B loads.
+
+## Commits
+| Slice | Commit |
+|---|---|
+| A | `717c162` |
+| B | `99d5cfb` |
+| C | `21b589d` |
+| Merge of `511293f`, adapter | `2929000`, `91b8f6b` |
+| D | the commit that adds this table |
+
+## Tests (22 Dec 2026, after slice D)
+PASS: gameplay_a, gameplay_b, gameplay_c, gameplay_d, revamp_screens, save_persistence, scaffolding_checks, full_loop win, loss, drills, market, relaunch.
+One real win (`grip_metres`, 15.0 m) and one real loss (`left_zone`) went through the arena: all six fields arrived and each paid once.
+NOT RUN: the arena session's own rig and movement suites on this branch, play by a person, frame rate, a Mac export.
+The real save has the same checksum as before slice A.
+Tamil texts are written by Claude. A Tamil reader has not checked them.
