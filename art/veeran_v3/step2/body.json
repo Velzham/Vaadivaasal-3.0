@@ -12,10 +12,10 @@
  "torso-muscle-pectoral-incr": 0.6,
  "measure-shoulder-dist-incr": 0.35,
  "lowerarm-scale-depth-incr": 0.4,
- "upperleg-muscle-incr": 1.0,
- "lowerleg-muscle-incr": 1.0,
- "upperleg-scale-depth-incr": 0.3,
- "upperleg-scale-horiz-incr": 0.3,
+ "upperleg-muscle-incr": 0.8,
+ "lowerleg-muscle-incr": 0.7,
+ "upperleg-scale-depth-incr": 0.08,
+ "upperleg-scale-horiz-incr": 0.02,
  "lowerleg-scale-horiz-incr": 0.35,
  "lowerleg-scale-depth-incr": 0.3
 }

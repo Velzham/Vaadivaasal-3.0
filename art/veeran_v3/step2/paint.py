@@ -36,7 +36,7 @@ def dabs(sz,ar):
 nz=(dabs(24,3)*.5+dabs(11,2)*.35+dabs(70,1)*.6)[M]
 mid=np.array([.585,.345,.215])
 c=np.repeat(mid[None],len(p),0)
-limb=np.clip(ss(.10,.16,np.abs(x))+(z<.62),0,1); soft=ss(1.53,1.56,z)*(y<-.03); c2=c2*(1-.55*soft)
+limb=np.clip(ss(.10,.16,np.abs(x))+(1-ss(.58,.86,z)),0,1); soft=ss(1.53,1.56,z)*(y<-.03); c2=c2*(1-.55*soft)
 v=.34*(a2-.80)+.075*(n[:,2]-.05)+(.17+.12*limb)*c2+(.12+.12*limb)*c1+.030*nz
 v=v*(1-.75*soft*(v<0)); v=np.tanh(v*3.2)/3.2                                    # soft limit: no flat patches
 st=np.round(v*22)/22; k_=.45*(1-.7*soft); v=(1-k_)*v+k_*st                    # visible brush steps
@@ -92,7 +92,7 @@ c=mix(c,[.080,.045,.032],sc)
 c=mix(c,[.80,.56,.43],ss(.55,.9,-n[:,2])*(z<.04)*.6)
 nail=0
 # neutral trunks: stand-in until the shorts are made
-leg=(np.abs(x)<.27)&(z>.60)&(z<.985)&~((np.abs(x)>.235)&(z>.72)); edge=ss(.615,.619,z+.004*np.sin(x*90))*(1-ss(.968,.972,z)); tr=np.array([.20,.205,.23])*(1+1.1*v[:,None]); hand=np.hypot(x,0)>.27
+leg=(np.abs(x)<.27)&(z>.75)&(z<.985)&~((np.abs(x)>.235)&(z>.72)); edge=ss(.765,.769,z+.004*np.sin(x*90))*(1-ss(.968,.972,z)); tr=np.array([.20,.205,.23])*(1+1.1*v[:,None]); hand=np.hypot(x,0)>.27
 c=np.where((leg&~hand)[:,None],c*(1-edge[:,None])+np.clip(tr,0,1)*edge[:,None],c)
 img=np.zeros((T,T,3)); img[M]=np.clip(c,0,1); m=M.copy()
 for _ in range(10):

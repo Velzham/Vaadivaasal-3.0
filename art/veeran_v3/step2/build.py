@@ -85,7 +85,7 @@ for i in range(nb):
 band=mesh('Headband',hv,hf,[[((q//mb)/nb*3+(3 if (i//(mb-1))==nb-1 and q//mb==0 else 0),(q%mb)/(mb-1)) for q in f] for i,f in enumerate(hf)])
 # knot at the back, slightly to the right side of the character
 kz=198; a=math.radians(kz); kd=V((math.sin(a),-math.cos(a),0)); o=V((0,yc,band_z(kz))); h=bv.ray_cast(o+kd*.4,-kd); kc=h[0]+kd*.018
-bpy.ops.mesh.primitive_uv_sphere_add(segments=14,ring_count=8,radius=1,location=kc); kn=bpy.context.object; kn.name='Knot'; kn.scale=(.014,.011,.017); kn.rotation_euler=(0,0,a); bpy.ops.object.transform_apply(scale=True,rotation=True,location=True)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=14,ring_count=8,radius=1,location=kc); kn=bpy.context.object; kn.name='Knot'; kn.scale=(.019,.015,.022); kn.rotation_euler=(0,0,a); bpy.ops.object.transform_apply(scale=True,rotation=True,location=True)
 for p in kn.data.polygons:p.use_smooth=True
 # ---------- lash line: a dark tapered strip on the edge of the upper lid
 lv=[];lf=[];margins={}

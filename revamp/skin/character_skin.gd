@@ -520,6 +520,8 @@ static func apply_player(root: Node3D) -> void:
 	if root == null or root.has_meta("vv_skin_player"):
 		return
 	root.set_meta("vv_skin_player", true)
+	if PlayerV3.dress(root):
+		return
 	var pal := _pal()
 	var skel: Skeleton3D = root.find_child("Skeleton3D", true, false)
 	# Free-service textured Veeran (21 Dec 2026): mesh carries its own

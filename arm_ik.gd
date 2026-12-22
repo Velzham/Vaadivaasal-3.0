@@ -21,6 +21,11 @@ func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
 
 	arms.back().suffix=tip.right(2)
 	arms.back().wrist_rest=sk.get_bone_global_rest(arms.back().c).basis
+	# Palm centre in the frame of the hand bone. Zero for a hand whose bone already sits in the palm.
+	var palm:Vector3=Vector3.ZERO
+	if sk.has_meta("palm"):palm=sk.get_bone_global_rest(arms.back().c).affine_inverse()*(sk.get_meta("palm")*Vector3(1.0 if arms.size()==1 else -1.0,1,1))
+	arms.back().palm=palm
+	arms.back().reach=Vector3.ZERO
 	arms.back().lower_rest=sk.get_bone_global_rest(arms.back().b).basis
 
 func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
@@ -128,19 +133,28 @@ func support(sk:Skeleton3D,local:Transform3D):
 		neck.basis=neck.basis.rotated(Vector3.RIGHT,-.078*clasp).rotated(Vector3.UP,-side*.52*clasp)
 		sk.set_bone_global_pose(bone,neck)
 
-func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
-	var w=clasp*(1.0-power)
-	if w<=.001:return
+func cup_basis(arm:Dictionary,local:Transform3D,i:int,direction:float)->Basis:
 	# In the rest pose the arm hangs: the fingers point down and the back of the hand faces outward.
 	var sign_x=1.0 if i==0 else -1.0
-	var palm=sk.get_bone_global_pose(arm.c)
 	var over=i!=near_hand
 	# Palm on the near slope of the hump, fingers up and over the crest, hands spread along the spine.
 	var line=Vector3(-.50*side,.74,.42*direction) if over else Vector3(-.42*side,.80,.34*direction)
 	var along_hand=(local.basis*line).normalized()
-	var normal=(local.basis*Vector3(1.0*side,.42,0)).slide(along_hand).normalized()
+	# The player stands at -x * side of the hump. The old hand is built for the other sign and stays as it is.
+	var near:float=-side if arm.palm!=Vector3.ZERO else side
+	if near!=side:
+		line.x=-line.x
+		along_hand=(local.basis*line).normalized()
+	var normal=(local.basis*Vector3(near,.42,0)).slide(along_hand).normalized()
 	var align=Basis(normal*sign_x,-along_hand,(normal*sign_x).cross(-along_hand))
-	var target=align*arm.wrist_rest
+	return align*arm.wrist_rest
+
+func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
+	var w=clasp*(1.0-power)
+	if w<=.001:return
+	var over=i!=near_hand
+	var palm=sk.get_bone_global_pose(arm.c)
+	var target=cup_basis(arm,local,i,direction)
 	palm.basis=palm.basis.orthonormalized().slerp(target.orthonormalized(),w)
 	sk.set_bone_global_pose(arm.c,palm)
 	# The far hand reaches over the crown with open fingers. The near hand closes on the hump side.
@@ -201,12 +215,15 @@ func _process_modification():
 		var S=sk.get_bone_global_pose(arm.a).origin
 		var E=sk.get_bone_global_pose(arm.b).origin
 		var H=sk.get_bone_global_pose(arm.c).origin
-		var T=inv*arm.t.global_position
+		if arm.palm!=Vector3.ZERO and (clasp<=.001 or arm.reach==Vector3.ZERO):arm.reach=cup_basis(arm,local,i,1.0 if i==near_hand else -1.0)*arm.palm
+		# Aim the palm, not the wrist. The offset comes from the last solved pose.
+		var T=inv*arm.t.global_position-arm.reach*clasp*(1.0-power)
 		var l1=S.distance_to(E)
 		var l2=E.distance_to(H)
 		var tangent=(inv.basis*along).normalized()
 		var direction=1.0 if i==near_hand else -1.0
 		var pole=(local.basis*Vector3(-side*.34,.31,-direction)).normalized()
+		if arm.palm!=Vector3.ZERO:pole=(local.basis*Vector3(-side*.75,-.45,-direction*.55)).normalized()
 		var outside=-(inv.basis*forward).normalized()
 		if i!=near_hand:pole=pole.lerp(outside+Vector3.UP*.38+tangent*.25,power)
 		else:pole=pole.lerp(outside-tangent*.85+Vector3.UP*.33,power)
@@ -255,5 +272,8 @@ func _process_modification():
 				PlayerDigits.pose(sk,arm.suffix,Vector3(-18,-14,-6),-6.0,prepare)
 		if clasp>.001:
 			for id in [arm.a,arm.b,arm.c]:ease_joint(sk,id,dt)
+			if arm.palm!=Vector3.ZERO:
+				var solved=sk.get_bone_global_pose(arm.c)
+				arm.reach=arm.reach.lerp(solved*arm.palm-solved.origin,.5)
 		elif influence>.95:
 			for id in [arm.a,arm.b,arm.c]:previous[id]=sk.get_bone_pose_rotation(id)

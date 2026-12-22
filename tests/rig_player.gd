@@ -1,5 +1,6 @@
 extends SceneTree
 # Player rig checks: skeleton unchanged, skin weights, fingers and toes follow their bones, feet flat, clips play.
+# New player: add VV_PLAYER=v3. It has 6 more bones for the scarf tails.
 # Run: VV_NO_SAVE=1 godot --headless --path . --fixed-fps 60 -s tests/rig_player.gd
 var fails:=[]
 var sk:Skeleton3D
@@ -8,15 +9,17 @@ func check(ok:bool,label:String):
 	print("PASS " if ok else "FAIL ",label)
 	if not ok:fails.append(label)
 func run():
-	var n=load("res://rigs/player_rig.glb").instantiate();var o=load("res://Veeran.glb").instantiate();root.add_child(n)
+	var n=load(PlayerV3.path()).instantiate();var o=load("res://Veeran.glb").instantiate();root.add_child(n);root.add_child(o)
 	sk=n.find_child("Skeleton3D",true,false);var q:Skeleton3D=o.find_child("Skeleton3D",true,false)
-	var same:=sk.get_bone_count()==65 and q.get_bone_count()==65
-	for i in sk.get_bone_count():same=same and sk.get_bone_name(i)==q.get_bone_name(i) and sk.get_bone_parent(i)==q.get_bone_parent(i) and sk.get_bone_rest(i).is_equal_approx(q.get_bone_rest(i))
+	var v3:=PlayerV3.dress(n);var same:=sk.get_bone_count()==(71 if v3 else 65) and q.get_bone_count()==65
+	for i in q.get_bone_count():
+		var k:=sk.find_bone(q.get_bone_name(i));var up:=q.get_bone_parent(i)
+		same=same and k>=0 and (up<0 or sk.get_bone_name(sk.get_bone_parent(k))==q.get_bone_name(up)) and sk.get_bone_rest(k).is_equal_approx(q.get_bone_rest(i))
 	check(same,"65 bones: names, parents and rest pose equal the source")
 	var ap:AnimationPlayer=n.find_child("AnimationPlayer",true,false);var ap0:AnimationPlayer=o.find_child("AnimationPlayer",true,false)
 	check(ap.get_animation_list()==ap0.get_animation_list() and ap.get_animation_list().size()==13,"13 clips present")
 	# Body tracks must equal the source. Only finger and toe tracks were rebuilt.
-	var off:=0.0
+	var off:=0.0;var arm_off:=0.0
 	for c in ap.get_animation_list():
 		for k in 6:
 			var t:float=ap0.get_animation(c).length*k/5.0
@@ -24,15 +27,23 @@ func run():
 			for i in sk.get_bone_count():
 				var b:=sk.get_bone_name(i)
 				if b.contains("_0") and (b.begins_with("index") or b.begins_with("middle") or b.begins_with("ring") or b.begins_with("pinky") or b.begins_with("thumb")) or b.begins_with("ball"):continue
-				off=maxf(off,sk.get_bone_pose_rotation(i).angle_to(q.get_bone_pose_rotation(i)))
+				if b.begins_with("scarf"):continue
+				# The new player has the half-turn roll of the arms removed. Compare joint positions there.
+				if v3 and (b.begins_with("upperarm") or b.begins_with("lowerarm") or b.begins_with("hand")):
+					arm_off=maxf(arm_off,sk.get_bone_global_pose(i).origin.distance_to(q.get_bone_global_pose(q.find_bone(b)).origin));continue
+				off=maxf(off,sk.get_bone_pose_rotation(i).angle_to(q.get_bone_pose_rotation(q.find_bone(b))))
+	if v3:check(arm_off<.002,"shoulders, elbows and wrists stay at the source positions (max %.4f m)"%arm_off)
 	check(off<.02,"body motion of every clip equals the source (max %.4f rad)"%off)
-	var mi:MeshInstance3D=n.find_child("SuperHero_Male",true,false);var bad:=0;var total:=0;var used:={}
-	for s in mi.mesh.get_surface_count():
-		var arr=mi.mesh.surface_get_arrays(s);var w:PackedFloat32Array=arr[Mesh.ARRAY_WEIGHTS];var b:PackedInt32Array=arr[Mesh.ARRAY_BONES];var cnt:int=arr[Mesh.ARRAY_VERTEX].size();var per:=w.size()/cnt;total+=cnt
+	var mi:MeshInstance3D=n.find_child("VV_Body" if v3 else "SuperHero_Male",true,false);var bad:=0;var total:=0;var used:={}
+	var sets:=[]
+	for x in (n.find_children("*","MeshInstance3D",true,false) if v3 else [mi]):
+		for s in x.mesh.get_surface_count():sets.append([x,s])
+	for y in sets:
+		var x:MeshInstance3D=y[0];var arr=x.mesh.surface_get_arrays(y[1]);var w:PackedFloat32Array=arr[Mesh.ARRAY_WEIGHTS];var b:PackedInt32Array=arr[Mesh.ARRAY_BONES];var cnt:int=arr[Mesh.ARRAY_VERTEX].size();var per:=w.size()/cnt;total+=cnt
 		for i in cnt:
 			var sum:=0.0;var m:=0
 			for k in per:
-				if w[i*per+k]>0:sum+=w[i*per+k];m+=1;used[mi.skin.get_bind_name(b[i*per+k])]=maxf(used.get(mi.skin.get_bind_name(b[i*per+k]),0.0),w[i*per+k])
+				if w[i*per+k]>0:sum+=w[i*per+k];m+=1;used[x.skin.get_bind_name(b[i*per+k])]=maxf(used.get(x.skin.get_bind_name(b[i*per+k]),0.0),w[i*per+k])
 			if absf(sum-1)>.01 or m>4 or m==0:bad+=1
 	check(bad==0,"every vertex weighted, 4 bones at most, sum 1 (%d vertices, %d bad)"%[total,bad])
 	var idle:=[]

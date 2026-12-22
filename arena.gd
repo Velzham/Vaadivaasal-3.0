@@ -889,7 +889,7 @@ func _ready():
  if modes.drill!="":active_event_title=str(Career.drill(modes.drill).name)
  ai=BullAI.new(bull_uyir)
  build_bull_tree(master)
- veeran=load_scene_guarded("res://rigs/player_rig.glb")
+ veeran=load_scene_guarded(PlayerV3.path())
  add_child(veeran)
  man_motion=motion_tree(veeran,{"loco":"Idle","sneak":"Walk","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","getup":"GetUp","jump":"Jump_Start"})
  veeran.rotation.y=-PI/2

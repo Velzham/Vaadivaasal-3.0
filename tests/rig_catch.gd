@@ -10,6 +10,8 @@ var count:=0
 var palm:=0.0
 var elbow:=Vector2(180,0)
 var wrist:=0.0
+var facing:=1.0
+var settled:=-1
 var cam:Camera3D
 var shots:={60:"grip",70:"hands",112:"shake",160:"twist"}
 func _initialize():
@@ -29,8 +31,8 @@ func _process(_dt):
 	if out!="" and shots.has(frame):
 		still(shots[frame])
 	if frame==190:
-		var ok:bool=count>200 and palm<.02 and elbow.x>15 and elbow.y<145 and wrist<60
-		print("CATCH side ",side," samples ",count,", palm error ",snapped(palm,.0001)," m, elbow ",elbow,", wrist ",snapped(wrist,.1));print("RESULT ","PASS" if ok else "FAIL");quit(0 if ok else 1)
+		var ok:bool=count>200 and palm<.02 and elbow.x>15 and elbow.y<145 and wrist<60 and facing>.3
+		print("CATCH side ",side," samples ",count,", palm error ",snapped(palm,.0001)," m, elbow ",elbow,", wrist ",snapped(wrist,.1),", palm to bull ",snapped(facing,.01));print("RESULT ","PASS" if ok else "FAIL");quit(0 if ok else 1)
 	return false
 func still(n:String):
 	# A covered window does not draw by itself.
@@ -46,8 +48,15 @@ func view():
 	if frame in range(63,72):cam.global_position=h+d*.75+d.cross(Vector3.UP)*1.15*side+Vector3(0,.35,0);cam.look_at(h+d*.12+Vector3(0,.02,0))
 func measure():
 	if not a.caught or a.grip_w<.999:return
+	# The hands land on the hump first. Measure from 0.2 s after full grip.
+	if settled<0:settled=frame
+	if frame<settled+6:return
 	var sk:Skeleton3D=a.hand_ik.get_skeleton()
 	for arm in a.hand_ik.arms:
 		var s:=sk.get_bone_global_pose(arm.a).origin;var e:=sk.get_bone_global_pose(arm.b).origin;var h:=sk.get_bone_global_pose(arm.c).origin
-		palm=maxf(palm,(sk.global_transform*h).distance_to(arm.t.global_position));var b:=rad_to_deg((e-s).angle_to(h-e));elbow=Vector2(minf(elbow.x,b),maxf(elbow.y,b))
+		palm=maxf(palm,(sk.global_transform*(sk.get_bone_global_pose(arm.c)*arm.palm)).distance_to(arm.t.global_position));var b:=rad_to_deg((e-s).angle_to(h-e));elbow=Vector2(minf(elbow.x,b),maxf(elbow.y,b))
+		# New hand: the back of the hand must point away from the bull.
+		if arm.palm!=Vector3.ZERO:
+			var back:Vector3=(sk.global_basis*(sk.get_bone_global_pose(arm.c).basis.orthonormalized()*arm.wrist_rest.orthonormalized().inverse())*Vector3(1.0 if arm.suffix=="_l" else -1.0,0,0)).normalized()
+			facing=minf(facing,back.dot(Vector3(-a.hand_ik.along.z,0,a.hand_ik.along.x)*a.hand_ik.side))
 		wrist=maxf(wrist,rad_to_deg((h-e).angle_to(a.hand_ik.knuckle(sk,arm)-h)));count+=1

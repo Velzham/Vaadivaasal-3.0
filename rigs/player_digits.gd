@@ -14,14 +14,16 @@ const KNUCKLES:={
 # curl: degrees at the three finger joints. 0 is the modelled relaxed hand, minus opens it, plus makes a fist.
 static func pose(sk:Skeleton3D,suffix:String,curl:Vector3,thumb:float,weight:float):
 	if weight<=0.0:return
+	curl+=sk.get_meta("relax",Vector3.ZERO)
 	var side:=1.0 if suffix=="_l" else -1.0
 	var hand:=sk.get_bone_global_rest(sk.find_bone("hand"+suffix))
-	for f in KNUCKLES:
+	var knuckles:Dictionary=sk.get_meta("knuckles",KNUCKLES)
+	for f in knuckles:
 		var turn:=Transform3D.IDENTITY
 		var before:=hand
 		for i in 3:
 			var id:=sk.find_bone("%s_0%d%s"%[f,i+1,suffix])
-			var k:Vector3=KNUCKLES[f][i]*Vector3(side,1,1)
+			var k:Vector3=knuckles[f][i]*Vector3(side,1,1)
 			var b:=Basis(Vector3.BACK,-side*deg_to_rad(curl[i])) if f!="thumb" else Basis(Vector3(1,.35*side,0).normalized(),deg_to_rad(thumb*[.5,.9,.8][i]))
 			turn=turn*Transform3D(b,k-b*k)
 			var now:=turn*sk.get_bone_global_rest(id)

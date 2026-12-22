@@ -138,6 +138,8 @@ Status: CANDIDATE. Not in the game. Vi has not approved the mesh.
 | Pose of arms and legs (build only) | MPFB core rig `game_engine` | CC0 1.0 |
 | Eyes, brows, hair, headband | made for this project, `art/veeran_v3/build.py` | own work |
 | All textures | made for this project, `art/veeran_v3/paint.py` | own work |
+| Vest, shorts, bracelet, scarf tails | made for this project, `art/veeran_v3/step2/cloth.py` and `join.py` | own work |
+| Animation clips | the 13 clips of the current player file, `rigs/player_rig.glb`; arm roll corrected | same source as the current player |
 
 - Licence source: https://github.com/makehumancommunity/mpfb2, `LICENSE.md`, read 22 Dec 2026.
   It makes no claim on output and permits commercial use.
