@@ -129,3 +129,15 @@ func side_body(width: int, on_left: bool = true) -> VBoxContainer:
 		r.add_child(RevampUI.fill())
 		r.add_child(holder)
 	return holder
+
+## One button for each animal. The choice is the active animal everywhere.
+func bull_tabs() -> HBoxContainer:
+	var opts: Array = []
+	for x in gs().bulls:
+		opts.append([x.name, int(x.id)])
+	return RevampUI.segments(opts, int(gs().selected), func(id: int) -> void:
+		if Career.run().get("mode", "") == "owner":
+			toast("Finish the tournament before you change bulls.", false)
+			return
+		gs().select_bull(id)
+		refresh())

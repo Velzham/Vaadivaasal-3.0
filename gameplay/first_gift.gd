@@ -6,7 +6,7 @@ extends RefCounted
 const REF := "gift:first"
 const ADULT := 2
 const STEPS := {
-	"calf": [["groom", "Groom %s", "tholuvam"], ["feed", "Feed %s", "tholuvam"], ["bond", "Sit with %s", "tholuvam"],
+	"calf": [["groom", "Groom %s", "tholuvam"], ["feed", "Feed %s", "tholuvam"], ["bond", "Sit with %s", "tholuvam"], ["grow", "Help %s grow up", "tholuvam"],
 		["train", "Train with %s", "training"], ["arena", "Stand in the arena", "arena_select"]],
 	"bull": [["bond", "Earn the trust of %s", "tholuvam"], ["train", "Train with %s", "training"], ["arena", "Stand in the arena", "arena_select"]],
 }
@@ -32,6 +32,7 @@ static func offers() -> Array:
 		s += 131
 		b = BullData.from_seed(s, gs().config.gift_bull_base, "", 5)
 	b["uravu"] = gs().config.gift_bull_bond   # he does not know you yet
+	Animal.raise_before_sale(b, 0.8, 0.95)   # raised well, so he ends where a well raised calf ends
 	out.append(b)
 	return out
 

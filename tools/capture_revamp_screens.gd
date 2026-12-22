@@ -51,7 +51,7 @@ func run_all() -> void:
 	Career.finish_bout({"won": true, "reason": "Bull held through all 6 moves.", "grips": 1, "best_hold_secs": 11.2, "best_events": 6, "hold_events_target": 6, "moves_survived_total": 6, "duration": 47.0, "event_id": gs.active_event_id})
 	router.show_screen("victory")
 	await snap("07_victory")
-	for t in ["buy", "sell", "gear"]:
+	for t in ["buy", "food", "sell", "gear", "book"]:
 		router.show_screen("sandai", {"tab": t})
 		await snap("08_sandai_" + t)
 	for n in ["tholuvam", "bull_profile", "profile", "settings", "how_to_play"]:

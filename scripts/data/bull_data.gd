@@ -76,7 +76,7 @@ static func uyir_average(b: Dictionary) -> int:
 static func condition_factor(b: Dictionary) -> float:
 	return clampf((float(b.get("health", 100)) + float(b.get("hunger", 70))) / 200.0, 0.0, 1.0)
 
-static func append_history(b: Dictionary, entry: String, max_entries: int = 20):
+static func append_history(b: Dictionary, entry: String, max_entries: int = 8):
 	if not b.has("history") or typeof(b["history"]) != TYPE_ARRAY:
 		b["history"] = []
 	var arr: Array = b["history"]
@@ -115,6 +115,7 @@ static func _fill_character(b: Dictionary) -> void:
 	b["bull_xp"] = maxi(0, int(b.get("bull_xp", 0)))
 	b["titles"] = b["titles"] if typeof(b.get("titles")) == TYPE_ARRAY else []
 	b["worn"] = b["worn"] if typeof(b.get("worn")) == TYPE_ARRAY else []
+	Animal.hydrate(b)
 
 ## Body stats feed the arena through Udal (mass, strength, endurance).
 static func sync_body(b: Dictionary) -> void:
@@ -144,39 +145,15 @@ static func from_seed(seed_value: int, base: int, bull_name: String = "", age: i
 		raw[k] = clampi(base + rng.randi_range(-10, 12) + int(lift.get(k, 0)), 8, 98)
 	sync_body(raw)
 	raw["appearance"] = {"coat": raw["coat"], "horns": HORN_STYLES[rng.randi_range(0, 2)]}
+	raw["agility"] = clampi(base + rng.randi_range(-12, 16), 10, 98)
 	raw["personality"] = derive_personality(raw)
 	raw["health"] = 100
 	raw["hunger"] = 80
 	raw["mood"] = 70
-	return normalize_bull(raw, 0)
-
-# --- Sandai price. Every part is visible to the player (sandai_screen.gd shows the rows).
-const TEMPER_VALUE := {"Calm": 0.94, "Proud": 1.06, "Feisty": 1.12, "Cunning": 1.18}
-const PERSONALITY_VALUE := {"Fierce Charger": 1.10, "Clever Tactician": 1.12, "Iron Hump": 1.06,
-	"Steady Partner": 1.02, "Balanced Kangayam": 1.0}
-
-static func price_rows(b: Dictionary) -> Array:
-	var body := 0.0
-	var rows: Array = []
-	for pair in [["Stamina", "stamina", 2.2], ["Speed", "speed", 2.8], ["Strength", "strength", 2.5]]:
-		var v := int(b.get(pair[1], 45))
-		# Convex: an exceptional stat is worth more than the same points spread thin.
-		var worth := v * float(pair[2]) * (0.6 + 0.8 * v / 100.0)
-		body += worth
-		rows.append([pair[0], int(round(worth))])
-	var temper := body * (float(TEMPER_VALUE.get(b.get("temperament", ""), 1.0)) - 1.0)
-	rows.append(["Temperament", int(round(temper))])
-	var person := body * (float(PERSONALITY_VALUE.get(b.get("personality", ""), 1.0)) - 1.0)
-	rows.append(["Personality", int(round(person))])
-	var fame: int = escapes(b) * 45 + int(b.get("stars", 0)) * 12 + (bull_level(b) - 1) * 25 + b.get("titles", []).size() * 220
-	fame -= mini(int(b.get("wins", 0)) * 10, 120)   # times a catcher held it to the end
-	rows.append(["History", fame])
-	var fit := (condition_factor(b) - 1.0) * 0.25 * body
-	rows.append(["Condition", int(round(fit))])
-	return rows
+	var out := normalize_bull(raw, 0)
+	if out.stage != "mature":
+		Animal.sync(out)   # a young body is not yet as strong as its nature
+	return out
 
 static func price(b: Dictionary) -> int:
-	var total := 60
-	for r in price_rows(b):
-		total += int(r[1])
-	return maxi(80, int(round(total / 10.0)) * 10)
+	return Pricing.price(b)

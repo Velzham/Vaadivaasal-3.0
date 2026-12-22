@@ -1,5 +1,5 @@
 extends RevampScreen
-## The bull itself. Drag to turn it. Stats, titles, history and gear come from the save.
+## The life story of one animal, grouped by Uyir. Drag to turn it. Everything comes from the save.
 
 func _init() -> void:
 	shot = "bull"
@@ -8,44 +8,41 @@ func build_screen() -> void:
 	var g := gs()
 	var b: Dictionary = g.bull()
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	content.add_child(RevampUI.header(b.name, "%s · %s · %s" % [RevampUI.t(b.breed), RevampUI.t(b.coat), RevampUI.t("Age %d") % b.age_years], back,
-		RevampUI.chip(RevampUI.t("LEVEL %d") % BullData.bull_level(b), "warm", "star")))
+	content.add_child(RevampUI.header(b.name, "%s · %s · %s" % [RevampUI.t(b.breed), RevampUI.t(b.coat), RevampUI.t(Animal.STAGE_NAMES[b.stage])], back,
+		RevampUI.chip(b.temperament, "crimson")))
 	if g.bulls.size() > 1:
-		var opts: Array = []
-		for x in g.bulls:
-			opts.append([x.name, int(x.id)])
-		content.add_child(RevampUI.segments(opts, int(g.selected), func(id: int) -> void:
-			if Career.run().get("mode", "") == "owner":
-				toast("Finish the tournament before you change bulls.", false)
-				return
-			g.select_bull(id)
-			refresh()))
-	var col := scroll_column(side_body(480), 12)
-	var c1 := RevampUI.glass_card()
-	var v := RevampUI.column(8)
-	var chips := RevampUI.row(8)
-	chips.add_child(RevampUI.chip(b.temperament, "crimson"))
-	chips.add_child(RevampUI.chip(b.personality, "card_alt"))
-	v.add_child(chips)
-	v.add_child(RevampUI.bull_stats(b, true))
-	v.add_child(RevampUI.stat_bar("Food", b.hunger, "feed"))
-	v.add_child(RevampUI.stat_bar("Health", b.health, "heart"))
-	v.add_child(RevampUI.icon_line("coin", RevampUI.t("Market value %s") % RevampUI.comma(g.price(b)), 20, "text", true, "gold"))
-	c1.add_child(v)
-	col.add_child(c1)
-	var c2 := RevampUI.glass_card()
-	var t := RevampUI.column(6)
-	t.add_child(RevampUI.line("Titles", 21, "crimson", true))
+		content.add_child(bull_tabs())
+	var col := scroll_column(side_body(500), 12)
+	var uyir := _card(col, "உயிர்  Uyir")
+	_group(uyir, "உடல்  Body", [["Strength", b.strength, "horns"], ["Speed", b.speed, "speed"], ["Stamina", b.stamina, "heart"], ["Agility", b.agility, "dodge"]])
+	_group(uyir, "இயல்பு  Nature", [["Temper", b.iyal, "fire"], ["Potential", b.pot, "star"]])
+	uyir.add_child(RevampUI.label("%s · %s" % [RevampUI.t(b.temperament), RevampUI.t(b.personality)], 17, "muted"))
+	_group(uyir, "அறிவு  Mind", [["Intelligence", b.arivu, "brain"], ["Trainability", b.train, "train"]])
+	_group(uyir, "உறவு  Bond", [["Bond", b.uravu, "bond"], ["Mood", b.mood, "sun"]])
+	var up := _card(col, "Upbringing")
+	up.add_child(RevampUI.label("His nature never changes. Upbringing guides it. A calf learns most.", 17, "muted"))
+	for st in Animal.STAGES:
+		if Animal.STAGES.find(st) > Animal.STAGES.find(b.stage):
+			break
+		var sum := 0.0
+		for k in Animal.ATTRS:
+			sum += float(b.up[st].get(k, 0.0))
+		up.add_child(RevampUI.stat_bar(Animal.STAGE_NAMES[st], int(round(sum / Animal.ATTRS.size() * 100.0)), "scroll", "text", 100, "%d%%" % int(round(sum / Animal.ATTRS.size() * 100.0))))
+	var known := Animal.abilities(b)
+	up.add_child(RevampUI.label(RevampUI.t("Learned: %s") % ", ".join(known.map(func(x: String) -> String: return RevampUI.t(x))) if not known.is_empty() else RevampUI.t("No learned ability yet."), 18))
+	var life := _card(col, "Career")
+	life.add_child(RevampUI.line(RevampUI.t("Arena escapes %d · Times held %d") % [BullData.escapes(b), b.wins], 18))
 	if b.titles.is_empty():
-		t.add_child(RevampUI.label("No title yet. Send this bull to the arena and win a full run.", 17, "muted"))
+		life.add_child(RevampUI.label("No title yet.", 17, "muted"))
 	for x in b.titles:
-		t.add_child(RevampUI.icon_line("trophy", x, 19, "text", true, "gold"))
-	t.add_child(RevampUI.line(RevampUI.t("Arena escapes %d · Stars %d") % [BullData.escapes(b), b.stars], 18))
-	c2.add_child(t)
-	col.add_child(c2)
-	var c3 := RevampUI.glass_card()
-	var gv := RevampUI.column(6)
-	gv.add_child(RevampUI.line("Gear", 21, "crimson", true))
+		life.add_child(RevampUI.icon_line("trophy", x, 19, "text", true, "gold"))
+	life.add_child(RevampUI.icon_line("coin", RevampUI.t("Market value %s") % RevampUI.comma(g.price(b)), 19, "text", true, "gold"))
+	var mem := _card(col, "Memories")
+	if b.memories.is_empty():
+		mem.add_child(RevampUI.label("The story starts in the Tholuvam.", 17, "muted"))
+	for x in b.memories:
+		mem.add_child(RevampUI.label("%s · %s" % [RevampUI.t("Day %d") % int(x[0]), RevampUI.t(x[1])], 17))
+	var gv := _card(col, "Ornaments")
 	var any := false
 	for x in Career.GEAR:
 		if x["for"] != "bull" or not Career.owned(x.id):
@@ -58,20 +55,32 @@ func build_screen() -> void:
 			refresh())
 		gv.add_child(gb)
 	if not any:
-		var shop := RevampUI.button("Buy gear in the market", false, 46, "market")
+		var shop := RevampUI.button("Ornaments in the Sandhai", false, 46, "market")
 		shop.pressed.connect(func() -> void: nav("sandai", {"tab": "gear"}))
 		gv.add_child(shop)
-	c3.add_child(gv)
-	col.add_child(c3)
-	var c4 := RevampUI.glass_card()
-	var h := RevampUI.column(4)
-	h.add_child(RevampUI.line("History", 21, "crimson", true))
+	var h := _card(col, "Training and bouts")
 	if b.history.is_empty():
-		h.add_child(RevampUI.label("The story starts with the next drill or bout.", 17, "muted"))
-	for x in b.history.slice(0, 8):
+		h.add_child(RevampUI.label("Nothing yet.", 17, "muted"))
+	for x in b.history:
 		h.add_child(RevampUI.label(str(x), 17))
-	c4.add_child(h)
-	col.add_child(c4)
+
+func _card(col: VBoxContainer, title: String) -> VBoxContainer:
+	var c := RevampUI.glass_card()
+	var v := RevampUI.column(7)
+	v.add_child(RevampUI.line(title, 21, "crimson", true))
+	c.add_child(v)
+	col.add_child(c)
+	return v
+
+func _group(v: VBoxContainer, title: String, bars: Array) -> void:
+	v.add_child(RevampUI.line(title, 18, "text", true))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 22)
+	grid.add_theme_constant_override("v_separation", 6)
+	for s in bars:
+		grid.add_child(RevampUI.stat_bar(s[0], int(s[1]), s[2]))
+	v.add_child(grid)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and stage:

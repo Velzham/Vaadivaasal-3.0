@@ -99,6 +99,7 @@ var career_history: Array = []
 var event_records: Dictionary = {}
 var settings: Dictionary = {}
 var notifications: Array = []
+var food: Dictionary = {}      # food in the shed {id: count}
 var ledger: Dictionary = {}    # unique references of gifts, rewards and transactions. See gameplay/ledger.gd
 var career: Dictionary = {}    # skills, tournament run, champions, gear, palette. See scripts/career.gd
 
@@ -268,6 +269,7 @@ func _init_default_state(save_immediately: bool = true):
 	notifications = []
 	career = Career.fresh()
 	ledger = Ledger.fresh()
+	food = config.start_food.duplicate()
 	match_bull = {}
 	match_mode = "catcher"
 	active_event_id = "village_open"
@@ -340,11 +342,15 @@ func roll_market():
 	for i in config.market_slots:
 		if pool.is_empty():
 			break
-		# Stock improves with the player's level. One slot is always a cheap young bull.
-		var base := config.market_base_offset + level() * config.market_level_step + (-10 if i == 0 else rng.randi_range(-4, 16))
+		# Stock improves with the player's level. The first places are calves: weaker today, easier to teach.
+		var calf := i < config.market_calves
+		var base := config.market_base_offset + level() * config.market_level_step + rng.randi_range(-8, 12)
 		var nm: String = str(pool.pop_at(rng.randi() % pool.size()))
-		var m := BullData.from_seed(rng.randi_range(10000, 99999), clampi(base, 18, 88), nm, rng.randi_range(3, 7))
+		var m := BullData.from_seed(rng.randi_range(10000, 99999), clampi(base, 18, 80), nm, 1 if calf else rng.randi_range(4, 7))
 		m["id"] = 9000 + day * 10 + i
+		m["uravu"] = 10
+		if not calf:
+			Animal.raise_before_sale(m)
 		market.append(m)
 
 func level() -> int:
@@ -475,65 +481,70 @@ func begin_match(ev_id: String) -> Dictionary:
 func start_arena_round():
 	match_reward_claimed = false
 
-# Care actions in Tholuvam
+# Care in Tholuvam. Each kind works once a day for each animal. Neglect never harms.
 func perform_care(action_id: String, bull_id: int = -1) -> Dictionary:
 	var b := bull(bull_id)
-	if b.is_empty():
-		return {"ok": false, "message": "No bull selected"}
-	var act := {}
-	for item in config.care_actions:
-		if item.id == action_id:
-			act = item
-			break
-	if act.is_empty():
+	var i := config.care_actions.find_custom(func(x: Dictionary) -> bool: return x.id == action_id)
+	if b.is_empty() or i < 0:
 		return {"ok": false, "message": "Unknown care action"}
-	var cost_coins := int(act.get("coins", 0))
-	var cost_pts := int(act.get("care_points", 0))
-	if cost_pts > 0 and care_points < cost_pts:
-		return {"ok": false, "message": "No care points left today. Advance to Next Day."}
-	if cost_coins > 0 and coins < cost_coins:
-		return {"ok": false, "message": "Not enough coins (%d needed)." % cost_coins}
-	# Prevent wasted action if everything affected is already capped at 100
-	var h_gain := int(act.get("health", 0))
-	var f_gain := int(act.get("hunger", 0))
-	var m_gain := int(act.get("mood", 0))
-	var u_gain := int(act.get("uravu", 0))
-	var any_room := (h_gain > 0 and int(b.health) < 100) or (f_gain > 0 and int(b.hunger) < 100) or (m_gain > 0 and int(b.mood) < 100) or (u_gain > 0 and int(b.uravu) < 100)
-	if not any_room:
-		return {"ok": false, "message": "%s is already at peak condition for %s." % [b.name, act.title]}
+	var act: Dictionary = config.care_actions[i]
+	if Animal.done_today(b, action_id):
+		return {"ok": false, "message": "Done for today"}
+	if int(act.coins) > 0 and not Ledger.post("care:%s:%d:%s" % [b.uid, day, action_id], -int(act.coins), act.title):
+		return {"ok": false, "message": "Not enough coins (%d needed)." % int(act.coins)}
+	return _cared(b, action_id, str(act.counts), str(act.title), act.fx, str(act.anim))
 
-	Ledger.post(Ledger.next_id("care"), -cost_coins, act.title)
-	care_points -= cost_pts
-	var before := {"health": int(b.health), "hunger": int(b.hunger), "mood": int(b.mood), "uravu": int(b.uravu)}
-	b.health = mini(100, int(b.health) + h_gain)
-	b.hunger = mini(100, int(b.hunger) + f_gain)
-	b.mood = mini(100, int(b.mood) + m_gain)
-	var actual_uravu := 0
-	if u_gain > 0 and int(b.uravu) < 100:
-		var ch := float(act.get("uravu_chance", 1.0))
-		if ch >= 1.0 or randf() < ch:
-			var next_u := mini(100, int(b.uravu) + u_gain)
-			actual_uravu = next_u - int(b.uravu)
-			b.uravu = next_u
+## Food comes from the shed. One meal a day counts for growth.
+func feed(food_id: String, bull_id: int = -1) -> Dictionary:
+	var b := bull(bull_id)
+	var i := config.foods.find_custom(func(x: Dictionary) -> bool: return x.id == food_id)
+	if b.is_empty() or i < 0 or int(food.get(food_id, 0)) <= 0:
+		return {"ok": false, "message": "No food of this kind in the shed."}
+	if Animal.done_today(b, "meal"):
+		return {"ok": false, "message": "%s has eaten well today." % b.name}
+	food[food_id] = int(food[food_id]) - 1
+	var f: Dictionary = config.foods[i]
+	return _cared(b, "meal", "feed", str(f.name), f.fx, "head_lower_raise")
+
+func _cared(b: Dictionary, key: String, counts: String, title: String, fx: Dictionary, anim: String) -> Dictionary:
+	var counted := Animal.done_today(b, "c_" + counts)
+	Animal.do_today(b, key)
+	Animal.do_today(b, "c_" + counts)
+	if not counted:
+		Animal.count(b, counts)
+	var got := Animal.apply(b, fx)
 	stats["total_cares"] = int(stats.get("total_cares", 0)) + 1
-	FirstGift.mark(action_id, int(b.id))
-	var deltas := {
-		"health": int(b.health) - before.health,
-		"hunger": int(b.hunger) - before.hunger,
-		"mood": int(b.mood) - before.mood,
-		"uravu": actual_uravu
-	}
+	FirstGift.mark(counts, int(b.id))
+	Animal.remember(b, {"feed": "First meal from your hand", "groom": "First grooming", "bond": "First quiet hour together"}.get(counts, "First day of rest"))
 	var parts: Array[String] = []
-	if deltas.health > 0: parts.append("+%d Health" % deltas.health)
-	if deltas.hunger > 0: parts.append("+%d Fed" % deltas.hunger)
-	if deltas.mood > 0: parts.append("+%d Mood" % deltas.mood)
-	if deltas.uravu > 0: parts.append("+%d Bond" % deltas.uravu)
-	var summary := "%s: %s" % [act.title, ", ".join(parts) if parts.size() > 0 else "Comforted"]
-	BullData.append_history(b, "Day %d · %s" % [day, summary])
-	last_care_feedback = {"action": action_id, "deltas": deltas, "anim": str(act.get("anim", "weight_shift")), "summary": summary}
+	for pair in [["hunger", "Food"], ["health", "Condition"], ["mood", "Mood"], ["uravu", "Bond"], ["rested", "Rested"]]:
+		if int(got[pair[0]]) > 0:
+			parts.append("%s +%d" % [pair[1], int(got[pair[0]])])
+	var summary := "%s: %s" % [title, ", ".join(parts) if not parts.is_empty() else "he enjoyed it"]
+	last_care_feedback = {"action": key, "deltas": got, "anim": anim, "summary": summary}
 	evaluate_achievements(false)
 	save()
-	return {"ok": true, "message": summary, "deltas": deltas, "anim": str(act.get("anim", "weight_shift"))}
+	return {"ok": true, "message": summary, "deltas": got, "anim": anim}
+
+func buy_food(food_id: String) -> Dictionary:
+	var i := config.foods.find_custom(func(x: Dictionary) -> bool: return x.id == food_id)
+	if i < 0:
+		return {"ok": false, "message": "Not sold here."}
+	var f: Dictionary = config.foods[i]
+	if not Ledger.post(Ledger.next_id("food"), -int(f.price), "Bought %s" % f.name):
+		return {"ok": false, "message": "You need %d coins" % int(f.price)}
+	food[food_id] = int(food.get(food_id, 0)) + 1
+	save()
+	return {"ok": true, "message": "%s is in the shed" % f.name}
+
+func grow_bull(bull_id: int = -1) -> Dictionary:
+	var b := bull(bull_id)
+	if not Animal.grow(b):
+		return {"ok": false, "message": "Not ready to grow yet."}
+	FirstGift.mark("grow", int(b.id))
+	BullData.append_history(b, "Day %d · Grew into a %s" % [day, Animal.STAGE_NAMES[b.stage].to_lower()])
+	save()
+	return {"ok": true, "message": "%s is a %s now." % [b.name, Animal.STAGE_NAMES[b.stage].to_lower()]}
 
 # Training drills
 func expected_training_gain(b: Dictionary) -> int:
@@ -615,6 +626,8 @@ func buy_listing(listing_id: int) -> Dictionary:
 		return {"ok": false, "message": "Bull is no longer available."}
 	var nb := make_bull(m.name, {}, m.duplicate(true))
 	nb["id"] = next_id - 1
+	nb["stage_season"] = Animal.season(day)
+	Animal.remember(nb, "Came home from the Sandhai")
 	BullData.append_history(nb, "Day %d · Bought at Sandhai for %d coins" % [day, cost])
 	bulls.append(nb)
 	market.remove_at(index)
@@ -625,8 +638,6 @@ func buy_listing(listing_id: int) -> Dictionary:
 	return {"ok": true, "bull": nb, "message": "%s joins your shed!" % nb.name}
 
 func sell_bull(bull_id: int) -> Dictionary:
-	if bulls.size() <= 1:
-		return {"ok": false, "message": "You cannot sell your last bull."}
 	var target := {}
 	for b in bulls:
 		if int(b.get("id", -1)) == bull_id:
@@ -634,6 +645,9 @@ func sell_bull(bull_id: int) -> Dictionary:
 			break
 	if target.is_empty():
 		return {"ok": false, "message": "Bull not found."}
+	var stop := Pricing.sale_block(target)
+	if stop != "":
+		return {"ok": false, "message": stop}
 	var worth := sell_price(target)
 	if not Ledger.post("sell:%d" % bull_id, worth, "Sold %s" % target.name):
 		return {"ok": false, "message": "This bull is already sold."}
@@ -732,7 +746,7 @@ func record_match_result(m: Dictionary) -> Dictionary:
 	var before_lvl := level()
 	var before_tier := current_tier_index()
 	xp += xp_gain
-	coins += coin_gain
+	Ledger.post(Ledger.next_id("purse"), coin_gain, "Bout purse")
 	reputation += rep_gain
 	if won:
 		wins += 1
@@ -762,8 +776,9 @@ func record_match_result(m: Dictionary) -> Dictionary:
 	if not b.is_empty():
 		bull_name = str(b.name)
 		bull_id = int(b.id)
-		b.hunger = maxi(0, int(b.hunger) - config.round_hunger_cost)
+		b.hunger = maxi(mini(int(b.hunger), config.day_hunger_floor), int(b.hunger) - config.round_hunger_cost)
 		b.health = maxi(10, int(b.health) - config.round_health_cost)
+		b["fatigue"] = mini(100, int(b.get("fatigue", 0)) + config.match_strain)
 		b.mood = clampi(int(b.mood) + (config.round_loss_mood_delta if bull_won else config.round_win_mood_delta), 0, 100)
 		b["matches"] = int(b.get("matches", 0)) + 1
 		if not bull_won:
@@ -868,11 +883,10 @@ func next_day():
 	train_points = config.daily_train_points
 	var hungry_warnings: Array[String] = []
 	for b in bulls:
-		b.hunger = maxi(0, int(b.hunger) - config.daily_hunger_drain)
-		var well_fed := int(b.hunger) > config.daily_well_fed_threshold
-		b.health = clampi(int(b.health) + (config.daily_health_well_fed_delta if well_fed else config.daily_health_hungry_delta), 0, 100)
-		b.mood = clampi(int(b.mood) + (config.daily_mood_well_fed_delta if well_fed else config.daily_mood_hungry_delta), 0, 100)
-		if int(b.hunger) <= 25:
+		# A day passes. An animal gets ready to eat again and heals a little. It never starves.
+		b.hunger = maxi(mini(int(b.hunger), config.day_hunger_floor), int(b.hunger) - config.daily_hunger_drain)
+		b.health = mini(100, int(b.health) + config.daily_health_well_fed_delta)
+		if int(b.hunger) <= config.day_hunger_floor:
 			hungry_warnings.append(str(b.name))
 	roll_market()
 	push_notification("Day %d dawned. Sandhai market stock refreshed." % day)
@@ -881,7 +895,7 @@ func next_day():
 			push_notification("Festival active today: %s!" % ev.title)
 			break
 	if not hungry_warnings.is_empty():
-		push_notification("%s needs feeding in Tholuvam!" % ", ".join(hungry_warnings))
+		push_notification("%s would like to eat." % ", ".join(hungry_warnings))
 	save()
 
 func get_stat_value(stat_key: String) -> int:
@@ -1067,6 +1081,7 @@ func to_dict() -> Dictionary:
 		"settings": settings,
 		"career": career,
 		"ledger": ledger,
+		"food": food,
 		"notifications": notifications,
 		"active_event_id": active_event_id
 	}
@@ -1229,6 +1244,11 @@ func load_game() -> bool:
 		career.merge(c_in, true)
 	career = Career.clean(career)
 	ledger = Ledger.clean(d.get("ledger", {}))
+	food = config.start_food.duplicate()
+	if typeof(d.get("food")) == TYPE_DICTIONARY:
+		food = {}
+		for k in d.food:
+			food[k] = int(d.food[k])
 	if bool(profile.get("calf_chosen", false)) and not Ledger.seen(FirstGift.REF):
 		ledger.refs[FirstGift.REF] = day   # an older career already had its gift
 	for a_id in achievements_unlocked:

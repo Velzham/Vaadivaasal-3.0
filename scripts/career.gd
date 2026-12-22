@@ -202,6 +202,10 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 	rw["mode"] = mode
 	rw["contract"] = MatchContract.result(m, mode == "owner")
 	rw["stars"] = stars
+	for x in g.bulls:
+		if mine.is_empty() or int(x.id) != int(mine.id):
+			x["fatigue"] = maxi(0, int(x.fatigue) - g.config.match_rest)
+		Animal.sync(x)
 	rw["champion"] = false
 	rw["arena"] = int(r.get("arena", 0))
 	rw["bout"] = int(r.get("bout", 1))
@@ -212,7 +216,7 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 	var extra := int(round(int(rw.coins) * favour))
 	rw["favour"] = extra
 	rw.coins = int(rw.coins) + extra
-	g.coins += extra
+	Ledger.post(Ledger.next_id("favour"), extra, "Crowd favour")
 	g.career.stars += stars
 	if mode == "owner" and rw.won:
 		g.career.escapes += 1
@@ -277,7 +281,10 @@ static func finish_drill(id: String, amount: float) -> Dictionary:
 	var gains: Array = []
 	var bull_gain := func(label: String, key: String, v: int) -> void:
 		var old := int(b[key])
-		b[key] = mini(100, old + v)
+		if key in Animal.ATTRS:
+			Animal.learn(b, key, v * 0.03)
+		else:
+			b[key] = mini(100, old + v)
 		if int(b[key]) > old:
 			gains.append([label, old, int(b[key])])
 	var man_gain := func(label: String, key: String, v: int) -> void:
@@ -303,10 +310,11 @@ static func finish_drill(id: String, amount: float) -> Dictionary:
 			if stage >= 3: bull_gain.call("Mood", "mood", 18)
 			bull_gain.call("Bond", "uravu", n)
 			g.stats["total_cares"] = int(g.stats.get("total_cares", 0)) + 1
-	BullData.sync_body(b)
-	b["personality"] = BullData.derive_personality(b)
+	Animal.count(b, "train")
 	if id != "care":
-		b["hunger"] = maxi(0, int(b.hunger) - 10)
+		b["hunger"] = maxi(mini(int(b.hunger), g.config.day_hunger_floor), int(b.hunger) - 10)
+		b["fatigue"] = mini(100, int(b.fatigue) + 12)
+	Animal.sync(b)
 	b["bull_xp"] = int(b.bull_xp) + 6 + int(round(8 * score))
 	g.train_points = maxi(0, int(g.train_points) - 1)
 	var xp_gain := 6 + int(round(10 * score))

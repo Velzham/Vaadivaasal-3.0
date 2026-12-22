@@ -1,38 +1,42 @@
 extends RevampScreen
-## One shop: buy a bull, sell a bull, buy gear. Every part of a price is shown.
+## சந்தை: animals, food, ornaments, sale and accounts. Every part of a price is shown.
 
 func _init() -> void:
 	shot = "market"
 
 func build_screen() -> void:
 	var tab: String = params.get("tab", "buy")
-	content.add_child(RevampUI.header("Sandai Market", "Bulls and gear. The price shows what you pay for.", back, purse_line()))
-	content.add_child(RevampUI.segments([["Buy", "buy"], ["Sell", "sell"], ["Gear", "gear"]], tab, func(x: String) -> void:
-		params["tab"] = x
-		params["pick"] = 0
-		refresh()))
-	if tab == "gear":
-		_gear()
-	else:
-		_bulls(tab == "buy")
+	content.add_child(RevampUI.header("சந்தை  Sandhai", "The price shows what you pay for.", back, purse_line()))
+	var tabs := RevampUI.segments([["கால்நடை  Animals", "buy"], ["தீவனம்  Food", "food"], ["அலங்காரம்  Ornaments", "gear"], ["விற்பனை  Sell", "sell"], ["கணக்கு  Accounts", "book"]], tab, func(x: String) -> void:
+		params = {"tab": x}
+		refresh())
+	for b in tabs.get_children():
+		b.add_theme_font_size_override("font_size", 17)
+	content.add_child(tabs)
+	match tab:
+		"gear": _gear()
+		"food": _food()
+		"book": _book()
+		_: _bulls(tab == "buy")
 
 func _bulls(buying: bool) -> void:
 	var g := gs()
 	var list: Array = g.market if buying else g.bulls
 	var pick := clampi(int(params.get("pick", 0)), 0, maxi(0, list.size() - 1))
-	var holder := side_body(560)
+	var holder := side_body(660)
 	if list.is_empty():
 		var none := RevampUI.glass_card()
-		none.add_child(RevampUI.label("The market is empty today. New bulls come tomorrow.", 22))
+		none.add_child(RevampUI.label("The market is empty today. New animals come tomorrow.", 22))
 		holder.add_child(none)
 		return
 	var names := RevampUI.row(8)
 	for i in list.size():
-		var nb := RevampUI.button(list[i].name, i == pick, 50)
+		var nb := RevampUI.button(list[i].name, i == pick, 48)
 		nb.add_theme_font_size_override("font_size", 18)
 		nb.clip_text = true
 		nb.pressed.connect(func() -> void:
 			params["pick"] = i
+			params.erase("sure")
 			refresh())
 		names.add_child(nb)
 	holder.add_theme_constant_override("separation", 10)
@@ -44,48 +48,45 @@ func _bulls(buying: bool) -> void:
 	holder.add_child(card)
 	var v := RevampUI.column(8)
 	card.add_child(v)
-	var top := RevampUI.row(10)
-	var n := RevampUI.line(b.name, 30, "crimson", true)
-	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(n)
-	top.add_child(RevampUI.chip(b.temperament, "crimson"))
-	v.add_child(top)
-	v.add_child(RevampUI.line("%s · %s" % [RevampUI.t(b.coat), RevampUI.t(b.personality)], 18, "muted"))
+	v.add_child(RevampUI.line(" · ".join([b.breed, Animal.STAGE_NAMES[b.stage], b.coat, b.temperament, b.personality].map(func(x: String) -> String: return RevampUI.t(x))), 18, "text", true))
 	var cols := RevampUI.row(24)
 	v.add_child(cols)
-	var stats := RevampUI.bull_stats(b, true)
+	var stats := GridContainer.new()
+	stats.columns = 2
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats.add_theme_constant_override("h_separation", 18)
+	stats.add_theme_constant_override("v_separation", 8)
+	for s in [["Strength", "strength", "horns"], ["Speed", "speed", "speed"], ["Stamina", "stamina", "heart"], ["Agility", "agility", "dodge"], ["Intelligence", "arivu", "brain"], ["Temper", "iyal", "fire"], ["Potential", "pot", "star"], ["Trainability", "train", "train"]]:
+		stats.add_child(RevampUI.stat_bar(s[0], int(b[s[1]]), s[2]))
 	cols.add_child(stats)
-	var bill := RevampUI.column(3)
-	bill.custom_minimum_size.x = 215
+	var bill := RevampUI.column(1)
+	bill.custom_minimum_size.x = 225
 	cols.add_child(bill)
-	for r in BullData.price_rows(b):
+	for r in Pricing.rows(b):
 		var line := RevampUI.row(8)
-		var k := RevampUI.line(r[0], 17)
+		var k := RevampUI.line(r[0], 16)
 		k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(k)
-		line.add_child(RevampUI.line(("+" if r[1] >= 0 else "") + str(r[1]), 17, "text", true))
+		line.add_child(RevampUI.line(("+" if r[1] >= 0 else "") + str(r[1]), 16, "text", true))
 		bill.add_child(line)
 	bill.add_child(RevampUI.zari_strip())
 	var cost: int = g.price(b) if buying else g.sell_price(b)
-	bill.add_child(RevampUI.coins(cost, 26))
-	if not buying:
-		bill.add_child(RevampUI.label(RevampUI.t("Worth %s. The trader keeps a share.") % RevampUI.comma(g.price(b)), 15, "muted"))
+	bill.add_child(RevampUI.coins(cost, 25))
 	var why := ""
 	if buying:
 		if g.is_bull_full_roster():
 			why = RevampUI.t("Your shed is full (%d). Sell a bull first.") % g.config.max_bulls
 		elif g.coins < cost:
 			why = RevampUI.t("You need %s more coins.") % RevampUI.comma(cost - g.coins)
-	elif g.bulls.size() <= 1:
-		why = RevampUI.t("%s is your only bull. Buy another before you sell.") % b.name
-	elif Career.run().get("mode", "") == "owner" and int(b.id) == int(g.selected):
-		why = RevampUI.t("%s is in a tournament. Finish it first.") % b.name
+	else:
+		why = Pricing.sale_block(b)
+	var sure: bool = params.get("sure", -1) == int(b.id)
 	if why != "":
 		v.add_child(RevampUI.label(why, 18, "crimson", true))
-	var sure: bool = params.get("sure", -1) == int(b.id)
+	elif not buying:
+		v.add_child(RevampUI.label(RevampUI.t("%s leaves for good. The trader pays %s.") % [b.name, RevampUI.comma(cost)] if sure else RevampUI.t("Worth %s. The trader keeps a share.") % RevampUI.comma(g.price(b)), 17, "crimson" if sure else "muted"))
 	var text: String = RevampUI.t("Buy %s") % b.name if buying else (RevampUI.t("Yes, sell %s") if sure else RevampUI.t("Sell %s")) % b.name
-	var act := primary(text, 60, "coin")
+	var act := primary(text, 58, "coin")
 	act.disabled = why != ""
 	act.pressed.connect(func() -> void: _deal(buying, pick, b, sure))
 	v.add_child(act)
@@ -135,3 +136,45 @@ func _gear() -> void:
 		r.add_child(btn)
 		c.add_child(r)
 		col.add_child(c)
+
+func _food() -> void:
+	var g := gs()
+	var col := scroll_column(side_body(620), 8)
+	for f in g.config.foods:
+		var c := RevampUI.glass_card()
+		var r := RevampUI.row(14)
+		r.add_child(RevampUI.icon("feed", 32, "warm"))
+		var t := RevampUI.column(0)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_child(RevampUI.line("%s  %s" % [f.ta, f.name], 21, "crimson", true))
+		t.add_child(RevampUI.line("%s · %s" % [RevampUI.t(f.desc), RevampUI.t("In the shed: %d") % int(g.food.get(f.id, 0))], 17))
+		r.add_child(t)
+		r.add_child(RevampUI.coins(f.price, 20))
+		var btn := RevampUI.button("Buy", true, 50)
+		btn.custom_minimum_size.x = 110
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		btn.disabled = g.coins < int(f.price)
+		btn.pressed.connect(func() -> void:
+			var res: Dictionary = g.buy_food(f.id)
+			refresh()
+			toast(res.message, res.ok))
+		r.add_child(btn)
+		c.add_child(r)
+		col.add_child(c)
+
+func _book() -> void:
+	var col := scroll_column(side_body(620), 8)
+	var c := RevampUI.glass_card()
+	var v := RevampUI.column(6)
+	c.add_child(v)
+	col.add_child(c)
+	var moved: Array = gs().ledger.recent.filter(func(x: Dictionary) -> bool: return int(x.amount) != 0)
+	if moved.is_empty():
+		v.add_child(RevampUI.label("No coins have moved yet.", 19, "muted"))
+	for x in moved:
+		var r := RevampUI.row(12)
+		var l := RevampUI.line("%s · %s" % [RevampUI.t("Day %d") % int(x.day), RevampUI.t(x.note)], 18)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(l)
+		r.add_child(RevampUI.line(("+" if int(x.amount) > 0 else "") + RevampUI.comma(int(x.amount)), 18, "text" if int(x.amount) > 0 else "crimson", true))
+		v.add_child(r)

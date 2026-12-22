@@ -75,22 +75,18 @@ func run_all():
 	b.hunger = 40
 	b.mood = 50
 	var coins_before: int = gs.coins
-	var r_feed: Dictionary = gs.perform_care("feed", b.id)
+	var r_feed: Dictionary = gs.feed("straw", b.id)
 	# First care also unlocks first_care achievement (+30 coins)
-	check("care feed succeeds & triggers first_care", r_feed.ok and b.hunger == 80 and gs.achievements_unlocked.has("first_care") and gs.coins == coins_before - 30 + 30)
+	check("feeding uses the shed & triggers first_care", r_feed.ok and b.hunger == 75 and gs.food.straw == gs.config.start_food.straw - 1 and gs.achievements_unlocked.has("first_care") and gs.coins == coins_before + 30)
+	check("one meal a day", not gs.feed("straw", b.id).ok)
 	var r_groom: Dictionary = gs.perform_care("groom", b.id)
-	check("care groom uses 1 care point", r_groom.ok and gs.care_points == 2 and b.uravu >= 42)
-	var r_rest: Dictionary = gs.perform_care("rest", b.id)
-	check("care rest restores health", r_rest.ok and b.health > 50 and gs.care_points == 1)
-	var r_treat: Dictionary = gs.perform_care("treat", b.id)
-	check("care treat uses coins + point", r_treat.ok and gs.care_points == 0)
-	var r_bond_blocked: Dictionary = gs.perform_care("bond", b.id)
-	check("care blocked when 0 care_points", not r_bond_blocked.ok)
-
+	check("care groom raises the bond", r_groom.ok and b.uravu >= 42)
+	check("each care once a day", not gs.perform_care("groom", b.id).ok)
+	check("care rest restores health", gs.perform_care("rest", b.id).ok and b.health > 50)
+	var c0: int = gs.coins
+	check("herbal care uses coins", gs.perform_care("treat", b.id).ok and gs.coins == c0 - 45)
 	gs.next_day()
-	check("next_day advances day and refills points", gs.day == 2 and gs.care_points == 3 and gs.train_points == 3)
-	var r_bond: Dictionary = gs.perform_care("bond", b.id)
-	check("care bond raises uravu", r_bond.ok and b.uravu >= 46)
+	check("next_day opens care again", gs.day == 2 and gs.perform_care("bond", b.id).ok and b.uravu >= 46)
 
 	# Training
 	var udal_before: int = b.udal
@@ -108,7 +104,7 @@ func run_all():
 	check("cannot sell last bull", not gs.sell_bull(b.id).ok)
 	gs.coins = 5000
 	var market_count: int = gs.market.size()
-	check("market generated 4 unique bulls", market_count == 4)
+	check("market generated 4 unique animals", market_count == 4)
 	for m in gs.market:
 		check("market bull name unique vs owned", m.name != b.name)
 	var r_buy: Dictionary = gs.buy_market_bull(0)

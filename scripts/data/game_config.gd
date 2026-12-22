@@ -14,8 +14,45 @@ extends Resource
 @export var market_slots: int = 4
 
 @export_group("First Gift")
-@export var gift_bull_base: int = 46   # grown, but he does not trust you
+@export var gift_bull_base: int = 47   # grown, but he does not trust you
 @export var gift_bull_bond: int = 12
+
+@export_group("Animals")
+## asset: only breeds with an existing model are offered. Add a row to add a breed.
+@export var breeds: Array[Dictionary] = [
+	{"id": "kangayam", "name": "Kangayam", "ta": "காங்கேயம்", "value": 90, "asset": true},
+	{"id": "pulikulam", "name": "Pulikulam", "ta": "புலிக்குளம்", "value": 110, "asset": false},
+	{"id": "bargur", "name": "Bargur", "ta": "பர்கூர்", "value": 100, "asset": false},
+	{"id": "umblachery", "name": "Umblachery", "ta": "உம்பளாச்சேரி", "value": 90, "asset": false},
+]
+@export var learn_cap: Dictionary = {"calf": 0.35, "young": 0.20, "mature": 0.05}
+@export var stage_body: Dictionary = {"calf": 0.60, "young": 0.85, "mature": 1.0}
+@export var potential_floor: float = 72.0
+@export var steady_temper: float = 45.0
+@export var season_days: int = 4
+@export var growth: Dictionary = {"calf": {"feed": 3, "groom": 3, "bond": 3}, "young": {"feed": 3, "bond": 3, "train": 4}}
+@export var abilities: Array[Dictionary] = [
+	{"name": "Long wind", "attr": "stamina", "need": 0.30}, {"name": "Quick turn", "attr": "agility", "need": 0.30},
+	{"name": "Reads the ring", "attr": "arivu", "need": 0.30}, {"name": "Steady at the gate", "attr": "iyal", "need": 0.25},
+	{"name": "Hard push", "attr": "strength", "need": 0.30}, {"name": "Fast break", "attr": "speed", "need": 0.30},
+]
+@export var day_hunger_floor: int = 40   # an untended animal is ready to eat, never starving
+@export var match_rest: int = 15         # fatigue a waiting bull loses when you finish a bout
+@export var match_strain: int = 30       # fatigue of the bull that fought
+@export var start_food: Dictionary = {"straw": 3, "cottonseed": 2}
+@export var foods: Array[Dictionary] = [
+	{"id": "straw", "name": "Paddy straw", "ta": "வைக்கோல்", "price": 12, "desc": "Fills the stomach", "fx": {"hunger": 35}},
+	{"id": "cottonseed", "name": "Cotton seed", "ta": "பருத்திக்கொட்டை", "price": 28, "desc": "Food and condition", "fx": {"hunger": 40, "health": 8}},
+	{"id": "horsegram", "name": "Horse gram", "ta": "கொள்ளு", "price": 40, "desc": "Slowly builds stamina", "fx": {"hunger": 30, "learn": {"stamina": 0.02}}},
+	{"id": "ragi", "name": "Ragi mash", "ta": "கேழ்வரகு", "price": 34, "desc": "Takes tiredness away", "fx": {"hunger": 30, "rested": 15}},
+	{"id": "jaggery", "name": "Jaggery", "ta": "வெல்லம்", "price": 20, "desc": "He likes it", "fx": {"hunger": 10, "mood": 18, "uravu": 1}},
+]
+
+@export_group("Animal Price")
+@export var price_parts: Dictionary = {"stage": {"calf": 40, "young": 90, "mature": 130}, "body": 1.35, "mind": 1.4, "temper": 0.9,
+	"personality": {"Fierce Charger": 0, "Clever Tactician": 45, "Iron Hump": 35, "Steady Partner": 40, "Balanced Kangayam": 25},
+	"future": {"calf": 1.5, "young": 0.9, "mature": 0.3}, "title": 200, "record": 900, "record_bouts": 6, "condition": 0.6, "least": 80}
+@export var market_calves: int = 2   # of market_slots
 
 @export_group("Economy & Pricing")
 @export var market_base_offset: int = 30
@@ -81,78 +118,14 @@ extends Resource
 @export var daily_mood_well_fed_delta: int = 2
 @export var daily_mood_hungry_delta: int = -8
 
-@export_group("Care Actions (Tholuvam)")
+@export_group("Care")
+## Each kind of care works once a day for each animal. fx keys: hunger, health, mood, uravu, rested, learn.
 @export var care_actions: Array[Dictionary] = [
-	{
-		"id": "feed",
-		"title_key": "CARE_FEED",
-		"title": "Feed",
-		"coins": 30,
-		"care_points": 0,
-		"hunger": 40,
-		"health": 0,
-		"mood": 5,
-		"uravu": 1,
-		"uravu_chance": 0.5,
-		"anim": "head_lower_raise",
-		"desc": "Fresh fodder & grain. Restores feeding and keeps strength steady."
-	},
-	{
-		"id": "groom",
-		"title_key": "CARE_GROOM",
-		"title": "Groom",
-		"coins": 0,
-		"care_points": 1,
-		"hunger": 0,
-		"health": 8,
-		"mood": 12,
-		"uravu": 2,
-		"uravu_chance": 1.0,
-		"anim": "weight_shift",
-		"desc": "Brush coat and horn oil. Builds trust and lifts mood."
-	},
-	{
-		"id": "rest",
-		"title_key": "CARE_REST",
-		"title": "Rest",
-		"coins": 0,
-		"care_points": 1,
-		"hunger": 0,
-		"health": 25,
-		"mood": 6,
-		"uravu": 0,
-		"uravu_chance": 0.0,
-		"anim": "idle_breathe",
-		"desc": "Shade rest in the shed. Recovers health after hard bouts."
-	},
-	{
-		"id": "treat",
-		"title_key": "CARE_TREAT",
-		"title": "Treat",
-		"coins": 45,
-		"care_points": 1,
-		"hunger": 0,
-		"health": 38,
-		"mood": 10,
-		"uravu": 1,
-		"uravu_chance": 1.0,
-		"anim": "snort",
-		"desc": "Turmeric & herbal poultice for quick physical recovery."
-	},
-	{
-		"id": "bond",
-		"title_key": "CARE_BOND",
-		"title": "Bond",
-		"coins": 0,
-		"care_points": 1,
-		"hunger": 0,
-		"health": 0,
-		"mood": 14,
-		"uravu": 4,
-		"uravu_chance": 1.0,
-		"anim": "head_toss",
-		"desc": "Quiet walk & voice cues. Deepens Uravu (Bond) directly."
-	}
+	{"id": "graze", "title": "Graze", "coins": 0, "counts": "feed", "anim": "sniff_ground", "desc": "Free grass on the common. Always open.", "fx": {"hunger": 25, "mood": 4, "rested": 5}},
+	{"id": "groom", "title": "Groom", "coins": 0, "counts": "groom", "anim": "weight_shift", "desc": "Brush the coat and oil the horns.", "fx": {"health": 8, "mood": 12, "uravu": 2, "rested": 10}},
+	{"id": "bond", "title": "Sit together", "coins": 0, "counts": "bond", "anim": "head_toss", "desc": "Quiet time and your voice. Trust and a calm temper.", "fx": {"mood": 14, "uravu": 4, "learn": {"iyal": 0.06}}},
+	{"id": "rest", "title": "Rest in shade", "coins": 0, "counts": "rest", "anim": "idle_breathe", "desc": "Takes tiredness away.", "fx": {"health": 20, "mood": 6, "rested": 35}},
+	{"id": "treat", "title": "Herbal care", "coins": 45, "counts": "treat", "anim": "snort", "desc": "Turmeric and herbs after a hard day.", "fx": {"health": 38, "mood": 6, "rested": 25}},
 ]
 
 @export_group("Training Drills")

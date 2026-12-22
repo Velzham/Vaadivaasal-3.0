@@ -40,3 +40,13 @@ No visible button on the reachable screens was found without a handler (code rea
 | Snort sound: no audio file exists. The bull only plays the `snort` clip | audio |
 | Field ambience: no audio file exists | audio |
 | Phone haptics: `Input.vibrate_handheld`, not in the Mac build | mobile |
+
+## Slice B choices
+- An animal keeps `seed` and `nat` (inborn values) for life. `up` holds the learned share for each stage. Shown values are always worked out from both (`gameplay/animal.gd`).
+- Current values of an animal from an older save become its nature, so nothing drops.
+- Care points are gone (energy system). Each kind of care works once a day for each animal.
+- Growth: milestones plus a season turn (4 game days), then the player decides. A calf learns most, so growing early is a real choice.
+- The free grown bull is already well raised. Over 40 careers the two routes end at body 72.0 and 72.1.
+- Only Kangayam is offered: it is the only breed with a model. Pulikulam, Bargur and Umblachery are in the config with `asset: false`.
+- A saved animal is about 1.4 KB after a whole life, above the 1 KB target, mostly history text.
+- Hook: `BullProfile.from_record()` works out its own agility and ignores `agility` and `fatigue` of the record. Fields needed: `agility:int`, `fatigue:int`.

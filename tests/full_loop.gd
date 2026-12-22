@@ -145,7 +145,10 @@ func run_all() -> void:
 func drills() -> void:
 	for k in Career.DRILLS.size():
 		if gs.train_points <= 0:
+			await press("தொழுவம்")
 			await press("Rest until Tomorrow")
+			router().show_screen("home")
+			await wait()
 			check("rest refills energy", gs.train_points == gs.config.daily_train_points)
 		await press("பயிற்சிக்களம்")
 		check("home to training", at("training"))
@@ -191,19 +194,20 @@ func market_and_owner() -> void:
 	await wait()
 	var had: int = gs.bulls.size()
 	var before: int = gs.coins
-	await press("Sell", 0)
-	check("last bull cannot be sold", buttons(router().current_screen()).any(func(b: Button) -> bool: return b.text.begins_with("Sell ") and b.disabled))
-	await press("Buy", 0)
+	await press("விற்பனை")
+	check("the gift cannot be sold", buttons(router().current_screen()).any(func(b: Button) -> bool: return b.text.begins_with("Sell ") and b.disabled))
+	await press("கால்நடை")
 	await press("Buy ")
 	check("bought a bull", gs.bulls.size() == had + 1 and gs.coins < before)
-	await press("Sell", 0)
+	await press("விற்பனை")
+	await press(str(gs.bulls.back().name))
 	before = gs.coins
-	var pr: int = gs.sell_price(gs.bulls[0])
+	var pr: int = gs.sell_price(gs.bulls.back())
 	await press("Sell ")
 	await press("Yes, sell")
 	check("sold a bull at the shown price", gs.bulls.size() == had and gs.coins == before + pr)
-	await press("Gear")
-	await press("Buy", 1)
+	await press("அலங்காரம்")
+	await press("Buy")
 	check("gear bought and worn", Career.owned("bells") and Career.worn("bells"))
 	router().show_screen("home")
 	await wait()
