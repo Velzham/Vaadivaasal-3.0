@@ -47,7 +47,7 @@ var jump_t=0.0
 var jump_from=Vector3.ZERO
 var man_prev=Vector3.ZERO
 var stam=ColorRect.new()
-# Rider movement (px/s). 50 px = 1 m. Clip native speeds: walk 1.1, jog 5.25, sprint 6.6 m/s.
+# Rider movement (px/s). 50 px = 1 m. Clip native speeds, measured at the planted foot: walk 1.0, jog 5.7, sprint 6.6 m/s.
 const RUN_V=290.0
 const SPRINT_V=420.0
 const SNEAK_V=47.0   # hold C or Ctrl: quiet. Touch: a light push on the stick walks quietly
@@ -62,8 +62,9 @@ const DODGE_CD=.5     # cooldown after the roll ends
 var dodge_dir=Vector2(1,0)
 var dodge_inv=false
 var dodge_buf=0.0   # a tap is remembered for 0.15 s so a quick press is never lost
-const ACC=1500.0     # speeding up
-const DEC=2300.0     # braking and reversing
+const ACC=950.0      # speeding up (19 m/s2: quick, but he has weight)
+const DEC=1250.0     # braking and reversing
+const TURN_MAX=15.0  # rad/s, body yaw. A half turn takes about 0.2 s
 var vel=Vector2.ZERO
 var turn_rate=0.0
 var face_prev=0.0
@@ -105,6 +106,7 @@ var result_recorded=false
 var best_hold=0.0
 var grips=0
 var match_time=0.0
+var walked=0.0        # metres on his own feet since the last knockdown
 var moves_survived_total=0
 var prev_brain_survived=0
 var horn_counters_hit=0
@@ -470,7 +472,8 @@ func motion_tree(actor:Node3D,states:Dictionary):
   var node=AnimationNodeAnimation.new()
   node.animation=states[state]
   var clip=player.get_animation(node.animation)
-  clip.loop_mode=Animation.LOOP_LINEAR
+  # One-shot moves hold their last frame. A loop would start a second roll during the fade out.
+  clip.loop_mode=Animation.LOOP_NONE if state in ["dodge","fall","getup","jump"] else Animation.LOOP_LINEAR
   if state=="breathe":
    node.use_custom_timeline=true
    node.start_offset=60.0/30.0
@@ -499,12 +502,13 @@ func motion_tree(actor:Node3D,states:Dictionary):
    var space=AnimationNodeBlendSpace1D.new()
    space.min_space=0.0
    space.max_space=6.6
-   space.sync=true
-   for pair in [["Idle",0.0],["Walk",1.1],["Jog_Fwd",5.25],["Sprint",6.6]]:
+   # One shared step cycle: the clips have equal foot phase but different lengths.
+   space.sync_mode=AnimationNodeBlendSpace1D.SYNC_MODE_CYCLIC_MUTABLE
+   for pair in [["Idle",0.0],["Walk",1.0],["Jog_Fwd",5.7],["Sprint",6.6]]:
     var an=AnimationNodeAnimation.new()
     an.animation=pair[0]
     player.get_animation(pair[0]).loop_mode=Animation.LOOP_LINEAR
-    space.add_blend_point(an,pair[1])
+    space.add_blend_point(an,pair[1],-1,pair[0])
    combo.add_node("space",space)
    combo.add_node("speed",AnimationNodeTimeScale.new())
    combo.connect_node("speed",0,"space")
@@ -584,10 +588,18 @@ var last_speed=0.0
 var last_heading=0.0
 var body_lag=0.0
 var recovering_step=false
+var stumble=0.0       # 1 almost down, 0 steady. Set by a loose release, a grazed dodge and the first steps after a fall
+var run_pose:RunPose
+var body_acc=Vector2.ZERO   # smoothed, m/s2: he leans against his own push and brake
+var vel_prev=Vector2.ZERO
 var release_offset=Vector3.ZERO
 var rider_roll=0.0
 var hump_follow=Vector3.ZERO
 var solved_hump=Vector3.ZERO
+
+# He loses his balance but keeps his feet.
+func trip(amount:float):
+ stumble=maxf(stumble,amount)
 
 func setup_bull_locomotion():
  bull_rig=BullRig.new()
@@ -959,7 +971,11 @@ func _ready():
  pause_overlay.setup(func():_toggle_pause(),func():
   get_tree().paused=false
   get_tree().reload_current_scene(),func():
-  leave_arena("home" if modes.drill=="" else "training"))
+  if ranked_bout():
+   forfeit()
+   leave_arena(bout.return_screen)
+  else:leave_arena("home" if modes.drill=="" else "training"))
+ pause_overlay.ranked=ranked_bout()
  overlay.add_child(pause_overlay)
  draw_game(Vector2.ZERO)
 
@@ -1213,8 +1229,21 @@ func _input(event):
     ready_to_start=false
     grip_press()
    if event.keycode==KEY_E:dodge_buf=.15
-  if event.keycode==KEY_R and not result_shown: get_tree().reload_current_scene()
+  if event.keycode==KEY_R and not result_shown and not ranked_bout():get_tree().reload_current_scene()
   if event.keycode==KEY_P or event.keycode==KEY_ESCAPE:_toggle_pause()
+
+func ranked_bout()->bool:
+ return bout!=null and bout.ranked
+
+# The player gives up a ranked bout: a loss, reported once. ArenaMatch.finish() ignores a second call.
+func forfeit():
+ if not ranked_bout() or not bout.result.is_empty():return
+ rules.quit()
+ if brain!=null:BullProfile.store(bout.bull_profile,brain,"escaped")
+ bout.finish(rules.result())
+
+func _notification(what):
+ if what==NOTIFICATION_WM_CLOSE_REQUEST:forfeit()
 
 func refereed()->bool:
  return modes.drill=="" and not practice_mode
@@ -1284,7 +1313,19 @@ func _physics_body(dt):
   started=true
   begin_emerge()
  match_time+=dt
+ if refereed():
+  var left=rules.time_left()
+  rules.clock(dt,caught)
+  if left>30.0 and rules.time_left()<=30.0:announce("30 SECONDS","The bull wins when time runs out")
+  # A held rider is thrown off below. Otherwise the bull simply runs out.
+  if rules.reason=="time_up" and not caught and launch_t<=0:
+   outcome="escaped"
+   announce("TIME UP","The bull was not held")
+   brain.begin_escape()
+   draw_game(Vector2.ZERO)
+   return
  dash=maxf(0,dash-dt)
+ if dash<=0 and not caught:stumble=maxf(0.0,stumble-dt/.75)
  cooldown=maxf(0,cooldown-dt)
  if dash_pressed and cooldown<=0 and dash<=0 and not caught and fall_t<=0 and getup_t<=0:
   dash=DODGE_T
@@ -1299,7 +1340,6 @@ func _physics_body(dt):
    var sd=signf((p-b).dot(nn))
    dodge_dir=nn*(sd if sd!=0 else 1.0)
   elif vel.length()>10:dodge_dir=vel.normalized()
-  vel=dodge_dir*DODGE_V
   shake=maxf(shake,.02)
  var el=DODGE_T-dash
  dodge_inv=dash>0 and el>=DODGE_INV.x and el<=DODGE_INV.y
@@ -1337,7 +1377,9 @@ func _physics_body(dt):
    vel=vel.move_toward(flank*across-forward*close,4400*dt)
   elif dash>0:
    var k=clampf(1.0-el/DODGE_T,0,1)
-   vel=dodge_dir*DODGE_V*(.15+.85*k*k)
+   # He drives off the outside foot: the run turns into the roll over 0.05 s.
+   vel=vel.lerp(dodge_dir*DODGE_V*(.15+.85*k*k),clampf(.18+el/.05,0,1))
+   if dodge_inv and brain.gore_open and b.distance_to(p)<62:trip(.6)
   else:
    var tv=move*(SNEAK_V if sneaking else (SPRINT_V if sprint else RUN_V)*run_mult)
    var rate=ACC if tv.length()>.1 else DEC
@@ -1345,7 +1387,9 @@ func _physics_body(dt):
     rate=315.0
     if vel.length()<28 or move.length()>.1:recovering_step=false
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
+   rate*=1.0-.55*stumble
    vel=vel.move_toward(tv,rate*dt)
+   if move.length()>.1:walked+=vel.length()*.02*dt
   p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
  # --- bull
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
@@ -1431,6 +1475,7 @@ func _physics_body(dt):
     brain.start_calm()
    elif stamina<=0 or (refereed() and rules.winner==MatchRules.BULL):
     if rules.reason=="failed_counters":announce("THROWN OFF","%d counters missed"%rules.failed_counters)
+    elif rules.reason=="time_up":announce("TIME UP","The bull was not held long enough")
     elif rules.reason=="left_zone":announce("OVER THE LINE","The bull is out of the zone")
     else:announce("GRIP LOST","Veeran falls clear")
     thrown=true
@@ -1461,6 +1506,7 @@ func _physics_body(dt):
    if stride_end!=stride_end.clamp(Vector2(30,0),Vector2(830,490)):
     vel=clear*35-hvp*sqrt(630.0*88.0*brain.reach)
    recovering_step=true
+   trip(.45+.55*imbalance)
    cooldown=maxf(cooldown,.24+.3*imbalance)
    if imbalance>.65:
     recovering_step=false
@@ -1475,7 +1521,7 @@ func _physics_body(dt):
  else:
   prev_brain_survived=0
   in_zone=brain.catchable(p) and not down
-  if (grip or catch_buffer>0) and in_zone and dash<.12 and modes.drill not in ["sprint","care"]:
+  if (grip or catch_buffer>0) and in_zone and dash<.12 and not rules.over() and modes.drill not in ["sprint","care"]:
    recovering_step=false
    caught=true
    horn_tried=false
@@ -1603,6 +1649,8 @@ func show_result():
   defeat_reason=WIN_TEXT.get(rules.reason,"")
  elif rules.reason=="failed_counters":
   defeat_reason="%d power moves went unanswered and the bull broke free."%rules.failed_counters
+ elif rules.reason=="time_up":
+  defeat_reason="Time ran out and the bull was still free."
  elif rules.reason=="grip_broken":
   defeat_reason="The bull broke the grip and ran clear."
  elif thrown_count>0:
@@ -1825,6 +1873,7 @@ func draw_game(move):
   if flight.recovering:
    aim=-Vector2(flight.direction.x,flight.direction.z)
    if getup_t<=0:
+    trip(.4)
     flight.recovering=false
     man_tree.set("parameters/getup/speed/scale",2.4)
  if round_done() and over_t>.4 and not caught:
@@ -1844,23 +1893,46 @@ func draw_game(move):
  if action in ["brace","sneak"]:veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
  var run_v=vel.length()*.02 if action=="loco" else 0.0
- if caught and action=="loco":run_v=minf(6.6,jump_from.distance_to(bull.position)/jump_duration)
+ var push=(vel-vel_prev)*2.4 if not caught and action=="loco" else Vector2.ZERO
+ vel_prev=vel
+ body_acc=body_acc.lerp(push.limit_length(26.0),.11)
+ if caught and action=="loco":run_v=minf(8.5,jump_from.distance_to(bull.position)/jump_duration)
  vis_v=lerpf(vis_v,run_v,.18)
  # Clip blend points sit at the clips' native speeds, so only the over-sprint range needs a time scale.
- var pace=clampf(vis_v/6.6,1.0,1.18)
+ var gallop=clampf((vis_v-5.7)/.9,0,1)   # share of the sprint clip, whose planted feet move at 7.4 m/s
+ var need=lerpf(1.0,vis_v/7.4,gallop)
+ var pace=need if need<1.0 else minf(sqrt(need),1.3)
+ # Above the clip speed, share the rest equally: longer stride and faster steps. Playback stays under 1.3.
  man_tree.set("parameters/loco/space/blend_position",vis_v)
  man_tree.set("parameters/loco/speed/scale",pace)
  if action!=man_state:
   man_motion.travel(action)
   man_state=action
  var yaw_prev=veeran.rotation.y
- veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.55 if action=="dodge" or caught else .16)
+ if caught or action=="dodge":veeran.rotation.y=lerp_angle(yaw_prev,atan2(aim.x,aim.y),.55 if caught else .24)
+ else:veeran.rotation.y=yaw_prev+clampf(wrapf(atan2(aim.x,aim.y)-yaw_prev,-PI,PI)*.16,-TURN_MAX/120.0,TURN_MAX/120.0)
  turn_rate=lerpf(turn_rate,wrapf(veeran.rotation.y-yaw_prev,-PI,PI)*120.0,.2)
  if not caught:rider_roll=lerpf(rider_roll,0.0,.1)
  veeran.rotation.z=lerpf(veeran.rotation.z,rider_roll+clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
  var lean=.235 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  if focusing:lean=.13 if cut_t<=0 else .21
+ if action=="loco" and not caught:
+  # Forward into a push, back against a brake, inward in a turn.
+  var ahead=Vector2(sin(veeran.rotation.y),cos(veeran.rotation.y))
+  lean+=clampf(body_acc.dot(ahead)*.013,-.30,.16)
+  veeran.rotation.z=lerpf(veeran.rotation.z,clampf(-body_acc.dot(Vector2(ahead.y,-ahead.x))*.012,-.26,.26),.10)
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
+ if run_pose==null:
+  run_pose=RunPose.new()
+  var man_skel=hand_ik.get_skeleton()
+  man_skel.add_child(run_pose)
+  man_skel.move_child(run_pose,hand_ik.get_index())
+ var reel=stumble if action=="loco" and not caught else 0.0
+ run_pose.amount=lerpf(run_pose.amount,smoothstep(0.0,.7,reel),.14)
+ run_pose.stride=maxf(1.0,pace) if action=="loco" and not caught else 1.0
+ run_pose.sprint=gallop if action=="loco" and not caught else 0.0
+ run_pose.plant=1.0 if action=="loco" and not caught and dash<=0 else 0.0
+ run_pose.phase+=TAU*1.9/120.0
  if flight.active:
   flight.update(self)
   rig.frame_flight(flight,bull.position,hvw)
@@ -1917,7 +1989,8 @@ func draw_game(move):
  touch.horn_mode=caught
  touch.dodge_ready=horn_open() if caught else cooldown<=0
  touch.queue_redraw()
- hud.text="● LIVE   %s    |    %s    |    %02d:%02d" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),int(match_time)/60,int(match_time)%60]
+ var clock_s=ceili(rules.time_left()) if refereed() else int(match_time)
+ hud.text="● LIVE   %s    |    %s    |    %s" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),"LAST HOLD" if rules.last_hold else "%02d:%02d"%[clock_s/60,clock_s%60]]
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
@@ -1940,7 +2013,7 @@ func draw_game(move):
  if ready_to_start:hint=("SPACE   Open the gate" if modes.drill=="" else "SPACE   Start the drill") if not touch.visible else "Touch a control to start"
  var special=modes.hint() if modes.special() and not ready_to_start else ""
  if special!="":hint=special
- cue.text=hint if special!="" or touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+ cue.text=hint if special!="" or touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause"+("" if ranked_bout() else "      R   Retry")
 
 func tally()->String:
  var c=rules.cfg
@@ -1952,7 +2025,7 @@ func lean_word(v:Vector2)->String:
  if absf(v.x)>absf(v.y):return "RIGHT" if v.x>0 else "LEFT"
  return "DOWN" if v.y>0 else "UP"
 
-const HINTS={"horn_lift":"Horns dropping! Step sideways","shoulder_check":"Shoulder check! Back away","short_rush":"Short rush! Sidestep","emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!","intimidate":"It is trying to scare you. Keep your nerve","circle":"It circles you. Face it, then dodge the charge","kick_setup":"It is lining up a kick. Move sideways!","kick":"Hind kick! Step out from behind it","toss":"Tossed!"}
+const HINTS={"horn_lift":"Horns dropping! Step sideways","shoulder_check":"Shoulder check! Back away","short_rush":"Short rush! Sidestep","emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","back_off":"It gives you room. Get up and move","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!","intimidate":"It is trying to scare you. Keep your nerve","circle":"It circles you. Face it, then dodge the charge","kick_setup":"It is lining up a kick. Move sideways!","kick":"Hind kick! Step out from behind it","toss":"Tossed!"}
 
 # --- Rider launches: toss (charge gore), flick (hook gore) and hind-leg kick. See bull_moves.gd.
 # dur is the flight, lie is time on the ground before the existing GetUp, dist is metres x 50 px, height is metres.
@@ -1984,6 +2057,8 @@ func launch_rider(kind:String):
  fall_t=launch_dur+c.lie
  thrown=kind!="flick"
  knockdowns+=1
+ brain.rider_fell(walked<float(rules.cfg.pinned.walk_metres))
+ walked=0.0
  vel=Vector2.ZERO
  shake=.09 if kind=="toss" else .06
  BullMoves.rider_down(brain,fall_t+.7)
@@ -2083,6 +2158,7 @@ func broadcast_tick(dt:float):
  banner_bar.position.x=lerpf(-470.0,0.0,smoothstep(0.0,.25,2.2-banner_t)) if banner_t>.35 else banner_bar.position.x
  flash.color=Color(1,.7,.25,power.screen_flash*.6*GameState.flash_scale())
 func _exit_tree():
+ forfeit()
  if practice_mode and brain!=null:BullProfile.store(GameState.assigned_bull(),brain,"practice")
  Engine.time_scale=1.0
  if get_tree():get_tree().paused=false

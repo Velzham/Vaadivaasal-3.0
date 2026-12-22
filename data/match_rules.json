@@ -8,10 +8,40 @@
   "grip_established_seconds": 1.0,
   "counter_lean_seconds": 0.12,
   "counter_taps": 2,
-  "drain_per_second": 0.04,
-  "drain_shaken_per_second": 0.034,
-  "drain_missed_lean": 0.36,
-  "drain_missed_taps": 0.55,
+  "drain_per_second": 0.015,
+  "drain_shaken_per_second": 0.02,
+  "drain_missed_lean": 0.15,
+  "drain_missed_taps": 0.15,
+  "bout_seconds": 180.0,
+  "pinned": {
+    "notes": "A rider who is knocked down again before he has walked this far is pinned. At back_off_falls the bull walks away, then attacks again. At leave_falls he leaves.",
+    "walk_metres": 1.0,
+    "back_off_falls": 2,
+    "back_off_metres": 4.0,
+    "leave_falls": 4
+  },
   "legal_zone_exit_metres": 8.6,
-  "escape_view_seconds": 4.0
+  "escape_view_seconds": 4.0,
+  "hold": {
+    "notes": "What the bull does while held. temperaments: how often he picks each tactic, and patience (above 1: he stays with a tactic longer). gap: seconds between moves. pace: px/s between moves (50 px = 1 m). move_pace: share of the normal speed inside a move. spell: seconds before he judges a tactic. fit: preference for each move. clever_habit: share of the move preference that the cleverest bull keeps, he trusts his reading of the rider more. exit_chance: a run goes for the open side. works_if_grip_lost: grip loss in one spell that tells him the tactic works.",
+    "temperaments": {
+      "Feisty":   {"run": 0.20, "buck": 0.60, "fight": 0.20, "patience": 1.1},
+      "Proud":    {"run": 0.12, "buck": 0.23, "fight": 0.65, "patience": 1.5},
+      "Cunning":  {"run": 0.50, "buck": 0.22, "fight": 0.28, "patience": 0.7},
+      "Calm":     {"run": 0.45, "buck": 0.15, "fight": 0.40, "patience": 1.0},
+      "Balanced": {"run": 0.34, "buck": 0.33, "fight": 0.33, "patience": 1.0}
+    },
+    "tactics": {
+      "run":   {"gap": [1.1, 1.8], "pace": [180, 225], "move_pace": 1.0, "spell": [3.0, 4.5],
+                "fit": {"stop": 0.5, "twist": 0.6, "shake": 0.3, "hook": 0.0, "spin": -0.6, "buck": -0.7, "rear": -0.9}},
+      "buck":  {"gap": [0.25, 0.5], "pace": [45, 65], "move_pace": 0.4, "spell": [3.5, 5.0],
+                "fit": {"buck": 1.3, "rear": 1.3, "spin": 0.0, "hook": -0.2, "shake": -0.2, "twist": -0.2, "stop": -0.5}},
+      "fight": {"gap": [0.9, 1.5], "pace": [8, 16], "move_pace": 0.2, "spell": [6.0, 9.0],
+                "fit": {"spin": 0.7, "hook": 0.6, "twist": 0.5, "shake": 0.5, "stop": -0.8, "buck": -0.8, "rear": -0.8}}
+    },
+    "exit_chance": 0.45,
+    "works_if_grip_lost": 0.15,
+    "failed_tactic_weight": 0.45,
+    "clever_habit": 0.0
+  }
 }

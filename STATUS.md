@@ -11,7 +11,7 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - [x] 1 Placeholder list
 - [x] 2 Full loop
 - [ ] 2b RIGS FIRST (Vi, 22 Dec 2026): bull and player repaired. WAITING for Vi approval
-- [ ] 3 Natural movement: IN PROGRESS. Catch, visibility and bull done. Next: the player
+- [ ] 3 Natural movement: IN PROGRESS. Catch, visibility, bull and player done. Vi's visual verdict pending
 - [ ] 4 Sandai prices
 - [ ] 5 Remaining placeholders
 - [ ] 6 Mac build
@@ -49,7 +49,12 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - `moves` toss and `bull_pacing` now PASS. Both were test faults: toss did not count a short rush as an attack, and the scripted player did not sidestep a short rush.
 - `gate_leap` and the `kick_hind` clip have faults, but the arena shows neither. It uses the rig's own kick.
 - `bull_spin` PASS. Run it with `--fixed-fps 30`. At 120 it gives a false FAIL.
-- OPEN: player run, dodge, stumble and recovery.
+- Player run: walk, jog and sprint share one step cycle. `run_pose.gd` lengthens the stride, evens the two legs of the sprint clip and holds planted feet on their spot. Slip 0.11 m/s or less at 1 to 8.4 m/s. Sprint playback 1.07x. Top speed unchanged, 8.4 m/s.
+- Player weight: speeding up 19 m/s2 (was 30), braking 25 (was 46), a half turn takes 0.36 s. He leans into a push, a brake and a turn.
+- Stumble (new): after a loose release, a grazed dodge and the first steps after a fall. For 0.75 s he speeds up slower.
+- Fixed: a second half-roll flashed after every dodge. After a kick or a toss he landed standing, then snapped flat.
+- Check: `tests/player_feet.gd` at `--fixed-fps 120`. Sheets `docs/movement/player_moves.jpg`, `player_falls.jpg`.
+- OPEN: `bull_pacing` calm FAILS at the default seed 3 since the player change, PASS at seeds 7, 11, 19. The scripted player does not sidestep the shoulder check. Limit not changed. Left failing by Vi's decision, 22 Dec 2026: do not change the test. Slip during hard acceleration and turns is not in the test.
 - Camera choice: when the bull hides the player in a hold, a crane shot looks over its back. It stays on the tower side, so the lean keys stay true.
 
 ## Match rules and match interface (22 Dec 2026)
@@ -60,7 +65,15 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Bull fix: in a hold it no longer stalls against the side rail. After a bull win it throws the rider and runs out before the result.
 - Hidden before and during the match in the arena: name, stats, difficulty. F3 debug panel works in debug builds only. NOT hidden: the pre-bout screen `revamp/screens/gameplay_screen.gd` (name and stats). It belongs to the screens session.
 - Checks: `tests/arena_match.gd` 73 PASS. full_loop, grip, rig_catch, rig_player, rig_bull, round_catch, cam, arena_escape, scaffolding, save_persistence, bull_tactics, bull_moveset, bull_strikes, bull_engine PASS.
-- Balance, 18 AI bouts: weak catcher 0 of 6 wins, middle 2 of 6, strong 4 of 6. Every win came by metres (about 7 to 13 s). 30 s, 3 jumps and 3 failed counters did not decide a bout: the bull travels 15 m first, and two bad answers already empty the grip.
+- Hold behaviour: `hold_tactics.gd`, numbers in `data/match_rules.json` under `hold`. Three tactics: run, buck, fight. Every bull mixes them; temperament sets how often (Feisty mostly bucks, Proud mostly fights, Cunning and Calm mostly run, Calm fights nearly as often). A tactic that does not loosen the grip loses weight and he picks again. The type is not shown.
+- A missed counter costs 0.15 of the grip (was 0.36 lean, 0.55 taps). Steady drain is lower too, so 30 s is reachable.
+- Balance after 2 tuning rounds (the limit), 96 AI bouts, 24 per temperament, with the final player movement: 3 jumps 26, grip broken 25, 15 m 22, 30 s 10, left zone 9, failed counters 4. Largest share 27%. Wins by catcher skill: weak 9 of 32, middle 20 of 32, strong 29 of 32. Run: `BALANCE=12 SEED=0` and `SEED=5000` with `tests/arena_match.gd`.
+- Round 2 repaired a side effect: the tactics had removed the advantage of a clever bull. A clever bull now follows habit less (`clever_habit`). Riders who switch sides counter a dull bull 35%, a clever bull 30%. Before the tactics the gap was about 10 points.
+- Tests: only `arena_match` let_go changed (it fixes the run tactic, because a bull may now drag for the open side). `bull_tactics` and `bull_engine` are the original tests and PASS: their failures were a game fault, the lost advantage of a clever bull.
+- Pinned rider: a knockdown counts as pinned when he has not walked 1 m since the last one. At the 2nd fall in a row the bull walks 4 m off, then attacks again. At the 4th he leaves (`left_zone`). 18 of 18 motionless corner bouts end, in 34 to 55 s. Numbers: `pinned` in `data/match_rules.json`.
+- Bout time: `bout_seconds` 180. At zero the bull wins with reason `time_up`. If a grip is established at that moment, the hold finishes first and the clock shows LAST HOLD: a win rule wins for Veeran, a broken grip wins for the bull, letting go gives `time_up`. No new grip can start after the time. The top clock counts down, with a call at 30 s.
+- Ranked (`ArenaMatch.begin(..., true)`): R does nothing and the pause menu has no Restart. Leaving, or closing the window, gives one result: bull, reason `quit`. A crash or forced kill gives no result. The old path without ArenaMatch still restarts.
+- LATER, in polish: `horn_counters_hit` and `knockdowns` in the result, ropes and horn paint, calf nudge clip, snort and field sounds.
 - Rear hold: the body follows the solved hump. Max palm error 9 mm.
 
 ## Where movement work stopped (22 Dec 2026)

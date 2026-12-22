@@ -28,6 +28,7 @@ func _init(actor):
  sk=actor.find_child("Skeleton3D",true,false)
  for name in BONES:points.append(sk.find_bone(name))
  var ap=actor.get_node("AnimationPlayer")
+ # The root bone carries the lying turn of GetUp. Without it he lands standing.
  # Normalised key times. Sample only major joints, leaving finger tracks alone.
  var keys=[[0.0,"Hit_Chest",.9],[.12,"Hit_Chest",.2],[.29,"Jump",.21],
   [.53,"Jump",.53],[.78,"Jump",.87],[.96,"Idle",.2],[1.0,"GetUp",0.0]]
@@ -38,11 +39,11 @@ func _init(actor):
   if not path.get_subname_count():continue
   var name=String(path.get_subname(0))
   var group=name.trim_suffix("_l").trim_suffix("_r")
-  if group not in ["pelvis","spine_01","spine_02","spine_03","neck_01","Head","clavicle","upperarm","lowerarm","hand","thigh","calf","foot"]:continue
+  if group not in ["root","pelvis","spine_01","spine_02","spine_03","neck_01","Head","clavicle","upperarm","lowerarm","hand","thigh","calf","foot"]:continue
   var idx=clip.add_track(Animation.TYPE_ROTATION_3D)
   clip.track_set_path(idx,path)
   ids.append(sk.find_bone(name))
-  lag.append(0 if group.begins_with("spine") or group=="pelvis" else (8 if group in ["Head","hand","foot"] else (4 if name.ends_with("_l") else 6)))
+  lag.append(0 if group.begins_with("spine") or group in ["root","pelvis"] else (8 if group in ["Head","hand","foot"] else (4 if name.ends_with("_l") else 6)))
   for key in keys:
    var anim=ap.get_animation(key[1])
    var track=anim.find_track(path,Animation.TYPE_ROTATION_3D)

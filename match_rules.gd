@@ -6,6 +6,8 @@ extends RefCounted
 # VEERAN wins with one valid hump grip that lasts 15 m of bull travel, or 30 s, or 3 power moves that he counters.
 # BULL wins when it leaves the legal zone, breaks an established grip, or Veeran fails 3 power-move counters.
 # Power moves are the buck and the rear. All other resistance moves count as neither.
+# The bull also wins when the bout time runs out (time_up). An established hold may finish first: the last hold.
+# He wins too when the player leaves a ranked bout (quit).
 # If the rider lets go himself, the grip starts again from zero. His failed counters stay.
 const PATH:="res://data/match_rules.json"
 const VEERAN:="veeran"
@@ -13,7 +15,9 @@ const BULL:="bull"
 
 var cfg:Dictionary=load_config()
 var winner:=""
-var reason:=""            # grip_metres, grip_seconds, jumps, left_zone, grip_broken, failed_counters
+var reason:=""            # grip_metres, grip_seconds, jumps, left_zone, grip_broken, failed_counters, time_up, quit
+var elapsed:=0.0          # bout time
+var last_hold:=false      # time is up, but an established grip goes on
 var grip_seconds:=0.0     # the current grip
 var grip_metres:=0.0
 var jumps:=0
@@ -63,6 +67,20 @@ func move_ended(kind:String,countered:bool):
 # The bull threw the rider off.
 func grip_broken():
 	if established():_end(BULL,"grip_broken")
+
+# Call each tick of the bout. held = both hands are on the bull now.
+func clock(dt:float,held:=false):
+	if over():return
+	elapsed+=dt
+	if elapsed<num("bout_seconds"):return
+	last_hold=held and established()
+	if not last_hold:_end(BULL,"time_up")
+
+func time_left()->float:
+	return maxf(0.0,num("bout_seconds")-elapsed)
+
+func quit():
+	_end(BULL,"quit")
 
 func left_zone():
 	_end(BULL,"left_zone")
