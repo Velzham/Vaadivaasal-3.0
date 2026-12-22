@@ -62,7 +62,7 @@ func run_all() -> void:
 		garlands += 1
 	check("apply_bull idempotent", garlands == 1, str(garlands))
 
-	var veeran = load("res://Veeran.glb").instantiate()
+	var veeran = load("res://rigs/player_rig.glb").instantiate()
 	root.add_child(veeran)
 	var vsk: Skeleton3D = veeran.find_child("Skeleton3D", true, false)
 	check("player skeleton 65 bones", vsk.get_bone_count() == 65, str(vsk.get_bone_count()))

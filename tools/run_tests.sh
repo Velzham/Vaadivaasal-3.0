@@ -31,7 +31,8 @@ for name in $TESTS; do
     bull_pacing) extra_env="PROFILE=bold" ;;
     bull_ground|bull_turn_legs) extra_env="SEED=7" ;;
     moves) extra_env="MODE=${MODE:-toss}" ;;
-    rig_bull|rig_player|rig_catch) fps=60 ;;
+    rig_bull|rig_player) fps=60 ;;
+    rig_catch) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;
     grip) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;
     bull_spin|bull_strikes) fps=30 ;;
     full_loop) extra_env="VV_SAVE_PATH=/tmp/vv-test-loop.json VV_NO_SAVE=" ;;

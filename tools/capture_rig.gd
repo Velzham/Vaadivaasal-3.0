@@ -34,6 +34,27 @@ func bull_pose(n:String):
 		"head_toss":
 			neck(-55);chain(SP,X,-8);rot("dew1",X,-12)
 
+const BK:=["spine_01","spine_02","spine_03"]
+const NK:=["neck_01","Head"]
+func seq(rows:Array):
+	for r in rows:
+		if r[0] is Array:chain(r[0],r[1],r[2])
+		else:rot(r[0],r[1],r[2])
+# +X tips the body forward and swings a hanging limb back.
+func player_pose(n:String):
+	match n:
+		"sprint":
+			seq([["pelvis",X,12],[BK,X,10],[NK,X,-16],[BK,Y,18],["thigh_l",X,-88],["calf_l",X,95],["foot_l",X,-8],["thigh_r",X,26],["calf_r",X,28],["foot_r",X,32],["ball_r",X,-38],["upperarm_r",X,-58],["lowerarm_r",X,-92],["upperarm_l",X,62],["lowerarm_l",X,-88]]);fist(34)
+		"dodge":
+			seq([["pelvis",Z,-14],[BK,Z,-26],[BK,Y,-32],[BK,X,16],[NK,Z,18],["thigh_l",Z,42],["thigh_l",X,-34],["calf_l",X,58],["thigh_r",Z,-20],["thigh_r",X,-48],["calf_r",X,86],["foot_l",X,-14],["foot_r",X,-30],["upperarm_l",Z,72],["lowerarm_l",Y,-40],["upperarm_r",Z,-48],["lowerarm_r",X,-70]]);fist(-18)
+		"fall":
+			seq([["pelvis",X,-62],[BK,X,28],[NK,X,34],["thigh_l",X,-52],["calf_l",X,72],["thigh_r",X,-20],["calf_r",X,34],["thigh_r",Z,-16],["upperarm_l",X,55],["upperarm_l",Z,34],["lowerarm_l",X,-22],["upperarm_r",X,62],["upperarm_r",Z,-40],["lowerarm_r",X,-30]]);fist(-20)
+		"reach":
+			for s in [["_l",1],["_r",-1]]:seq([["clavicle"+s[0],Z,s[1]*22],["upperarm"+s[0],Z,s[1]*128],["lowerarm"+s[0],Z,s[1]*22]])
+			fist(-24)
+func fist(d:float):
+	for s in ["_l","_r"]:PlayerDigits.pose(sk,s,Vector3(d,d,d*.6),d*.4,1.0)
+
 func _initialize():run.call_deferred()
 func stage():
 	var we:=WorldEnvironment.new();var e:=Environment.new();e.background_mode=Environment.BG_COLOR;e.background_color=Color("a9a39a");e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;e.ambient_light_color=Color("fff1dc");e.ambient_light_energy=1.5;we.environment=e;root.add_child(we)
@@ -70,4 +91,19 @@ func run():
 		for n in ["gallop","gallop_gathered","rear","hind_kick","horn_hook","head_toss"]:
 			var b:Node3D=load("res://rigs/bull_rig.glb").instantiate();root.add_child(b);b.scale=Vector3.ONE*1.49;skin.apply_bull(b);sk=b.find_child("Skeleton3D",true,false);sk.reset_bone_poses();bull_pose(n)
 			await snap("bull_"+n,Vector3(1,.22,.42),["fN_hoof","fF_hoof","hN_hoof","hF_hoof"],0.1,.3);b.queue_free();await process_frame
+	if OS.get_environment("WHO")!="bull":
+		for n in ["sprint","dodge","fall","reach"]:
+			var m:Node3D=load("res://rigs/player_rig.glb").instantiate();root.add_child(m);skin.apply_player(m);sk=m.find_child("Skeleton3D",true,false);sk.reset_bone_poses();player_pose(n)
+			await snap("player_"+n,Vector3(1,.18,.8) if n!="reach" else Vector3(.5,.1,1),["ball_l","ball_r","foot_l","foot_r","pelvis"],.03 if n!="fall" else .14,.3)
+			if n=="reach" or n=="sprint":
+				await snap("player_%s_back"%n,Vector3(.8,.2,-1),["ball_l","ball_r"],.03,.3)
+				await near_view("player_%s_shoulder"%n,"upperarm_l",Vector3(.9,.25,.8) if n=="sprint" else Vector3(.5,0,-1),.62)
+				await near_view("player_%s_hand"%n,"hand_l",Vector3(.7,.1,1),.5)
+			m.queue_free();await process_frame
 	quit()
+func near_view(name:String,bone:String,dir:Vector3,size:float):
+	var c:=(sk.global_transform*sk.get_bone_global_pose(sk.find_bone(bone))).origin
+	cam.position=c+dir.normalized()*size/tan(deg_to_rad(cam.fov*.5))*.5;cam.look_at(c)
+	for i in 3:await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(out+"/"+name+".png")

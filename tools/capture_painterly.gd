@@ -49,7 +49,7 @@ func run_all() -> void:
 	var bull = load_glb("res://rigs/bull_rig.glb")
 	root.add_child(bull)
 	CharacterSkin.apply_bull(bull)
-	var veeran = load_glb("res://Veeran.glb")
+	var veeran = load_glb("res://rigs/player_rig.glb")
 	veeran.position = Vector3(1.35, 0, 0.55)
 	veeran.rotation.y = deg_to_rad(18.0)
 	root.add_child(veeran)

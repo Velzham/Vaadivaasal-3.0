@@ -38,7 +38,7 @@ func _ready() -> void:
 	bull.scale = Vector3.ONE * 1.49
 	_bull_anim = bull.get_node("AnimationPlayer")
 	_load_clips()
-	veeran = load_scene_guarded("res://Veeran.glb")
+	veeran = load_scene_guarded("res://rigs/player_rig.glb")
 	add_child(veeran)
 	_man_anim = veeran.get_node("AnimationPlayer")
 	camera.far = 90.0

@@ -10,7 +10,7 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 ## Steps
 - [x] 1 Placeholder list
 - [x] 2 Full loop
-- [ ] 2b RIGS FIRST (Vi, 22 Dec 2026): repair bull, then player. Then STOP for Vi approval
+- [ ] 2b RIGS FIRST (Vi, 22 Dec 2026): bull and player repaired. WAITING for Vi approval
 - [ ] 3 Natural movement: PAUSED until Vi approves the rigs
 - [ ] 4 Sandai prices
 - [ ] 5 Remaining placeholders
@@ -50,6 +50,15 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - Gate: `tests/rig_bull.gd` PASS. Stills: `docs/rig_review/`.
 - Known clip faults (movement step, not rig): `gate_leap` folds the pelvis inside out, `kick_hind` pushes the far stifle through the flank. The mesh has a dent behind the right ear. The garland is a rigid ring.
 - The runner now fails a test when any game script does not compile, and stops a test after 100 s.
+
+### Player rig
+- Runtime player is `rigs/player_rig.glb`. `Veeran.glb` is the untouched source. 65 bones, parents and rest pose are equal. Body motion of all 13 clips is equal (max 0.001 rad). Scripts: `rigs/src/man_*.py`.
+- Changed: all weights, finger and toe tracks (the source tracks belong to a different rest pose), torn triangles at the armpits hidden, shoulder skin, upper-arm skin and jersey lining added as a second surface.
+- Finger bones rest below the modelled hand. `rigs/player_digits.gd` turns each finger about its real knuckle.
+- Catch: hands lie on the near slope of the hump, fingers up. They do not wrap over the crest.
+- Gates: `rig_player` PASS. `rig_catch` PASS on both sides (wrist reaches its 47 degree limit).
+- Remaining: small dark notches at the shoulder and armpit in wide arm poses.
+- After the player rig: loop PASS. Suite FAIL: `bull_pacing`, `moves` toss, `grip` (all failed before the player rig).
 
 ## Tests after step 2
 - `tests/full_loop.gd`: PASS (drills, catcher bout, market, owner bout, relaunch). `STAGE` picks one part.

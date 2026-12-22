@@ -889,7 +889,7 @@ func _ready():
  if modes.drill!="":active_event_title=str(Career.drill(modes.drill).name)
  ai=BullAI.new(bull_uyir)
  build_bull_tree(master)
- veeran=load_scene_guarded("res://Veeran.glb")
+ veeran=load_scene_guarded("res://rigs/player_rig.glb")
  add_child(veeran)
  man_motion=motion_tree(veeran,{"loco":"Idle","sneak":"Walk","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","getup":"GetUp","jump":"Jump_Start"})
  veeran.rotation.y=-PI/2
@@ -1028,7 +1028,8 @@ func place_grip():
  var depth=clampf(rear.y-1.55,0,.30)
  hand_ik.shift=(outward*(.075+depth*.36)-Vector3.UP*depth)*(1.0-horn_weight)
  hand_mark[hand_pick].global_position=rear.lerp(brace,horn_weight)+hand_ik.shift
- hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+hand_ik.shift+Vector3.UP*.095*sin(PI*horn_weight)
+ # The hump is wider at the front, so the front hand sits further out.
+ hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+hand_ik.shift+Vector3.UP*.095*sin(PI*horn_weight)+outward*.04*(1.0-horn_weight)
 
 func horn_open()->bool:
  return caught and not horn_tried and brain.ev_kind!="" and brain.ev_t>=horn_window.x and brain.ev_t<horn_window.y and taps>=taps_per_move and brain.lean_ok>=.18

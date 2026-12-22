@@ -39,7 +39,7 @@ func run_all() -> void:
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 0.65
 	root.add_child(sun)
-	var veeran = load_glb("res://Veeran.glb")
+	var veeran = load_glb("res://rigs/player_rig.glb")
 	root.add_child(veeran)
 	CharacterSkin.apply_player(veeran)
 	var cam := Camera3D.new(); cam.fov = 32.0; root.add_child(cam)

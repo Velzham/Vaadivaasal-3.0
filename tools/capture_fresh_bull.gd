@@ -54,7 +54,7 @@ func run_all() -> void:
 	bap.play("idle_alert")
 	bap.seek(0.5, true)
 
-	var veeran = load("res://Veeran.glb").instantiate()
+	var veeran = load("res://rigs/player_rig.glb").instantiate()
 	veeran.position = Vector3(1.35, 0, 0.55)
 	veeran.rotation.y = deg_to_rad(18.0)
 	root.add_child(veeran)

@@ -19,13 +19,7 @@ func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
 	var sk=get_skeleton()
 	arms.append({"a":sk.find_bone(root),"b":sk.find_bone(mid),"c":sk.find_bone(tip),"finger":sk.find_bone(tip.replace("hand","middle_01")),"t":target,"pole":pole,"w":1.0})
 
-	var digits=[]
-	for name in ["index","middle","ring","pinky"]:
-		for joint in ["01","02","03"]:
-			var id=sk.find_bone(name+"_"+joint+tip.right(2))
-			if id>=0:digits.append(id)
-	arms.back().digits=digits
-	arms.back().thumb=sk.find_bone("thumb_01"+tip.right(2))
+	arms.back().suffix=tip.right(2)
 	arms.back().wrist_rest=sk.get_bone_global_rest(arms.back().c).basis
 	arms.back().lower_rest=sk.get_bone_global_rest(arms.back().b).basis
 
@@ -137,33 +131,24 @@ func support(sk:Skeleton3D,local:Transform3D):
 func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
 	var w=clasp*(1.0-power)
 	if w<=.001:return
-	# In the rest pose the fingers point along +/-X and the palm faces down.
+	# In the rest pose the arm hangs: the fingers point down and the back of the hand faces outward.
 	var sign_x=1.0 if i==0 else -1.0
 	var palm=sk.get_bone_global_pose(arm.c)
 	var over=i!=near_hand
-	var line=Vector3(.72*side,-.23,direction) if over else Vector3(.69*side,-.245,direction)
+	# Palm on the near slope of the hump, fingers up and over the crest, hands spread along the spine.
+	var line=Vector3(-.50*side,.74,.42*direction) if over else Vector3(-.42*side,.80,.34*direction)
 	var along_hand=(local.basis*line).normalized()
-	var normal=(local.basis*Vector3(.55*side,1,0)).slide(along_hand).normalized()
-	var x=along_hand*sign_x
-	var align=Basis(x,normal,x.cross(normal))
+	var normal=(local.basis*Vector3(1.0*side,.42,0)).slide(along_hand).normalized()
+	var align=Basis(normal*sign_x,-along_hand,(normal*sign_x).cross(-along_hand))
 	var target=align*arm.wrist_rest
-	palm.basis=palm.basis.slerp(target,w)
+	palm.basis=palm.basis.orthonormalized().slerp(target.orthonormalized(),w)
 	sk.set_bone_global_pose(arm.c,palm)
-	for j in arm.digits.size():
-		var bone=arm.digits[j]
-		var pose=sk.get_bone_global_pose(bone)
-		var parent=sk.get_bone_global_pose(sk.get_bone_parent(bone))
-		var rest=parent.basis*sk.get_bone_rest(bone).basis
-		var curl=([.31,.61,.34] if over else [.245,.42,.25])[j%3]+.022*floori(j/3.0)
-		pose.basis=pose.basis.slerp(rest.rotated(align.z,-sign_x*curl),w)
-		sk.set_bone_global_pose(bone,pose)
+	# The far hand reaches over the crown with open fingers. The near hand closes on the hump side.
+	PlayerDigits.pose(sk,arm.suffix,Vector3(-26,-20,-8) if over else Vector3(-20,-12,-2),-8.0,w)
 
-	if arm.thumb>=0:
-		var thumb=sk.get_bone_global_pose(arm.thumb)
-		var neutral=palm.basis*sk.get_bone_rest(arm.thumb).basis
-		var opposition=neutral.rotated(align.x,.54).rotated(align.y,sign_x*.29)
-		thumb.basis=thumb.basis.slerp(opposition,w)
-		sk.set_bone_global_pose(arm.thumb,thumb)
+# Direction of the palm. The finger bones move with the grip, so read the rest offset from the hand.
+func knuckle(sk:Skeleton3D,arm:Dictionary)->Vector3:
+	return sk.get_bone_global_pose(arm.c)*sk.get_bone_rest(arm.finger).origin
 
 func limit_wrist(sk:Skeleton3D,arm:Dictionary):
 	# Distribute pronation along the forearm. The hand can hinge, but
@@ -171,14 +156,14 @@ func limit_wrist(sk:Skeleton3D,arm:Dictionary):
 	var lower=sk.get_bone_global_pose(arm.b)
 	var palm=sk.get_bone_global_pose(arm.c)
 	var axis=(palm.origin-lower.origin).normalized()
-	var fingers=(sk.get_bone_global_pose(arm.finger).origin-palm.origin).normalized()
+	var fingers=(knuckle(sk,arm)-palm.origin).normalized()
 	var excess=fingers.angle_to(axis)-deg_to_rad(47)
 	if excess>0:
 		palm.basis=palm.basis.rotated(fingers.cross(axis).normalized(),excess)
 	var hand_frame=palm.basis*arm.wrist_rest.inverse()
 	var shaft=(hand_frame*arm.lower_rest*sk.get_bone_rest(arm.c).origin).normalized()
 	var aligned=Basis(Quaternion(shaft,axis))*hand_frame*arm.lower_rest
-	lower.basis=lower.basis.slerp(aligned,clasp)
+	lower.basis=lower.basis.orthonormalized().slerp(aligned.orthonormalized(),clasp)
 	sk.set_bone_global_pose(arm.b,lower)
 	sk.set_bone_global_pose(arm.c,palm)
 
@@ -255,7 +240,7 @@ func _process_modification():
 		_swing(sk,arm.b,H3-E3,T2-E3,infl)
 		if arm.finger>=0:
 			var wrist=sk.get_bone_global_pose(arm.c).origin
-			var knuckle=sk.get_bone_global_pose(arm.finger).origin
+			var palm_end=knuckle(sk,arm)
 			var ahead=(inv.basis*forward).normalized()
 			var vertical=(inv.basis*Vector3.UP).normalized()
 			# Palm out in the guard. Lay the fingers over the hump at contact.
@@ -263,13 +248,11 @@ func _process_modification():
 			var wrap=tangent*direction+ahead*.3-vertical*.3
 			if i!=near_hand:wrap=wrap.lerp(ahead-vertical*.48,power)
 			else:wrap=wrap.lerp(ahead+tangent*.18-vertical*.16,power)
-			_swing(sk,arm.c,knuckle-wrist,wrap.lerp(guard,prepare),1.0)
+			_swing(sk,arm.c,palm_end-wrist,wrap.lerp(guard,prepare),1.0)
 			cup(sk,arm,local,i,direction)
 			if clasp>.001:limit_wrist(sk,arm)
 			if prepare>0 and i==lead:
-				for id in arm.digits:
-					var rest=sk.get_bone_rest(id).basis.get_rotation_quaternion()
-					sk.set_bone_pose_rotation(id,sk.get_bone_pose_rotation(id).slerp(rest,prepare))
+				PlayerDigits.pose(sk,arm.suffix,Vector3(-18,-14,-6),-6.0,prepare)
 		if clasp>.001:
 			for id in [arm.a,arm.b,arm.c]:ease_joint(sk,id,dt)
 		elif influence>.95:
