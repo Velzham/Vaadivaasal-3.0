@@ -45,6 +45,10 @@ var lift=0.0
 var shift=Vector3.ZERO
 var center=Vector3.ZERO
 var load_back=0.0
+var scramble=0.0      # 1 right after contact: the feet drag and hunt for the ground
+var gaze=Vector3.ZERO
+var sway=Vector3.ZERO  # m, world: the feet still carry the speed of the leap
+var gaze_w=0.0
 var stride=0.0
 var soles={}
 var previous_hip=Vector3.ZERO
@@ -55,7 +59,7 @@ func brace_legs(sk:Skeleton3D,hip:Vector3):
 	var travel=hip.distance_to(previous_hip)
 	previous_hip=hip
 	if travel>.48:soles.clear()
-	stride=fposmod(stride+minf(travel,.22)/.94,1.0)
+	stride=fposmod(stride+minf(travel,.22)/.94+scramble*.018,1.0)
 	var outward=-forward.normalized()
 	for suffix in ["_l","_r"]:
 		var thigh=sk.find_bone("thigh"+suffix)
@@ -68,6 +72,7 @@ func brace_legs(sk:Skeleton3D,hip:Vector3):
 		var m=b.distance_to(c)
 		var phase=fposmod(stride+(.5 if suffix=="_l" else 0.0),1.0)
 		var home=frame*a+outward*.085-along*load_back
+		home+=Vector3(sway.x,0,sway.z)
 		home.y=.089
 		if hug:
 			# Wide base: rear foot back, front foot ahead, both clear of the bull.
@@ -77,6 +82,8 @@ func brace_legs(sk:Skeleton3D,hip:Vector3):
 		if not soles.has(suffix):soles[suffix]=home
 		var goal:Vector3=soles[suffix]
 		var swing=smoothstep(.54,1,phase)*smoothstep(.0,.018,travel)
+		home-=along*.22*scramble       # dragged behind the bull
+		swing=maxf(swing,.5*scramble*absf(sin(phase*TAU)))
 		if phase>.54 or goal.distance_to(home)>.45 or lift>.05:
 			goal=goal.lerp(home+along*.09,maxf(swing,.25))
 			soles[suffix]=goal
@@ -182,7 +189,7 @@ func cup_basis(arm:Dictionary,local:Transform3D,i:int,direction:float)->Basis:
 
 func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
 	if hug and power>0:PlayerDigits.pose(sk,arm.suffix,Vector3(38,46,30),26.0,clasp*power)   # close on the horn
-	var w=clasp*(1.0-power)
+	var w=clasp*(1.0-power)*arm.w
 	if w<=.001:return
 	var over=i!=near_hand
 	var palm=sk.get_bone_global_pose(arm.c)
@@ -191,7 +198,7 @@ func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
 	sk.set_bone_global_pose(arm.c,palm)
 	# The far hand reaches over the crown with open fingers. The near hand closes on the hump side.
 	if hug:
-		PlayerDigits.pose(sk,arm.suffix,Vector3(22,30,22).lerp(Vector3(38,46,30),power),lerpf(14.0,26.0,power),clasp)
+		PlayerDigits.pose(sk,arm.suffix,Vector3(22,30,22).lerp(Vector3(38,46,30),power),lerpf(14.0,26.0,power),clasp*arm.w)
 		return
 	PlayerDigits.pose(sk,arm.suffix,Vector3(-26,-20,-8) if over else Vector3(-20,-12,-2),-8.0,w)
 
@@ -229,6 +236,17 @@ func ease_joint(sk:Skeleton3D,id:int,dt:float):
 			sk.set_bone_pose_rotation(id,q)
 	previous[id]=q
 
+func look_at_hump(sk:Skeleton3D,point:Vector3):
+	for part in [["spine_03",.3],["neck_01",.45],["Head",.6]]:
+		var bone=sk.find_bone(part[0])
+		var g=sk.get_bone_global_pose(bone)
+		var face:Vector3=(g.basis.orthonormalized()*sk.get_bone_global_rest(bone).basis.orthonormalized().inverse())*Vector3.BACK
+		var to:Vector3=(point-g.origin).normalized()
+		var turn:=Quaternion(face.normalized(),to)
+		var share:float=part[1]*((1.0-clasp) if part[0]=="spine_03" else 1.0)*minf(1.0,.8/maxf(.001,turn.get_angle()))*gaze_w
+		g.basis=Basis(Quaternion.IDENTITY.slerp(turn,share))*g.basis
+		sk.set_bone_global_pose(bone,g)
+
 func _process_modification():
 	var sk=get_skeleton()
 	if sk==null or influence<=0.001:return
@@ -239,6 +257,7 @@ func _process_modification():
 		previous.clear()
 		soles.clear()
 	var dt=clampf(get_process_delta_time(),.001,.05)
+	if gaze_w>.001:look_at_hump(sk,inv*gaze)
 	for i in arms.size():
 		var arm=arms[i]
 		if clasp>.001 and not previous.has(arm.a):
@@ -246,7 +265,12 @@ func _process_modification():
 				previous[id]=sk.get_bone_pose_rotation(id)
 		# SkeletonModifier3D applies the overall influence on commit.
 		var infl=arm.w
-		if infl<=0.001:continue
+		if infl<=0.001:
+			# A free arm follows the clip, but no faster than a real arm.
+			for id in [arm.a,arm.b,arm.c]:
+				if clasp>.001 and previous.has(id):ease_joint(sk,id,dt)
+				else:previous[id]=sk.get_bone_pose_rotation(id)
+			continue
 		var S=sk.get_bone_global_pose(arm.a).origin
 		var E=sk.get_bone_global_pose(arm.b).origin
 		var H=sk.get_bone_global_pose(arm.c).origin
@@ -276,7 +300,7 @@ func _process_modification():
 		var to=T-S
 		# Bound elbow flexion on both the reach and the return.
 		var sum_sq=l1*l1+l2*l2
-		var d=clampf(to.length(),sqrt(sum_sq+2*l1*l2*cos(deg_to_rad(142))),sqrt(sum_sq+2*l1*l2*cos(deg_to_rad(16))))
+		var d=clampf(to.length(),sqrt(sum_sq+2*l1*l2*cos(deg_to_rad(142))),sqrt(sum_sq+2*l1*l2*cos(deg_to_rad(21))))
 		var u=to.normalized()
 		var a=(l1*l1-l2*l2+d*d)/(2.0*d)
 		var h=sqrt(maxf(l1*l1-a*a,0.0))
@@ -300,7 +324,7 @@ func _process_modification():
 			var wrap=tangent*direction+ahead*.3-vertical*.3
 			if i!=near_hand:wrap=wrap.lerp(ahead-vertical*.48,power)
 			else:wrap=wrap.lerp(ahead+tangent*.18-vertical*.16,power)
-			_swing(sk,arm.c,palm_end-wrist,wrap.lerp(guard,prepare),1.0)
+			_swing(sk,arm.c,palm_end-wrist,wrap.lerp(guard,prepare),infl)
 			cup(sk,arm,local,i,direction)
 			if clasp>.001:limit_wrist(sk,arm)
 			if prepare>0 and i==lead:

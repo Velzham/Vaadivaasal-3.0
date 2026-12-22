@@ -17,6 +17,13 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - [x] 6 Mac build: `build/VaadiVaasal.app` on `integration/mac-build`
 - [ ] 7 Bull texture and player face attempts (separate commits, not default)
 
+## Veeran stage 1: running jump and clench (22 Dec 2026, `veeran/stage1-jump-clench`)
+- `leap.gd`: crouch 0.08 s, flight 0.22-0.52 s on a curved path, contact. The grip starts only at contact. Match rules unchanged.
+- Results: clean, weak (one arm, grip starts at 55%), miss (stumble or roll), horn side (knocked down).
+- Choices: an early press is remembered 0.35 s. Reach 1.6 m standing, 2.8 m at sprint. Hand ramp after contact 0.32 s.
+- Check: `tests/leap.gd` (bull on rails: standing, trot, gallop, both sides). Clips: `REVIEW=1 CASE=clean GAIT=trot SIDE=1` with `--write-movie`.
+- Vi's verdict on the movement is pending.
+
 ## Mac build (22 Dec 2026, `integration/mac-build`)
 - Base: `6292a46`. 40 headless tests PASS, including `bull_pacing` calm. Loop and relaunch PASS.
 - Export from a clean copy of the commit: no missing texture or model. Preset `macOS`, ad-hoc signed, not notarised.
