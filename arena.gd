@@ -617,6 +617,7 @@ var body_lag=0.0
 var recovering_step=false
 var stumble=0.0       # 1 almost down, 0 steady. Set by a loose release, a grazed dodge and the first steps after a fall
 var run_pose:RunPose
+var man_limit:RunPose
 var body_acc=Vector2.ZERO   # smoothed, m/s2: he leans against his own push and brake
 var vel_prev=Vector2.ZERO
 var release_offset=Vector3.ZERO
@@ -704,32 +705,66 @@ func drive_hold():
 func in_duel()->bool:
  return not caught and brain!=null and brain.duel!=null and duel.on(brain)
 
-# The bull before the catch, the same way: a clip on its own path, or real steps by BullRig.
+# The bull before the catch: BullRig places every hoof, bull_body.gd lays the clip over the trunk and the acting leg.
+var duel_body:=BullBody.new()
+var hold_params:BullParams
+var duel_params:BullParams
 func drive_duel():
  bull_tree.active=false
  emph.active=false
- var steps:bool=duel.clip==null
- if steps:
-  if not bull_rig.active or arena_take!="":bull_rig.reset_contacts()
-  arena_take=""
-  bull_rig.strike_pose("",brain.mv,1.0)
-  bull_rig.preparing_kick=false
-  bull_rig.windup=duel.act=="tell"
-  bull_rig.velocity=Vector3(duel.vel.x,0,duel.vel.y)
-  bull_rig.yaw_rate=-duel.turn
-  bull_rig.accel=Vector3(duel.acc.x,0,duel.acc.y)
-  bull_rig.arousal=1.0
-  bull_rig.gaze_target=veeran.position+Vector3(0,1.1,0)
-  bull_rig.attention=1.0
-  bull_rig.threat=duel.threat
- if hold_pose.clip!=duel.clip or duel.cut:hold_pose.carry_over(.10 if duel.act in ["launch","hook","kick"] else .18)
- hold_pose.clip=duel.clip
- hold_pose.clip_t=duel.clip_t
- hold_pose.neck=duel.neck
- hold_pose.bend=duel.bend
- bull_rig.active=steps
+ if not bull_rig.active or arena_take!="":bull_rig.reset_contacts()
+ arena_take=""
+ if duel_params==null:
+  hold_params=bull_rig.P
+  duel_params=bull_rig.P.duplicate()
+  duel_params.turn_lean=.75       # the weight goes into the curve
+  duel_params.brake=duel.cfg.body.brake
+ if bull_rig.body==null:
+  bull_rig.P=duel_params
+  bull_rig.body=duel_body
+  duel_body.reset()
+  if duel_fresh:hold_pose.drop()
+  else:hold_pose.carry_over(.2)
+  duel_fresh=false
+ bull_rig.strike_pose("",brain.mv,1.0)
+ bull_rig.preparing_kick=duel.act=="kick" or duel.act=="show"
+ bull_rig.windup=duel.act=="tell"
+ if duel.act=="launch" and duel_was!="launch":bull_rig.kick_off()
+ duel_was=duel.act
+ bull_rig.velocity=Vector3(duel.vel.x,0,duel.vel.y)
+ bull_rig.yaw_rate=-duel.turn
+ bull_rig.hip_yaw=duel.hip_yaw(brain.h)
+ bull_rig.accel=Vector3(duel.acc.x,0,duel.acc.y)
+ bull_rig.arousal=1.0
+ bull_rig.gaze_target=veeran.position+Vector3(0,1.1,0)
+ bull_rig.attention=1.0
+ bull_rig.threat=duel.threat
+ duel_body.clip=duel.clip
+ duel_body.clip_t=duel.clip_t
+ duel_body.weight=duel.clip_w
+ duel_body.legs=duel.clip_legs
+ duel_body.neck=duel.neck
+ duel_body.bend=duel.bend
+ duel_body.pitch=duel.pitch
+ duel_body.shift=duel.shift
+ duel_body.sink=duel.sink
+ hold_pose.clip=null
+ hold_pose.neck=Vector3.ZERO
+ hold_pose.bend=0.0
+ bull_rig.active=true
  bull_rig_active=true
  rig_last_yaw=bull.rotation.y
+
+var duel_was=""
+var duel_gap:=0
+var duel_fresh:=false      # he was put on a new place: nothing to blend from
+# The hold and every other scene get the step rig back as it was.
+func end_duel_body():
+ if bull_rig==null or bull_rig.body==null:return
+ bull_rig.body=null
+ bull_rig.hip_yaw=0.0
+ bull_rig.P=hold_params
+ duel_was=""
 
 func dirt_fx(kind:String):
  var at=bull_skel.global_transform*bull_skel.get_bone_global_pose(bull_skel.find_bone({"paw":"fF_hoof","paw_m":"fN_hoof"}.get(kind,"head"))).origin
@@ -796,11 +831,17 @@ func hold_breath(dt:float):
 
 func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->bool:
  if caught:
+  end_duel_body()
   drive_hold()
   return true
  if in_duel():
+  duel_gap=0
   drive_duel()
   return true
+ # A hit takes the brain out of the duel for a tick or two. His legs do not notice.
+ duel_gap+=1
+ if bull_rig.body!=null and not caught and duel_gap<5:return true
+ end_duel_body()
  end_hold_pose()
  var live=brain!=null and not ready_to_start
  var take=acting_for(st,key) if live else ""
@@ -1953,6 +1994,9 @@ func start_on_hump():
 # The duel test and its restart. No reload.
 func start_duel():
  Engine.time_scale=1.0
+ end_duel_body()
+ bull_rig.active=false      # his hooves start fresh at the new place
+ duel_fresh=true
  slow_ticks=0
  ready_to_start=false
  started=true
@@ -2290,9 +2334,10 @@ func draw_game(move):
   # Clip and steps both expect the plain heading. Any extra yaw would drag the hooves.
   yaw_off=0.0
   body_lag=0.0
-  pitch=duel.pitch
-  bank=lerpf(bank,clampf(-duel.turn*clampf(duel.run,0.0,5.0)*.012,-.13,.13),.12)
-  bull.rotation=Vector3(pitch,PI/2-h,bank)
+  # Lean and weight shift are in the body, over hooves that stand.
+  pitch=0.0
+  bank=0.0
+  bull.rotation=Vector3(0,PI/2-h,0)
  elif st=="loom" and struggle.lift>.001:
   struggle.lift=move_toward(struggle.lift,0.0,2.6/120.0)
   bull.position.y=struggle.lift
@@ -2503,6 +2548,11 @@ func draw_game(move):
  run_pose.sprint=gallop if action=="loco" and not caught else 0.0
  run_pose.plant=1.0 if action=="loco" and not caught and dash<=0 else 0.0
  run_pose.phase+=TAU*1.9/120.0
+ if man_limit==null:
+  # The same joint limits as the last word, after the arms and the gaze. They fade out in the hold, which has its own.
+  man_limit=RunPose.new()
+  hand_ik.get_skeleton().add_child(man_limit)
+ man_limit.limits=1.0 if in_duel() and hand_ik.body_w<=0.0 else move_toward(man_limit.limits,0.0,1.0/24.0)
  if flight.active:
   flight.update(self)
   rig.frame_flight(flight,bull.position,hvw)

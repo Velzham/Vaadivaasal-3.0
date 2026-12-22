@@ -24,6 +24,11 @@ func carry_over(seconds := .14) -> void:
 	_jump = true
 	_ease_len = seconds
 
+## Forget the last pose: the bull was put on a new place.
+func drop() -> void:
+	_jump = false
+	_ease = 1.0
+
 func _table(sk: Skeleton3D) -> Array:
 	if not _tracks.has(clip):
 		var rows := []

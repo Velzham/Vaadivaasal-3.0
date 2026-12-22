@@ -1,24 +1,28 @@
 {
   "notes": "The fight before the catch. Distances in px (50 px = 1 m), speeds in m/s, times in seconds, turns in rad/s.",
+  "body": {
+    "notes": "What his legs can do. grip: sideways, in g. So at full speed he can hardly turn and must brake first. brake, start, walk_up: m/s2. turn: on the spot. spin: rad/s2, how fast a turn builds up. hips: 1/s, how fast the hips follow the shoulders. hip_most: rad.",
+    "grip": 0.8, "brake": 10.0, "start": 14.0, "walk_up": 4.5, "turn": 3.3, "spin": 17.0, "side": 6.5, "hips": 6.5, "hip_most": 0.30
+  },
   "watch": {
-    "notes": "fuse: how long he watches before he attacks. A man who stands still or runs away burns it faster by 'provoke'. show: distance from which he paws, roots, stomps or tosses his head.",
-    "fuse": [0.7, 1.5], "provoke": 0.7, "turn": 3.0, "show": 190.0, "stalk": 270.0, "stalk_speed": 1.7
+    "notes": "fuse: how long he watches before he attacks. A man who stands still or runs away burns it faster by 'provoke'. show: distance from which he paws, roots, stomps or tosses his head. calm: the pause between some attacks, he circles, paws and stares.",
+    "fuse": [0.5, 1.2], "provoke": 0.8, "show": 240.0, "stalk": 260.0, "stalk_speed": 1.7, "chase_speed": 3.6,
+    "calm": [2.0, 4.0], "calm_chance": 0.5, "circle_speed": 1.5, "circle": 240.0
   },
   "space": {
-    "notes": "close: he attacks almost at once. hook: horns reach. guard: nobody stands here beside or behind him.",
-    "close": 185.0, "hook": 122.0, "guard": 135.0, "notice": 0.1
+    "notes": "close: he attacks almost at once. approach: a man who comes in from here is met, not awaited. hook: horns reach. guard: nobody stands here beside or behind him.",
+    "close": 200.0, "approach": 330.0, "hook": 128.0, "guard": 145.0, "notice": 0.08
   },
   "charge": {
-    "notes": "tell: the warning. next: the warning when he comes again. first: the first two warnings are longer. speed is reached in about half a second. commit: closer than this he can hardly steer.",
-    "tell": 0.55, "next": 0.45, "first": 1.3, "speed": 8.2, "steer": 3.0, "commit": 120.0, "late_steer": 1.0, "see": 0.16,
-    "brake": 20.0, "again": [1, 2]
+    "notes": "tell: the warning. next: the warning when he comes again. first: the first two warnings are longer. see: he reads the man this late. lead: s, how far ahead he aims to cut him off. again: more charges in one run.",
+    "tell": 0.5, "next": 0.45, "first": 1.25, "speed": 8.2, "see": 0.16, "lead": 0.9, "again": [1, 2]
   },
   "open": {
-    "notes": "charge: the hump is open this long after he dodged a charge that passed closer than 'near'. late: the dodge began less than this before the bull passed, an earlier dodge wins nothing. hook: after he dodged a hook.",
-    "charge": 1.15, "hook": 0.7, "near": 150.0, "late": 0.6
+    "notes": "The hump is open only while he runs past or brakes after a miss. charge: at most this long. after: s after he stands. near: he passed closer than this. late: the dodge began less than this before the bull passed. hook: after a dodged hook, while he brakes from the lunge.",
+    "charge": 1.2, "after": 0.25, "hook": 0.6, "near": 150.0, "late": 0.65
   },
-  "hook": { "tell": 0.45, "strike": 0.24, "rest": 0.62, "lunge": 3.0, "wait": 0.25 },
+  "hook": { "tell": 0.45, "strike": 0.26, "rest": 0.55, "lunge": 3.4, "wait": 0.05 },
   "kick": { "tell": 0.44, "wait": 1.6 },
-  "swing": { "len": 0.38, "speed": 3.4 },
-  "lesson": { "tell": 1.4, "speed": 0.85, "open": 1.35 }
+  "swing": { "len": 0.45, "speed": 1.5 },
+  "lesson": { "tell": 1.4, "speed": 0.85, "open": 1.25 }
 }

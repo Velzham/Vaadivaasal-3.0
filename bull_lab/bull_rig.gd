@@ -43,6 +43,10 @@ var threat:=0.0                # 0..1 head-low threat posture
 var fatigue:=0.0               # 0..1 breathing and head carriage
 var hold:=1.0                  # 0 releases every planted hoof (lifted, thrown, held)
 
+# Set by the duel only. Zero and null everywhere else, the hold included.
+var body:BullBody              # shapes the trunk before the legs are solved, see bull_body.gd
+var hip_yaw:=0.0               # rad, + left: the hips and their hooves stand turned against the shoulders
+
 # Read-only state for the Lab, tests and debugging.
 var gait:=0.0                  # 0 walk, 1 trot, 2 gallop, continuous
 var gait_name:="stand"
@@ -125,6 +129,7 @@ var _flank:=0.0
 var _flank_v:=0.0
 var _sink:=0.0
 var _overreach:=[false,false,false,false]
+var _was_down:=[true,true,true,true]
 const MAX_SINK:=0.06              # m the trunk may lower to keep a planted hoof in reach
 var _pitch_history:Array[Vector2]=[]
 var _travel:=0.0
@@ -454,8 +459,28 @@ static func _spring(x:float,v:float,goal:float,freq:float,damp:float,dt:float)->
 		x+=v*h
 	return Vector2(x,v)
 
+# The rest spot of a hoof. The hind pair stands under hips that follow the shoulders late.
+func _spot(j:int)->Vector3:
+	var at:Vector3=_legs[j].neutral
+	return at.rotated(Vector3.UP,hip_yaw) if j>1 and hip_yaw!=0.0 else at
+
+# The step of the duel: the hoof lifts first, then travels, and comes down on its spot. x: share of the way, y: share of the lift.
+static func _arc(u:float)->Vector2:
+	var k=clampf((u-.13)/.74,0.0,1.0)
+	return Vector2(k*k*k*(k*(k*6.0-15.0)+10.0),pow(sin(PI*clampf(u,0.0,1.0)),.6))
+
+## Standing to gallop: both hind hooves push first, the forehand lifts.
+func kick_off():
+	gait=2.0
+	_gait_target=2
+	_off=OFF_GALLOP.duplicate()
+	phase=.04
+	stepping=true
+	_armed=[true,true,true,true]
+	_pivoting=false
+
 func _neutral_world(j:int,xf:Transform3D)->Vector3:
-	var p=xf*(_legs[j].neutral+_jitter[j]/_s)
+	var p=xf*(_spot(j)+_jitter[j]/_s)
 	p.y=ground.call(p.x,p.z)
 	return p
 
@@ -580,11 +605,32 @@ func _modify():
 		_play_take(sk,X,dt)
 	else:
 		_locomote(X,flat_x,v,v_long,a_long,dt)
-		var body=_body(sk,X,v,v_long,a_long,dt)
-		_spine(sk,body,v_long,dt)
+		var load_state=_body(sk,X,v,v_long,a_long,dt)
+		_spine(sk,load_state,v_long,dt)
+		if body!=null:body.trunk(self,sk,X,dt)
 		_support_height(sk,X,dt)
-		_head(sk,X,body,v_long,dt)
+		_head(sk,X,load_state,v_long,dt)
+		if body!=null:body.finish(self,sk)
 		for j in 4:_solve_leg(sk,X,j)
+		if body!=null:
+			body.limit_legs(sk)
+			body.release(self)
+			# A hoof that comes down short of its spot stands where it came down.
+			# A hoof that the leg cannot reach steps at once. It is never dragged.
+			for j in 4:
+				var landed:bool=planted[j] and not _was_down[j]
+				_was_down[j]=planted[j]
+				if not planted[j]:continue
+				var leg=_legs[j]
+				var at=X*sk.get_bone_global_pose(leg.ids[leg.ids.size()-1]).origin
+				# At a gallop the hip moves 7 to 14 cm in a frame: lift one frame before the leg runs out.
+				if v.length()>3.0 and not landed:
+					var top=X*sk.get_bone_global_pose(leg.ids[1 if leg.front else 0]).origin+v*dt
+					var trail=foot[j]+Vector3.UP*leg.hoof_h*_s-top
+					if trail.dot(v)<0.0 and trail.length()>leg.max_len*_s:_overreach[j]=true
+				if Vector2(at.x-foot[j].x,at.z-foot[j].z).length()<=.012:continue
+				if landed:foot[j]=Vector3(at.x,ground.call(at.x,at.z),at.z)
+				else:_overreach[j]=true
 		_tail(sk,basis,v,dt)
 		_ears(sk,X,dt)
 		_dewlap(sk,basis,dt)
@@ -677,14 +723,17 @@ func _pivot(X:Transform3D,v:Vector3,dt:float):
 		var remain=(1.0-u)*duration
 		var ahead=remain+_s_dur[j]*(0.62 if opening else 0.32)
 		var heading=yaw+clampf(yaw_rate*ahead,-0.72,0.72)
-		var local:Vector3=_legs[j].neutral*_s
+		var local:Vector3=_spot(j)*_s
 		local.x+=SIDE[j]*0.014
 		var target=X.origin+v*ahead+local.rotated(Vector3.UP,heading)
 		target.y=ground.call(target.x,target.z)
+		if body!=null and u>.72:target=_swing_to[j]      # the spot is chosen before he comes down
 		_swing_to[j]=target
-		var p=_swing_from[j].lerp(target,e)
-		p.y+=arc*arc*_s_lift[j]
-		p+=Vector3.BACK.rotated(Vector3.UP,yaw)*arc*(0.045 if j<2 else -0.045)
+		var step=_arc(u) if body!=null else Vector2(e,arc*arc)
+		var p=_swing_from[j].lerp(target,step.x)
+		p.y+=step.y*_s_lift[j]
+		# The crossing hoof passes in front of (fore) or behind (hind) the one that stands.
+		p+=Vector3.BACK.rotated(Vector3.UP,yaw)*(arc if body==null else step.x*(1.0-step.x)*4.0)*(0.045 if j<2 else -0.045)
 		foot[j]=p
 		_toe_yaw[j]=lerp_angle(_toe_start[j],heading,e)
 		if j<2:weight=-SIDE[j]*arc
@@ -824,12 +873,12 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 			_s_prog[j]+=dt/_s_dur[j]
 			if stepping and _s_rush[j] and psi<duty*0.5:_s_prog[j]+=dt/0.08
 			var s=clampf(_s_prog[j],0,1)
-			if s<0.8 or not stepping:
+			if s<(0.8 if body==null else 0.72) or not stepping and body==null:
 				var t_rem=(1.0-s)*_s_dur[j]
 				var lead=(t_rem+(stance_t*0.5*P.stride_lead if stepping else 0.0))
 				var fy=yaw+yaw_rate*lead
 				var fx=Transform3D(Basis(Vector3.UP,fy)*Basis.from_scale(Vector3.ONE*_s),X.origin+v*lead)
-				var to=fx*(_legs[j].neutral+_jitter[j]/_s)
+				var to=fx*(_spot(j)+_jitter[j]/_s)
 				if a_long<0.0 and v_long>0.0 and stepping:
 					# Predict only as far as the stop. Brace the forefeet, gather the hind pair.
 					var braking=minf(-a_long,P.brake*1.5)
@@ -842,6 +891,10 @@ func _locomote(X:Transform3D,flat_x:Transform3D,v:Vector3,v_long:float,a_long:fl
 			var e=_swing_shape(j,"swing_forward",s,s*s*(3.0-2.0*s))
 			var p:Vector3=_swing_from[j].lerp(_swing_to[j],e)
 			p.y=lerpf(_swing_from[j].y,_swing_to[j].y,e)+_s_lift[j]*_swing_shape(j,"swing_lift",s,sin(PI*pow(s,0.8)))
+			if body!=null:
+				var step=_arc(s)
+				p=_swing_from[j].lerp(_swing_to[j],step.x)
+				p.y+=_s_lift[j]*step.y
 			foot[j]=p
 			if _s_prog[j]>=1.0:
 				planted[j]=true
@@ -1060,7 +1113,7 @@ func _support_height(sk:Skeleton3D,X:Transform3D,dt:float):
 		if not planted[j]:continue
 		var top=sk.get_bone_global_pose(g.ids[1 if g.front else 0]).origin
 		var diff=top-(target-g.pastern)
-		var reach=g.max_len-g.pastern.length()
+		var reach=(g.max_len-g.pastern.length())*(1.0 if body==null else .972)      # some fold stays in the leg
 		var vertical=sqrt(maxf(0.0,reach*reach-diff.x*diff.x-diff.z*diff.z))
 		var need=diff.y-vertical
 		if need>cap*0.5:_overreach[j]=true
@@ -1264,6 +1317,9 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 	if bucking:
 		# Unroll the pastern on extension, then tuck it again for landing.
 		curl+=1.38*smoothstep(0.6,1.95,foot[j].y-_anchors[j].y)
+	if body!=null and planted[j]:
+		# A leg that trails rolls over its toe: the heel lifts before the hoof does.
+		curl+=clampf((atan2(top.z-target.z,top.y-target.y)-.22)*1.2,0.0,.62)
 	var pastern=Basis(Vector3.RIGHT,curl)*g.pastern
 	var fet=target-pastern
 	var hp=fet-top
@@ -1288,6 +1344,7 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 			# Keep the reaching forearm below the lowered muzzle. Release
 			# the angle limit into the last part of the landing arc.
 			var landing=smoothstep(0.82,1.0,_s_prog[j])
+			if body!=null:landing=maxf(landing,1.0-smoothstep(0.0,0.3,_s_prog[j]))      # and from the spot he lifts it from
 			hp.z=lerpf(minf(hp.z,-hp.y*0.55),hp.z,landing)
 			var forward=atan2(hp.z,-hp.y)
 			flex*=1.0-0.85*smoothstep(0.05,0.50,forward)

@@ -1,6 +1,6 @@
 # Vaadivaasal 3.0 — Current Status (single source of truth)
 
-Updated 22 December 2026. Everything below the "History" heading is an
+Updated 23 December 2026. Everything below the "History" heading is an
 append-only log. Do not treat it as current.
 
 ## Permanent rules (Vi, 22 Dec 2026)
@@ -24,6 +24,15 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - [ ] 5 Remaining placeholders
 - [x] 6 Mac build: `build/VaadiVaasal.app` on `integration/mac-build`
 - [ ] 7 Bull texture and player face attempts (separate commits, not default)
+
+## Duel stage 5: the bull's body and hunt (23 Dec 2026, `veeran/stage5-body`)
+- Cause of the slide: clips were played with BullRig off, so the hooves were fixed to a body that code moved.
+- BullRig now places every hoof in the whole duel. `bull_body.gd` lays the clips over the trunk and the acting leg, moves the weight, and keeps the joint limits. The rig file is unchanged.
+- Motor: `duel.gd` `_travel`, `_face`, `_speed`; limits in `data/duel.json` "body" (0.8 g, brake 10, start 14 m/s2). Top speed 8.6 m/s.
+- Hunt: aims at the man's future place, meets a man who comes in, attacks again after a missed opening, 2-4 s pauses ("circle").
+- Veeran: joint limits in `run_pose.gd` (`man_limit` in the arena), off in the hold. The hold is unchanged.
+- Check: `tests/bull_body.gd` (BOT, FPS, LIST=1), `tests/duel.gd`. 43 of 43 tests PASS. Widest hoof drift 2.3 cm at 60 and 120 fps; 3.5 cm at 30 fps.
+- Vi's verdict on the movement is pending.
 
 ## Veeran stage 1: running jump and clench (22 Dec 2026, `veeran/stage1-jump-clench`)
 - `leap.gd`: crouch 0.08 s, flight 0.22-0.52 s on a curved path, contact. The grip starts only at contact. Match rules unchanged.

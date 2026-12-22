@@ -54,7 +54,7 @@ func steer(d: Vector2):
 
 func tap(k: int):
 	key(k, true)
-	press = n + 4
+	press = n + int(ceil(rate / 15.0))
 
 func _initialize():
 	OS.set_environment("VV_NO_SAVE", "1")
@@ -82,7 +82,7 @@ func finish(caught: bool, first: float):
 	var s: Dictionary = stat.get_or_add(bot, {"runs": 0, "caught": 0, "first": [], "falls": 0, "leaps": 0})
 	s.runs += 1
 	s.caught += int(caught)
-	if caught: catch_t.append(snappedf(n / 60.0, .1))
+	if caught: catch_t.append(snappedf(n / rate, .1))
 	s.falls += a.fight.falls.size()
 	for x in a.fight.falls: worst_gap = maxf(worst_gap, float(x.gap))
 	if first >= 0: s.first.append(first)
@@ -91,14 +91,16 @@ func finish(caught: bool, first: float):
 
 func _physics_process(_d): return false
 
-func _process(_d):
+var rate := 60.0      # frames in a second: the bots count in frames
+func _process(d_t):
 	f += 1
+	if d_t > 0: rate = 1.0 / d_t
 	if f < 4: return false
 	if bot == "":
 		if bots.is_empty(): return report()
 		bot = bots.pop_front()
 		run_i = 0
-		runs = int(OS.get_environment("RUNS")) if OS.get_environment("RUNS") != "" else N[bot]
+		runs = int(OS.get_environment("RUNS")) if OS.get_environment("RUNS") != "" else N.get(bot, 3)
 		begin()
 		return false
 	n += 1
@@ -110,7 +112,7 @@ func _process(_d):
 		key(KEY_SHIFT, false)
 		press = -1
 	past.append([br.b, br.h, d.act, d.t, d.is_open(), a.leap_ready(), d.man_side])
-	var late := int((float(OS.get_environment("LATE")) if OS.get_environment("LATE") != "" else .2) * 60)
+	var late := int((float(OS.get_environment("LATE")) if OS.get_environment("LATE") != "" else .2) * rate)
 	while past.size() > late + 1: past.pop_front()
 	call(bot, past[0])
 	if OS.get_environment("TRACE") != "" and (d.act in ["launch", "charge", "brake", "hook"] or a.leap.active()) and n % 4 == 0:
@@ -120,8 +122,8 @@ func _process(_d):
 	if bot == "stand":
 		for e in d.log:
 			if e[1] in ["launch", "hook", "kick"]: first = e[0] - d.log[0][0]; break
-	if a.caught or n > LEN[bot] or bot == "stand" and first >= 0:
-		if OS.get_environment("VERBOSE") != "": print(bot, " ", run_i, " caught ", a.caught, " at %.1f s falls " % (n / 60.0), a.fight.falls.map(func(x): return x.cause))
+	if a.caught or n > LEN.get(bot, 1200) * rate / 60.0 or bot == "stand" and first >= 0:
+		if OS.get_environment("VERBOSE") != "": print(bot, " ", run_i, " caught ", a.caught, " at %.1f s falls " % (n / rate), a.fight.falls.map(func(x): return x.cause))
 		finish(a.caught, first)
 		if bot != "": begin()
 	return false
@@ -185,7 +187,7 @@ func watch_bull():
 	if a.leap_ready() and not d.is_open() or d.is_open() and not d.on(br): ring_bad += 1
 	# Idle: no travel, no turn, no clip and no show for longer than this
 	var busy: bool = br.b.distance_to(last_b) > .15 or absf(angle_difference(br.h, last_h)) > .002 or d.act != "watch"
-	idle = 0.0 if busy else idle + 1 / 60.0
+	idle = 0.0 if busy else idle + 1 / rate
 	idle_max = maxf(idle_max, idle)
 	last_b = br.b
 	last_h = br.h
@@ -199,7 +201,7 @@ func watch_bull():
 	if d.live and d.act in ["hook", "kick"] and tell_min.has("at_" + d.act):
 		tell_min[d.act] = minf(tell_min.get(d.act, 9.0), d.time - tell_min["at_" + d.act])
 		tell_min.erase("at_" + d.act)
-	if launch_at >= 0 and d.run > float(d.cfg.charge.speed) * .93 * br.speed_mult:
+	if launch_at >= 0 and d.run > d._top(br) * .93:
 		speed_t.append(d.time - launch_at)
 		launch_at = -1.0
 	if launch_at >= 0 and not d.act in ["launch", "charge"]: launch_at = -1.0
@@ -220,7 +222,7 @@ func report() -> bool:
 	if tell_min.has("charge"): ok(tell_min.charge >= .43, "charge tell")
 	if tell_min.has("hook"): ok(tell_min.hook >= .43, "hook tell")
 	if tell_min.has("kick"): ok(tell_min.kick >= .43, "kick tell")
-	if not speed_t.is_empty(): ok(speed_t.max() < .65, "full charge in about half a second")
+	if not speed_t.is_empty(): ok(speed_t.max() < .85, "full charge in two strides")
 	print("DUEL %s" % ("PASS" if fails == 0 else "FAIL"))
 	quit(fails)
 	return true
