@@ -118,10 +118,16 @@ func run_all() -> void:
 	check("starts on splash", at("splash"))
 	await press("PLAY")
 	check("first run opens the grazing field", at("choose_calf"))
-	await press("Choose ")
-	check("calf chosen", not Career.is_first_run() and gs.bulls.size() == 1, str(gs.bull().get("name")))
+	router().current_screen().touch(0)
 	await wait(4)
-	await press("Begin the Journey")
+	await press("Give the name")
+	check("calf named", gs.bulls.size() == 1 and FirstGift.stage() == "lead", str(gs.bull().get("name")))
+	var lead: Array = buttons(router().current_screen()).filter(func(b: Button) -> bool: return b.text.begins_with("Hold to lead"))
+	lead[0].button_down.emit()
+	for i in 3000:
+		await process_frame
+		if at("home"):
+			break
 	check("journey leads home", at("home"))
 	var part := OS.get_environment("STAGE")
 	if part in ["", "drills"]:
@@ -141,7 +147,7 @@ func drills() -> void:
 		if gs.train_points <= 0:
 			await press("Rest until Tomorrow")
 			check("rest refills energy", gs.train_points == gs.config.daily_train_points)
-		await press("Train")
+		await press("பயிற்சிக்களம்")
 		check("home to training", at("training"))
 		var d: Dictionary = Career.DRILLS[k]
 		var e: int = gs.train_points
@@ -157,7 +163,7 @@ func catch_run() -> void:
 	var saw_win := false
 	for turn in 6:
 		if at("home"):
-			await press("Arena")
+			await press("வாடிவாசல்")
 		if at("arena_select"):
 			await press("Catch the Bull")
 			await press("Bout" if Career.running_at(0, "catcher") else "Enter")
@@ -178,7 +184,7 @@ func catch_run() -> void:
 func market_and_owner() -> void:
 	router().show_screen("home")
 	await wait()
-	await press("Sandai Market")
+	await press("சந்தை")
 	check("home to Sandai", at("sandai"))
 	gs.coins = maxi(gs.coins, 3000)
 	router().current_screen().refresh()
@@ -201,7 +207,7 @@ func market_and_owner() -> void:
 	check("gear bought and worn", Career.owned("bells") and Career.worn("bells"))
 	router().show_screen("home")
 	await wait()
-	await press("Arena")
+	await press("வாடிவாசல்")
 	await press("Send My Bull")
 	gs.career.run = {}
 	router().current_screen().refresh()

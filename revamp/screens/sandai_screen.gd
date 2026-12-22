@@ -98,7 +98,7 @@ func _deal(buying: bool, pick: int, b: Dictionary, sure: bool) -> void:
 		return
 	params.erase("sure")
 	params["pick"] = 0
-	var r: Dictionary = g.buy_market_bull(pick) if buying else g.sell_bull(int(b.id))
+	var r: Dictionary = g.buy_listing(int(b.id)) if buying else g.sell_bull(int(b.id))
 	refresh()
 	toast(r.message, r.ok)
 	if r.ok:

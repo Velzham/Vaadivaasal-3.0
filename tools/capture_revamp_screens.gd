@@ -1,5 +1,6 @@
 extends SceneTree
-## Capture every revamp screen (run windowed). VV_OUT sets the folder. Use VV_NO_SAVE=1.
+## Capture every revamp screen (run windowed). VV_OUT sets the folder. PART=field or PART=menus takes one half, so both can run together.
+## Use VV_NO_SAVE=1 and a VV_SAVE_PATH that does not exist, so the real save is not read.
 
 var _ran: bool = false
 var out := OS.get_environment("VV_OUT") if OS.get_environment("VV_OUT") != "" else "/tmp/vv-screens"
@@ -27,12 +28,14 @@ func run_all() -> void:
 	var gs := root.get_node("GameState")
 	router = load("res://revamp/main.tscn").instantiate()
 	root.add_child(router)
-	await snap("01_splash")
-	router.show_screen("choose_calf")
-	await snap("02_calf", 100)
-	await snap("02_calf_b", 200)
-	router.current_screen().choose(1)
-	await snap("02_calf_c", 150)
+	if OS.get_environment("PART") != "menus":
+		await field()
+	else:
+		FirstGift.take(2)
+	FirstGift.arrive()
+	if OS.get_environment("PART") == "field":
+		quit(0)
+		return
 	router.show_screen("home")
 	await snap("03_home")
 	router.show_screen("training")
@@ -51,7 +54,19 @@ func run_all() -> void:
 	for t in ["buy", "sell", "gear"]:
 		router.show_screen("sandai", {"tab": t})
 		await snap("08_sandai_" + t)
-	for n in ["bull_profile", "profile", "settings", "how_to_play"]:
+	for n in ["tholuvam", "bull_profile", "profile", "settings", "how_to_play"]:
 		router.show_screen(n)
 		await snap("09_" + n)
 	quit(0)
+
+func field() -> void:
+	await snap("01_splash")
+	router.show_screen("choose_calf")
+	await snap("02_calf", 60)
+	await snap("02_calf_b", 200)
+	router.current_screen().touch(1)
+	await snap("02_calf_c", 100)
+	router.current_screen()._named()
+	router.current_screen()._field.walking = true
+	router.current_screen()._held = true
+	await snap("02_calf_d", 160)

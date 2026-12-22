@@ -5,6 +5,7 @@ const SCREEN_SCRIPTS := {
 	"splash": preload("res://revamp/screens/splash_screen.gd"),
 	"home": preload("res://revamp/screens/home_screen.gd"),
 	"choose_calf": preload("res://revamp/screens/choose_calf_screen.gd"),
+	"tholuvam": preload("res://revamp/screens/tholuvam_screen.gd"),
 	"bull_profile": preload("res://revamp/screens/bull_profile_screen.gd"),
 	"training": preload("res://revamp/screens/training_screen.gd"),
 	"arena_select": preload("res://revamp/screens/arena_select_screen.gd"),

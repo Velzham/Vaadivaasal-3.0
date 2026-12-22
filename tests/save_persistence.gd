@@ -98,7 +98,7 @@ func run_all():
 	# Retroactive first_victory (+80 coins, +25 xp) unlocks safely on v1->v2 migration
 	check("v1 fields preserved (with retroactive first_victory)", gs.coins == 990 and gs.xp == 165 and gs.day == 4 and gs.wins == 2 and gs.achievements_unlocked.has("first_victory"))
 	check("v1 bull migrated with defaults", gs.bull().name == "LegacyBull" and gs.bull().has("breed") and gs.bull().has("personality") and gs.bull().has("history"))
-	check("v1 migrated to schema_version 2", gs.schema_version == 2 and bool(gs.profile.get("onboarding_done", false)))
+	check("v1 migrated to schema_version 3", gs.schema_version == 3 and bool(gs.profile.get("onboarding_done", false)))
 
 	# Clean up temp files
 	for f in [abs_p, bak_p, corrupt_p, abs_p + ".tmp"]:

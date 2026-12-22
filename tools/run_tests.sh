@@ -1,7 +1,7 @@
 #!/bin/bash
 # Vaadivaasal headless test runner. Usage: tools/run_tests.sh [test_name ...]
 # Imports first (fresh clones lack .godot/global_script_class_cache.cfg, without
-# which class_name types fail to parse), then runs each tests/*.gd with
+# which class_name types fail to parse), then runs tests/*.gd side by side with
 # VV_NO_SAVE=1 and reports real exit codes. Exits non-zero if any test fails.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -20,13 +20,14 @@ HARNESS=" bull_review visual_playthrough perf_baseline "
 
 if [ "$#" -gt 0 ]; then TESTS="$*"; else TESTS=$(ls tests/*.gd | xargs -n1 basename | sed 's/\.gd$//'); fi
 
-pass=0; fail=0; failed=""
-for name in $TESTS; do
-  case "$SKIP" in *" $name "*) echo "SKIP $name (helper, not a test)"; continue;; esac
-  if [ "$#" -eq 0 ]; then case "$HARNESS" in *" $name "*) echo "SKIP $name (capture harness; run explicitly)"; continue;; esac; fi
-  log=$(mktemp)
+# JOBS tests run side by side (default 3). Each test has its own save file, so they do not depend on each other.
+# A script that does not compile stops its test at once instead of waiting for the time limit.
+JOBS="${JOBS:-3}"
+OUT=$(mktemp -d)
+run_one() {
+  name=$1; log="$OUT/$name.log"
   # Per-test env from each file's header (defaults that make it a real gate).
-  extra_env=""; fps=120
+  extra_env=""; fps=120; file=$name
   case "$name" in
     bull_pacing) extra_env="PROFILE=bold" ;;
     bull_ground|bull_turn_legs) extra_env="SEED=7" ;;
@@ -35,17 +36,32 @@ for name in $TESTS; do
     rig_catch) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;
     grip) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;
     bull_spin|bull_strikes) fps=30 ;;
+    full_loop:*) file=full_loop; extra_env="STAGE=${name#*:} VV_SAVE_PATH=/tmp/vv-test-loop-${name#*:}.json VV_NO_SAVE=" ;;
     full_loop) extra_env="VV_SAVE_PATH=/tmp/vv-test-loop.json VV_NO_SAVE=" ;;
+    gameplay_*) extra_env="VV_SAVE_PATH=/tmp/vv-test-$name.json VV_NO_SAVE=" ;;
     save_persistence) extra_env="VV_SAVE_PATH=/tmp/vv-test-save.json VV_NO_SAVE=" ;;
   esac
-  env VV_NO_SAVE=1 $extra_env timeout "${TEST_LIMIT:-100}" "$GODOT" --headless --fixed-fps $fps --path . --script "res://tests/$name.gd" >"$log" 2>&1
-  ec=$?
+  env VV_NO_SAVE=1 VV_SAVE_PATH=/tmp/vv-test-none.json $extra_env timeout "${TEST_LIMIT:-100}" "$GODOT" --headless --fixed-fps $fps --path . --script "res://tests/$file.gd" >"$log" 2>&1 &
+  pid=$!
+  bad="Failed to load script \"res://|SCRIPT ERROR: (Parse|Compile) Error"
+  while kill -0 $pid 2>/dev/null; do
+    if grep -qE "$bad" "$log"; then sleep 1; kill $pid 2>/dev/null; break; fi
+    sleep 0.5
+  done
+  wait $pid; ec=$?
   # Godot exits 0 when a script does not parse. That is not a pass, in the test or in the game code.
-  if grep -qE "Failed to load script \"res://|SCRIPT ERROR: (Parse|Compile) Error" "$log"; then ec=98; fi
-  if [ $ec -eq 0 ]; then echo "PASS $name"; pass=$((pass+1));
-  else echo "FAIL $name (exit $ec)"; grep -E "FAIL|SCRIPT ERROR|ERROR" "$log" | head -5; fail=$((fail+1)); failed="$failed $name"; fi
-  rm -f "$log"
+  if grep -qE "$bad" "$log"; then ec=98; fi
+  if [ $ec -eq 0 ]; then echo "PASS $name" | tee "$OUT/$name.pass"
+  else { echo "FAIL $name (exit $ec)"; grep -E "FAIL|SCRIPT ERROR|ERROR" "$log" | grep -v "blend shape track" | head -8; grep -A2 -E "SCRIPT ERROR" "$log" | grep "at:" | sort -u | head -5; } | tee "$OUT/$name.fail"; fi
+}
+for name in $TESTS; do
+  case "$SKIP" in *" $name "*) echo "SKIP $name (helper, not a test)"; continue;; esac
+  if [ "$#" -eq 0 ]; then case "$HARNESS" in *" $name "*) echo "SKIP $name (capture harness; run explicitly)"; continue;; esac; fi
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.3; done
+  run_one "$name" &
 done
+wait
+pass=$(ls "$OUT" | grep -c "\.pass$"); fail=$(ls "$OUT" | grep -c "\.fail$")
 echo "----"
-echo "passed=$pass failed=$fail${failed:+  failed tests:$failed}"
-[ $fail -eq 0 ]
+echo "passed=$pass failed=$fail   logs: $OUT"
+[ "$fail" -eq 0 ]

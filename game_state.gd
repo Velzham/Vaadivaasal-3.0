@@ -3,7 +3,7 @@ extends Node
 ## achievements, settings, navigation history, and versioned atomic saves.
 
 const DEFAULT_SAVE_PATH := "user://save.json"
-const SCHEMA_VERSION := 2
+const SCHEMA_VERSION := 3
 const CONFIG_PATH := "res://data/game_config.tres"
 const EVENTS_DIR := "res://data/events"
 const ACHIEVEMENTS_DIR := "res://data/achievements"
@@ -99,7 +99,8 @@ var career_history: Array = []
 var event_records: Dictionary = {}
 var settings: Dictionary = {}
 var notifications: Array = []
-var career: Dictionary = {}    # skills, tournament run, champions, daily quest, gear, palette. See scripts/career.gd
+var ledger: Dictionary = {}    # unique references of gifts, rewards and transactions. See gameplay/ledger.gd
+var career: Dictionary = {}    # skills, tournament run, champions, gear, palette. See scripts/career.gd
 
 # Runtime / session state
 var has_save: bool = false
@@ -114,6 +115,7 @@ var last_care_feedback: Dictionary = {}
 var last_train_feedback: Dictionary = {}
 var match_bull: Dictionary = {}   # the bull in the next bout. Empty = legacy rotation
 var match_mode: String = "catcher" # catcher | owner
+var _batch: int = 0               # above 0: save() waits, so one event is one write
 
 func _ready():
 	_load_translations_csv()
@@ -265,6 +267,7 @@ func _init_default_state(save_immediately: bool = true):
 	event_records = {}
 	notifications = []
 	career = Career.fresh()
+	ledger = Ledger.fresh()
 	match_bull = {}
 	match_mode = "catcher"
 	active_event_id = "village_open"
@@ -464,7 +467,7 @@ func begin_match(ev_id: String) -> Dictionary:
 		return {"ok": false, "reason": ", ".join(elig.reasons)}
 	active_event_id = ev.id
 	if ev.entry_fee > 0:
-		coins -= ev.entry_fee
+		Ledger.post(Ledger.next_id("event"), -ev.entry_fee, ev.title)
 		save()
 	match_reward_claimed = false
 	return {"ok": true, "event": ev}
@@ -499,7 +502,7 @@ func perform_care(action_id: String, bull_id: int = -1) -> Dictionary:
 	if not any_room:
 		return {"ok": false, "message": "%s is already at peak condition for %s." % [b.name, act.title]}
 
-	coins -= cost_coins
+	Ledger.post(Ledger.next_id("care"), -cost_coins, act.title)
 	care_points -= cost_pts
 	var before := {"health": int(b.health), "hunger": int(b.hunger), "mood": int(b.mood), "uravu": int(b.uravu)}
 	b.health = mini(100, int(b.health) + h_gain)
@@ -513,6 +516,7 @@ func perform_care(action_id: String, bull_id: int = -1) -> Dictionary:
 			actual_uravu = next_u - int(b.uravu)
 			b.uravu = next_u
 	stats["total_cares"] = int(stats.get("total_cares", 0)) + 1
+	FirstGift.mark(action_id, int(b.id))
 	var deltas := {
 		"health": int(b.health) - before.health,
 		"hunger": int(b.hunger) - before.hunger,
@@ -565,7 +569,7 @@ func perform_training(drill_key: String, bull_id: int = -1, timing_bonus: int = 
 	var fit := BullData.condition_factor(b)
 	var gain := maxi(1, int(round(float(drill.get("base_gain", 4.0)) * fit))) + maxi(0, timing_bonus)
 	train_points -= pts
-	coins -= cost
+	Ledger.post(Ledger.next_id("drill"), -cost, drill.name)
 	b[drill_key] = mini(100, before_val + gain)
 	b["hunger"] = maxi(0, before_hunger - int(drill.get("hunger_cost", 10)))
 	var xp_gain := int(drill.get("xp_reward", 6))
@@ -594,7 +598,12 @@ func perform_training(drill_key: String, bull_id: int = -1, timing_bonus: int = 
 
 # Sandhai market buy / sell
 func buy_market_bull(index: int) -> Dictionary:
-	if index < 0 or index >= market.size():
+	return buy_listing(int(market[index].id) if index >= 0 and index < market.size() else -1)
+
+## A listing has its own ID. The same listing can never be bought twice.
+func buy_listing(listing_id: int) -> Dictionary:
+	var index := market.find_custom(func(x: Dictionary) -> bool: return int(x.id) == listing_id)
+	if index < 0:
 		return {"ok": false, "message": "Bull is no longer available."}
 	if is_bull_full_roster():
 		return {"ok": false, "message": "Stable full (%d/%d bulls). Sell a bull first." % [bulls.size(), config.max_bulls]}
@@ -602,7 +611,8 @@ func buy_market_bull(index: int) -> Dictionary:
 	var cost := price(m)
 	if coins < cost:
 		return {"ok": false, "message": "Not enough coins (%d required)." % cost}
-	coins -= cost
+	if not Ledger.post("buy:%d" % listing_id, -cost, "Bought %s" % m.name):
+		return {"ok": false, "message": "Bull is no longer available."}
 	var nb := make_bull(m.name, {}, m.duplicate(true))
 	nb["id"] = next_id - 1
 	BullData.append_history(nb, "Day %d · Bought at Sandhai for %d coins" % [day, cost])
@@ -625,7 +635,8 @@ func sell_bull(bull_id: int) -> Dictionary:
 	if target.is_empty():
 		return {"ok": false, "message": "Bull not found."}
 	var worth := sell_price(target)
-	coins += worth
+	if not Ledger.post("sell:%d" % bull_id, worth, "Sold %s" % target.name):
+		return {"ok": false, "message": "This bull is already sold."}
 	Career.return_gear(target)
 	bulls.erase(target)
 	if selected == bull_id:
@@ -904,7 +915,8 @@ func evaluate_achievements(should_save: bool = true) -> Array[Dictionary]:
 			continue
 		if get_stat_value(a.stat_key) >= a.target_value:
 			achievements_unlocked[a.id] = {"day": day}
-			coins += a.reward_coins
+			if not Ledger.post("ach:" + a.id, a.reward_coins, a.title):
+				continue
 			xp += a.reward_xp
 			reputation += a.reward_rep
 			newly_unlocked.append({
@@ -980,7 +992,7 @@ func _revamp_redirect(scene_path: String) -> bool:
 		"res://screens/championships.tscn": "arena_select",
 		"res://screens/how_to_play.tscn": "training",
 		"res://screens/training_activity.tscn": "training",
-		"res://tholuvam.tscn": "bull_profile",
+		"res://tholuvam.tscn": "tholuvam",
 		"res://training.tscn": "training",
 		"res://select.tscn": "arena_select",
 		"res://sandhai.tscn": "sandai",
@@ -1054,11 +1066,23 @@ func to_dict() -> Dictionary:
 		"event_records": event_records,
 		"settings": settings,
 		"career": career,
+		"ledger": ledger,
 		"notifications": notifications,
 		"active_event_id": active_event_id
 	}
 
+## Group the changes of one event into one write.
+func begin_batch() -> void:
+	_batch += 1
+
+func end_batch() -> void:
+	_batch = maxi(0, _batch - 1)
+	if _batch == 0:
+		save()
+
 func save():
+	if _batch > 0:
+		return
 	if _no_save_active():
 		changed.emit()
 		return
@@ -1166,7 +1190,7 @@ func load_game() -> bool:
 	for raw_m in d.get("market", []):
 		if typeof(raw_m) == TYPE_DICTIONARY:
 			market.append(BullData.normalize_bull(raw_m, 9000))
-	if market.is_empty():
+	if not d.has("market"):   # an emptied market stays empty until the next day
 		roll_market()
 
 	# Migrate v1 -> v2 or hydrate v2 fields safely
@@ -1204,6 +1228,11 @@ func load_game() -> bool:
 	if typeof(c_in) == TYPE_DICTIONARY:
 		career.merge(c_in, true)
 	career = Career.clean(career)
+	ledger = Ledger.clean(d.get("ledger", {}))
+	if bool(profile.get("calf_chosen", false)) and not Ledger.seen(FirstGift.REF):
+		ledger.refs[FirstGift.REF] = day   # an older career already had its gift
+	for a_id in achievements_unlocked:
+		ledger.refs["ach:" + str(a_id)] = day
 	active_event_id = str(d.get("active_event_id", "village_open"))
 	if get_event_by_id(active_event_id) == null and not events.is_empty():
 		active_event_id = events[0].id
@@ -1211,6 +1240,8 @@ func load_game() -> bool:
 	has_save = true
 	evaluate_achievements(false)
 	apply_settings()
-	if used_backup or file_ver < 2:
+	if file_ver < SCHEMA_VERSION and not used_backup and not _no_save_active():
+		DirAccess.copy_absolute(abs_path, abs_path + ".v%d" % file_ver)   # the older file is kept
+	if used_backup or file_ver < SCHEMA_VERSION:
 		save()
 	return true

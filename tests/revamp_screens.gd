@@ -31,15 +31,17 @@ func run_all() -> void:
 	router.show_screen("home")
 	await process_frame
 	check("no home before a calf is chosen", router.current_screen_name() == "choose_calf")
-	var pair := Career.calf_pair()
-	check("two calves, never alike", pair.size() == 2 and pair[0].name != pair[1].name and pair[0].coat != pair[1].coat)
+	var pair := FirstGift.offers()
+	check("two calves, never alike", pair.size() == 3 and pair[0].name != pair[1].name and pair[0].coat != pair[1].coat)
 	check("restart cannot reroll the calves", Career.calf_pair()[0].name == pair[0].name)
-	Career.choose_calf(pair[1])
+	FirstGift.take(1)
+	FirstGift.give_name(pair[1].name)
+	FirstGift.arrive()
 	check("chosen calf is the only bull", gs.bulls.size() == 1 and gs.bull().name == pair[1].name and not Career.is_first_run())
 	Career.enter(0, "owner")
 	Career.finish_bout({"won": true, "reason": "Test", "grips": 0, "event_id": gs.active_event_id})
 	check("bout moves the run on", int(Career.run().bout) == 2)
-	for screen_name in ["home", "bull_profile", "training", "arena_select", "sandai", "profile", "settings", "how_to_play", "gameplay", "victory"]:
+	for screen_name in ["home", "tholuvam", "bull_profile", "training", "arena_select", "sandai", "profile", "settings", "how_to_play", "gameplay", "victory"]:
 		router.show_screen(screen_name)
 		await process_frame
 		await process_frame

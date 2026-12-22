@@ -21,7 +21,7 @@ func build_screen() -> void:
 	row.add_child(how)
 	var foot := RevampUI.dark_panel(0.7)
 	foot.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var txt := "Your first calf is waiting in the grazing field."
+	var txt := "Morning comes to the grazing field."
 	if not Career.is_first_run():
 		txt = RevampUI.t("Welcome back. %s is waiting.") % gs().bull().name
 	foot.add_child(RevampUI.line(txt, 20, "on_accent", true))

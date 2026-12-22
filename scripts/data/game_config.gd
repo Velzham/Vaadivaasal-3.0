@@ -13,6 +13,10 @@ extends Resource
 @export var max_bulls: int = 5
 @export var market_slots: int = 4
 
+@export_group("First Gift")
+@export var gift_bull_base: int = 46   # grown, but he does not trust you
+@export var gift_bull_bond: int = 12
+
 @export_group("Economy & Pricing")
 @export var market_base_offset: int = 30
 @export var market_level_step: int = 6

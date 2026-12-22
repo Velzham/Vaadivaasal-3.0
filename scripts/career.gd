@@ -1,8 +1,8 @@
 class_name Career
 extends RefCounted
 ## Career rules on top of GameState: first calf, skills, drills, tournament ladder,
-## daily quest and gear. All values live in GameState.career and save with it.
-## Offline and deterministic: rivals, stock and quests come from seeds.
+## and gear. All values live in GameState.career and save with it.
+## Offline and deterministic: rivals and stock come from seeds.
 
 const SKILLS := ["grip", "speed", "courage", "timing"]
 const SKILL_BASE := 40   # a skill of 40 plays exactly like the untrained player
@@ -23,21 +23,13 @@ const DRILLS := [
 	{"id": "care", "name": "Feed and Care", "icon": "feed", "who": "Bull + Player", "raises": "Bond, Health", "desc": "Walk up calmly. Feed, groom and settle your bull.", "goal": 3.0, "unit": ""},
 ]
 
-## Gear. favour = share added to bout coins. grip and dodge act in the arena.
+## Gear. favour = share added to bout coins. Nothing here changes a bout.
 const GEAR := [
 	{"id": "bells", "name": "Brass Bells", "icon": "bell", "for": "bull", "price": 150, "favour": 0.05, "perk": "+5% bout coins"},
 	{"id": "horncaps", "name": "Painted Horn Caps", "icon": "horns", "for": "bull", "price": 400, "favour": 0.08, "perk": "+8% bout coins"},
 	{"id": "cloth", "name": "Zari Cloth", "icon": "cloth", "for": "bull", "price": 900, "favour": 0.15, "perk": "+15% bout coins"},
-	{"id": "towel", "name": "Signal Towel", "icon": "towel", "for": "player", "price": 200, "dodge": 0.15, "perk": "Dodge ready 15% sooner"},
-	{"id": "wraps", "name": "Grip Wraps", "icon": "grip", "for": "player", "price": 350, "grip": 0.10, "perk": "Grip drains 10% slower"},
-]
-
-const QUESTS := [
-	{"id": "hold", "title": "Hold the hump for 8 seconds", "goal": 8, "reward": 60},
-	{"id": "drills", "title": "Finish 2 drills", "goal": 2, "reward": 50},
-	{"id": "bouts", "title": "Finish 2 arena bouts", "goal": 2, "reward": 60},
-	{"id": "wins", "title": "Win an arena bout", "goal": 1, "reward": 80},
-	{"id": "stars", "title": "Earn 3 stars", "goal": 3, "reward": 80},
+	{"id": "towel", "name": "Signal Towel", "icon": "towel", "for": "player", "price": 200, "perk": "For the look"},
+	{"id": "wraps", "name": "Grip Wraps", "icon": "grip", "for": "player", "price": 350, "perk": "For the look"},
 ]
 
 static func gs() -> Node:
@@ -45,7 +37,7 @@ static func gs() -> Node:
 
 static func fresh() -> Dictionary:
 	return {"skills": {"grip": 40, "speed": 40, "courage": 40, "timing": 40}, "run": {}, "champions": [],
-		"stars": 0, "escapes": 0, "tournaments": 0, "best": {}, "gear": {}, "player_worn": [], "quest": {}, "palette": "",
+		"stars": 0, "escapes": 0, "tournaments": 0, "best": {}, "gear": {}, "player_worn": [], "palette": "",
 		"calf_seed": 0}
 
 ## JSON turns integers into floats and a hand-edited save can hold anything. Normalise once on load.
@@ -65,15 +57,14 @@ static func clean(c: Dictionary) -> Dictionary:
 			out.run[k] = int(out.run[k])
 	if not out.run.is_empty() and (not out.run.has("mode") or int(out.run.get("arena", -1)) < 0 or int(out.run.get("arena", 9)) >= LADDER.size()):
 		out.run = {}
-	for k in out.quest:
-		if typeof(out.quest[k]) == TYPE_FLOAT:
-			out.quest[k] = int(out.quest[k])
+	if not out.run.is_empty() and not out.run.has("id"):
+		out.run["id"] = "old%d" % int(out.run.get("seed", 0))
 	return out
 
 # --- First calf -----------------------------------------------------------------------
 
 static func is_first_run() -> bool:
-	return not bool(gs().profile.get("calf_chosen", false))
+	return FirstGift.stage() != "home"
 
 ## The same two calves until one is chosen, so a restart cannot reroll them. They never share a name, coat or temperament.
 static func calf_pair() -> Array:
@@ -155,9 +146,10 @@ static func enter(i: int, mode: String) -> Dictionary:
 		return {"ok": false, "message": why}
 	var g := gs()
 	if not running_at(i, mode):
-		g.coins -= int(LADDER[i].fee)
+		var id := Ledger.next_id("run")
+		Ledger.post("fee:" + id, -int(LADDER[i].fee), "Entry, %s" % LADDER[i].name)
 		g.career.tournaments += 1
-		g.career.run = {"arena": i, "mode": mode, "bout": 1, "seed": randi_range(10000, 90000)}
+		g.career.run = {"id": id, "arena": i, "mode": mode, "bout": 1, "seed": randi_range(10000, 90000)}
 	prepare_bout()
 	g.save()
 	return {"ok": true, "message": ""}
@@ -197,15 +189,18 @@ static func bout_stars(m: Dictionary, mode: String) -> int:
 ## Records a bout, then moves the run on. The result dictionary drives the victory screen.
 static func finish_bout(m: Dictionary) -> Dictionary:
 	var g := gs()
-	if g.match_reward_claimed:
-		return g.last_reward
 	var r := run()
+	var ref := "match:%s-%d" % [r.get("id", ""), int(r.get("bout", 1))] if not r.is_empty() else Ledger.next_id("match:free")
+	if g.match_reward_claimed or not Ledger.post(ref, 0, "Bout"):
+		return g.last_reward
+	g.begin_batch()
 	var mode: String = g.match_mode
 	var mine: Dictionary = g.match_bull if mode == "owner" else {}
 	var before: int = g.level()
 	var rw: Dictionary = g.record_match_result(m)
 	var stars := bout_stars(m, mode)
 	rw["mode"] = mode
+	rw["contract"] = MatchContract.result(m, mode == "owner")
 	rw["stars"] = stars
 	rw["champion"] = false
 	rw["arena"] = int(r.get("arena", 0))
@@ -231,7 +226,7 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 			var a := arena(r.arena)
 			rw.champion = true
 			rw["prize"] = int(a.reward)
-			g.coins += int(a.reward)
+			Ledger.post("prize:%s" % r.id, int(a.reward), a.badge)
 			if not a.id in g.career.champions:
 				g.career.champions.append(a.id)
 			if not mine.is_empty():
@@ -240,17 +235,12 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 			g.career.run = {}
 		else:
 			r.bout = int(r.bout) + 1
-	quest_add("bouts", 1)
-	if rw.won:
-		quest_add("wins", 1)
-	quest_add("stars", stars)
-	if mode == "catcher":
-		quest_best("hold", int(float(m.get("best_hold_secs", 0.0))))
 	rw.achievements_unlocked.append_array(g.evaluate_achievements(false))
 	rw["level_up"] = g.level() > before
 	rw["level"] = g.level()
+	FirstGift.mark("arena")
 	g.last_reward = rw
-	g.save()
+	g.end_batch()
 	return rw
 
 # --- Drills ---------------------------------------------------------------------------
@@ -325,41 +315,13 @@ static func finish_drill(id: String, amount: float) -> Dictionary:
 	var record := amount > float(g.career.best.get(id, 0.0))
 	if record:
 		g.career.best[id] = snappedf(amount, 0.1)
-	quest_add("drills", 1)
 	BullData.append_history(b, "Day %d · %s %d%%" % [g.day, d.name, int(round(score * 100))])
 	var out := {"drill": id, "score": score, "amount": amount, "gains": gains, "xp": xp_gain, "record": record,
 		"unlocked": g.evaluate_achievements(false), "level_up": g.level() > lvl, "level": g.level()}
+	FirstGift.mark("train", int(b.id))
 	g.last_train_feedback = out
 	g.save()
 	return out
-
-# --- Daily quest ----------------------------------------------------------------------
-
-static func quest() -> Dictionary:
-	var g := gs()
-	var q: Dictionary = g.career.quest
-	if int(q.get("day", 0)) != int(g.day):
-		q = {"day": int(g.day), "progress": 0, "done": false}
-		g.career.quest = q
-	var def: Dictionary = QUESTS[(int(g.day) - 1) % QUESTS.size()]
-	return {"id": def.id, "title": def.title, "goal": def.goal, "reward": def.reward, "progress": mini(int(q.progress), int(def.goal)), "done": bool(q.done)}
-
-static func quest_add(id: String, n: int) -> void:
-	if quest().id == id:
-		_quest_set(int(gs().career.quest.progress) + n)
-
-static func quest_best(id: String, v: int) -> void:
-	if quest().id == id:
-		_quest_set(maxi(int(gs().career.quest.progress), v))
-
-static func _quest_set(v: int) -> void:
-	var g := gs()
-	var q := quest()
-	g.career.quest.progress = v
-	if v >= int(q.goal) and not q.done:
-		g.career.quest.done = true
-		g.coins += int(q.reward)
-		g.push_notification("Daily quest done: %s (+%d coins)" % [q.title, q.reward])
 
 # --- Gear -----------------------------------------------------------------------------
 
@@ -383,7 +345,8 @@ static func buy_gear(id: String) -> Dictionary:
 		return {"ok": false, "message": "You already own this"}
 	if g.coins < int(x.price):
 		return {"ok": false, "message": "You need %d coins" % int(x.price)}
-	g.coins -= int(x.price)
+	if not Ledger.post("gear:" + id, -int(x.price), x.name):
+		return {"ok": false, "message": "You already own this"}
 	g.career.gear[id] = 1
 	toggle_gear(id)
 	return {"ok": true, "message": "%s bought and worn" % x.name}
@@ -409,5 +372,6 @@ static func toggle_gear(id: String) -> void:
 static func return_gear(b: Dictionary) -> void:
 	b["worn"] = []
 
-static func player_wears(id: String) -> bool:
-	return id in gs().career.player_worn
+## The arena asks this for its grip and dodge bonus. Nothing bought gives an edge (spec 3.2), so the answer is no.
+static func player_wears(_id: String) -> bool:
+	return false
