@@ -96,7 +96,8 @@ func arena_case(c:String):
 				br.ev_gap=1.0
 				if a.rules.established():a.stamina=0.0
 			"let_go":
-				br.ev_gap=1.0
+				# Drag, but not for the open side, so distance decides.
+				br.ev_gap=1.0;br.holding.now="run";br.holding.to_exit=false;br.holding.spell=99.0
 				if a.grips==1 and a.rules.grip_metres>5.0:
 					a.touch.grip=false;a.grip_grace=0.0
 	var r:Dictionary=got[0] if got.size()>0 else {}
@@ -113,28 +114,41 @@ func arena_case(c:String):
 	await process_frame
 	await process_frame
 
+# n bouts for each temperament, weak, middle and strong catcher in turn. The first catch may miss: the bout goes on.
 func balance(n:int):
-	var ends:={}
-	for k in n:
-		got.clear()
-		var skill:float=[.3,.6,.9][k%3]
-		var m:=ArenaMatch.begin({"id":k,"udal":40+k*7%50,"iyal":30+k*13%60,"arivu":30+k*17%60},"village_open",false)
-		m.finished.connect(func(r):got.append(r))
-		var a=load("res://arena.tscn").instantiate();root.add_child(a)
-		await process_frame
-		a.ready_to_start=false;a.ai.rng.seed=k+1
-		var bot=load("res://revamp/arena/bout_modes.gd").new();bot.setup(a,"catcher","");bot.skill=skill;bot.rng.seed=k*7+3
-		var t:=0.0
-		while got.is_empty() and t<150.0:
-			await physics_frame
-			t+=1.0/120.0
-			if a.brain==null or a.round_done():continue
-			var o:Dictionary=bot.pilot(1.0/120.0)
-			a.touch.move=BroadcastCam.world_to_screen(o.move);a.touch.grip=o.grip;a.touch.sprint=o.sprint
-			if o.dodge:a.dodge_buf=.15
-		var r:Dictionary=got[0] if got.size()>0 else {"reason":"TIMEOUT"}
-		print("BOUT skill %.1f grips %d t %.0f %s"%[skill,a.grips,t,r])
-		var key:="%.1f "%skill+str(r.reason);ends[key]=ends.get(key,0)+1
-		bot.free();a.queue_free()
-		await process_frame
-	print("BALANCE ",ends);quit(0)
+	var table:={};var all:={};var by_skill:={};var used:={}
+	for temper in ["Calm","Feisty","Cunning","Proud"]:
+		for k in n:
+			got.clear()
+			var skill:float=[.3,.6,.9][k%3]
+			var sd:=k+100*["Calm","Feisty","Cunning","Proud"].find(temper)+int(OS.get_environment("SEED"))
+			var r0:=RandomNumberGenerator.new();r0.seed=sd*77+5
+			var m:=ArenaMatch.begin({"id":k,"temperament":temper,"udal":r0.randi_range(35,80),"iyal":r0.randi_range(35,80),"arivu":r0.randi_range(35,80)},"village_open",false)
+			m.finished.connect(func(r):got.append(r))
+			var a=load("res://arena.tscn").instantiate();root.add_child(a)
+			await process_frame
+			a.ready_to_start=false;a.ai.rng.seed=sd+1
+			var bot=load("res://revamp/arena/bout_modes.gd").new();bot.setup(a,"catcher","");bot.skill=skill;bot.rng.seed=sd*7+3
+			var t:=0.0
+			while got.is_empty() and t<150.0:
+				await physics_frame
+				t+=1.0/120.0
+				if a.brain==null or a.round_done():continue
+				var o:Dictionary=bot.pilot(1.0/120.0)
+				a.touch.move=BroadcastCam.world_to_screen(o.move);a.touch.grip=o.grip;a.touch.sprint=o.sprint
+				if o.dodge:a.dodge_buf=.15
+			var r:Dictionary=got[0] if got.size()>0 else {"reason":"TIMEOUT","winner":"none"}
+			var why:String=r.reason
+			print("BOUT %s skill %.1f grips %d t %.0f %s | %s"%[temper,skill,a.grips,t,"+".join(a.brain.holding.log),r])
+			if not table.has(temper):table[temper]={}
+			table[temper][why]=table[temper].get(why,0)+1;all[why]=all.get(why,0)+1
+			var sk:="%.1f %s"%[skill,r.winner];by_skill[sk]=by_skill.get(sk,0)+1
+			for h in a.brain.holding.log:used[temper+" "+h]=used.get(temper+" "+h,0)+1
+			bot.free();a.queue_free()
+			await process_frame
+	for temper in table:print("BALANCE ",temper," ",table[temper])
+	print("BALANCE all ",all);print("BALANCE skill ",by_skill);print("BALANCE tactics ",used)
+	var top:=0
+	for k in all:top=maxi(top,all[k])
+	var six:=["grip_metres","grip_seconds","jumps","left_zone","grip_broken","failed_counters"].all(func(k):return all.has(k))
+	print("RESULT balance ","PASS" if six and top<=.6*4*n else "FAIL");quit(0)

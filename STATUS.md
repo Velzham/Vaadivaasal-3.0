@@ -60,7 +60,11 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Bull fix: in a hold it no longer stalls against the side rail. After a bull win it throws the rider and runs out before the result.
 - Hidden before and during the match in the arena: name, stats, difficulty. F3 debug panel works in debug builds only. NOT hidden: the pre-bout screen `revamp/screens/gameplay_screen.gd` (name and stats). It belongs to the screens session.
 - Checks: `tests/arena_match.gd` 73 PASS. full_loop, grip, rig_catch, rig_player, rig_bull, round_catch, cam, arena_escape, scaffolding, save_persistence, bull_tactics, bull_moveset, bull_strikes, bull_engine PASS.
-- Balance, 18 AI bouts: weak catcher 0 of 6 wins, middle 2 of 6, strong 4 of 6. Every win came by metres (about 7 to 13 s). 30 s, 3 jumps and 3 failed counters did not decide a bout: the bull travels 15 m first, and two bad answers already empty the grip.
+- Hold behaviour: `hold_tactics.gd`, numbers in `data/match_rules.json` under `hold`. Three tactics: run, buck, fight. Every bull mixes them; temperament sets how often (Feisty mostly bucks, Proud mostly fights, Cunning and Calm mostly run, Calm fights nearly as often). A tactic that does not loosen the grip loses weight and he picks again. The type is not shown.
+- A missed counter costs 0.15 of the grip (was 0.36 lean, 0.55 taps). Steady drain is lower too, so 30 s is reachable.
+- Balance after 2 tuning rounds (the limit), 96 AI bouts, 24 per temperament: 3 jumps 26, grip broken 24, 15 m 23, 30 s 11, left zone 8, failed counters 4. Largest share 27%. Wins by catcher skill: weak 10 of 32, middle 20 of 32, strong 30 of 32. Run: `BALANCE=12 SEED=0` and `SEED=5000` with `tests/arena_match.gd`.
+- Round 2 repaired a side effect: the tactics had removed the advantage of a clever bull. A clever bull now follows habit less (`clever_habit`). Riders who switch sides counter a dull bull 35%, a clever bull 30%. Before the tactics the gap was about 10 points.
+- Tests changed: bull_tactics uses three switching rhythms, not one; bull_engine A9 holds for 24 s, not 14 s, because each tactic has few moves; arena_match let_go fixes the run tactic.
 - Rear hold: the body follows the solved hump. Max palm error 9 mm.
 
 ## Where movement work stopped (22 Dec 2026)

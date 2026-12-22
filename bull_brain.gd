@@ -109,6 +109,7 @@ var rider_v=Vector2.ZERO   # perceived from sensed positions only
 var scores={}          # diagnostics: last utility scores
 var last_pick=""       # diagnostics: last option chosen by decide(), react_blind() or start_fight()
 var tactics:=BullTactics.new()
+var holding:=HoldTactics.new()   # run, buck or fight while held
 var player_action:="idle"  # set by the arena each tick, read through the tactics reaction delay
 var _cur_move:=""
 var last_react=""
@@ -149,6 +150,7 @@ func configure(rec:Dictionary):
 	grit=profile.iyalbu.courage
 	pref=profile.arivu.pref.duplicate()
 	tactics.setup(ai.uyir,ai.rng.randi())
+	holding.setup(full,tactics.rng)
 	model.dodge=float(profile.arivu.model.get("dodge",0.0))
 	model.grip=float(profile.arivu.model.get("grip",0.0))
 
@@ -315,7 +317,7 @@ func start_fight():
 		for k in scores:sides[k]=[1.0,-1.0] if room else [grip_side]
 		var fit={}
 		for k in scores:
-			fit[k]=.38*float(scores[k])+.35*float(pref.get("f_"+k,0.0))
+			fit[k]=.38*float(scores[k])+.35*float(pref.get("f_"+k,0.0))+holding.fit(k)*lerpf(1.0,float(holding.cfg.clever_habit),tactics.traits.intelligent)
 		if spd<40:fit.stop-=.65
 		var pick=tactics.pick("hump",scores.keys(),sides,fit)
 		ev_kind=pick.id
@@ -348,6 +350,7 @@ func end_fight():
 	if ok:
 		tactics.event("counter")
 		countered+=1
+		holding.countered()
 		events.append("counter_ok")
 	else:
 		events.append("grip_fail")
@@ -355,7 +358,7 @@ func end_fight():
 	ev_kind=""
 	threat=0
 	yaw_bump=0.0
-	ev_gap=lerpf(.7,.3,ai.aggression())
+	ev_gap=holding.gap()
 
 func grab():
 	tactics.event("grab")
@@ -369,7 +372,8 @@ func grab():
 	threat=0
 	survived=0
 	countered=0
-	ev_gap=.9
+	holding.begin(0.0,hunt_t>hunt_limit)
+	ev_gap=.45 if holding.now=="buck" else .9
 	spin=0.0
 	buck_t=0.0
 	buck_roll=0.0
@@ -889,24 +893,32 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		"carry":
 			# Rider on the hump. The bull runs for the open side and fights: buck, hook back, spin, sudden stop.
 			spin+=dt
-			var ag2=ai.aggression()
 			if ev_kind=="":
 				ev_gap-=dt
-				# Load the shoulders on contact and bleed off charge momentum.
-				var surge=survived>0 and wall_dist()>155 and balance>.6
-				var burst=155.0*(1.0-tired())*smoothstep(.06,.34,ev_gap)
-				# Keep a live forward gait between resistance moves. Speed follows the
-				# bull's build and stamina, with real braking at the arena boundary.
-				var carry_pace=lerpf(145.0,205.0,ai.aggression())*(1.0-.28*tired())
-				drive((carry_pace+(burst if surge else 0.0))*speed_mult,dt)
-				var weave=sin(spin*1.7)*.55
-				if hunt_t>hunt_limit:
-					face((Vector2(tune.exit_x+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.5,1.2,dt)
-				else:
-					# Weave along the lane. Near a side rail, come back to the middle instead of stalling against it.
-					var run=Vector2(1.0 if cos(h)>=0 else -1.0,(245.0-b.y)/150.0).angle()
-					var rail=smoothstep(60.0,130.0,absf(b.y-245.0))
-					face(lerp_angle(h+weave,run+weave*.4,rail) if b.x<620.0 else (Vector2(380.0,245.0)-b).angle(),lerpf(1.0,1.9,rail),dt)
+				holding.judge(dt,balance_loss,hunt_t>hunt_limit)
+				match holding.now:
+					"run":
+						# Drag the rider down the lane. Stamina and build set the real speed.
+						drive(holding.pace()*(1.0-.28*tired())*speed_mult,dt)
+						var weave=sin(spin*1.7)*.55
+						if holding.to_exit:
+							face((Vector2(tune.exit_x+60.0,clampf(b.y,110.0,380.0))-b).angle()+weave*.4,1.6,dt)
+						else:
+							# Weave along the lane. Near a side rail, come back to the middle instead of stalling against it.
+							var run=Vector2(1.0 if cos(h)>=0 else -1.0,(245.0-b.y)/150.0).angle()
+							var rail=smoothstep(60.0,130.0,absf(b.y-245.0))
+							var back=Vector2(380.0,245.0)
+							if b.x>620.0:face((back-b).angle(),lerpf(1.0,1.9,rail),dt)
+							elif b.x<150.0 and cos(h)<0:face((back-b).angle(),1.9,dt)
+							else:face(lerp_angle(h+weave,run+weave*.4,rail),lerpf(1.0,1.9,rail),dt)
+					"buck":
+						# Gather on the spot for the next leap. Keep the open side of the ring ahead.
+						drive(holding.pace()*speed_mult,dt)
+						face((Vector2(400.0,245.0)-b).angle() if b.distance_to(Vector2(400,245))>170.0 else h+sin(spin*2.3)*.5,1.2,dt)
+					"fight":
+						# Tight circle: the quarters swing round and shove at the rider.
+						drive(holding.pace()*speed_mult,dt)
+						face(h+holding.turn*.9,1.15,dt)
 				set_clip("carry",clampf(spd/125.0,.65,1.65),.16)
 				if ev_gap<=0.0:
 					start_fight()
@@ -915,22 +927,23 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				var act=ev_t>=TELE and ev_t<TELE+ACT
 				threat=2 if act else (1 if ev_t<TELE else 0)
 				if act and lean.length()>.3 and lean.normalized().dot(threat_vec)>.55:lean_ok+=dt
+				var share=float(holding.tactic().move_pace)
 				match ev_kind:
 					"shake","twist":
-						drive(85.0*speed_mult,dt)
+						drive(85.0*share*speed_mult,dt)
 						var phase=clampf(ev_t/(TELE+ACT),0,1)
 						yaw_bump=sin(phase*PI)*sin(phase*TAU*(3 if ev_kind=="shake" else 1))*.48*turn_dir
 						var action="body_shake" if ev_kind=="shake" else "body_twist"
 						set_clip(action,clip_len.call(action)/(TELE+ACT) if clip_len.is_valid() else 1.0,.12)
 					"buck":
-						drive(105.0*speed_mult,dt)
+						drive(105.0*share*speed_mult,dt)
 						set_clip("buck",1.0,.1)
 					"rear":
 						# Stop, sink on the hocks, then lift the forehand over planted hind feet.
 						drive(0.0,dt)
 						set_clip("rear",1.0,.1)
 					"hook":
-						drive(80.0*speed_mult,dt)
+						drive(80.0*share*speed_mult,dt)
 						yaw_bump=.55*sin(PI*clampf((ev_t-TELE*.5)/(ACT+TELE*.5),0,1))*turn_dir
 						set_clip("horn_hook_left" if turn_dir<0 else "horn_hook_right",1.14,.1)  # fresh defensive clip, 1.2s over TELE+ACT
 					"spin":

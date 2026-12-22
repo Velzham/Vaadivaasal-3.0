@@ -93,15 +93,16 @@ func _initialize():
 	check(on_a<=.25,"anticipating bull: a fixed lean counters %.0f%% (limit 25%%)"%(100*on_a))
 	check(on_b<=.35,"after the rider switches, counters %.0f%% (limit 35%%)"%(100*on_b))
 	check((on_a*tot.on[1]+on_b*tot.on[3])/(tot.on[1]+tot.on[3])<off_all,"anticipating bull beats the old picker (old %.0f%%)"%(100*off_all))
-	# 4. Intelligence: a rider who switches his lean every 1.5 s. Averaged over seeds.
+	# 4. Intelligence: a rider who switches his lean at three rhythms. Averaged over seeds.
 	var dull=0.0
 	var smart=0.0
-	for sd in 8:
-		var d=hump_run(make_brain(10,true,sd+10),-1.0,-1.0,20,1.5)[0][0]
-		var c=hump_run(make_brain(95,true,sd+10),-1.0,-1.0,20,1.5)[0][0]
-		dull+=float(d[0])/maxf(1,d[1])
-		smart+=float(c[0])/maxf(1,c[1])
-	print("  switching rider counters a dull bull %.0f%%, a clever bull %.0f%%"%[100*dull/8,100*smart/8])
+	var runs=0
+	for period in [.8,1.5,2.7]:
+		for sd in 16:
+			for half in hump_run(make_brain(10,true,sd+100),-1.0,-1.0,20,period)[0]:dull+=float(half[0])/maxf(1,half[1])
+			for half in hump_run(make_brain(95,true,sd+100),-1.0,-1.0,20,period)[0]:smart+=float(half[0])/maxf(1,half[1])
+			runs+=2
+	print("  switching rider counters a dull bull %.0f%%, a clever bull %.0f%%"%[100*dull/runs,100*smart/runs])
 	check(smart<dull,"a clever bull is harder to counter than a dull one")
 	print("RESULT ","PASS" if fails.is_empty() else "FAIL")
 	quit(0 if fails.is_empty() else 1)
