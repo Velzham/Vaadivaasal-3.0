@@ -5,6 +5,13 @@ d=np.load('base.npz'); P=np.load('p2.npy'); B=d['isbody']; F=[[int(i) for i in f
 # stylised head: 8 percent larger, blended through the neck
 z=P[:,2]; cen=np.array([0,-.03,1.475]); t=np.clip((z-1.45)/.07,0,1); t=t*t*(3-2*t); t=np.where(abs(P[:,0])>.14,0,t); P=cen+(P-cen)*(1+.08*t[:,None])
 eg=np.load('eyeg.npz')
+ss=lambda a,b,v:(lambda t:t*t*(3-2*t))(np.clip((v-a)/(b-a),0,1))
+for s_,sg in(('l',1),('r',-1)):      # almond eyes: lower the upper lid, lift the outer corner; lids slide on the eyeball
+    g=P[eg[f'helper-{s_}-eye']]; c=(g.max(0)+g.min(0))/2; r0=(g.max(0)-g.min(0)).mean()/2
+    q=P-c; q[:,0]*=sg; d0=np.linalg.norm(q,axis=1); w=np.exp(-(np.clip(d0-r0,0,None)/.0045)**2)*(q[:,1]<0); w[eg[f'helper-{s_}-eye']]=0; u,z_=q[:,0],q[:,2]
+    up=ss(-.0005,.0045,z_)*np.exp(-(np.clip(z_-.007,0,None)/.007)**2); lo=ss(.0005,-.0045,z_) if False else ss(.0005,.0045,-z_)*np.exp(-(np.clip(-z_-.007,0,None)/.005)**2)
+    dz=up*(-.0024*np.clip(1-((u+.002)/.021)**2,0,1)-.0007*ss(-.004,-.015,u) if False else -.0021*np.clip(1-((u-.001)/.021)**2,0,1))+lo*.0007*np.clip(1-(u/.018)**2,0,1)+.0013*(u/.017)*np.exp(-(z_/.011)**2)
+    q[:,2]+=w*dz; d1=np.linalg.norm(q,axis=1); k=1+(d0/np.maximum(d1,1e-6)-1)*w; q*=k[:,None]; q[:,0]*=sg; P=c+q
 keep=np.where(B)[0]; mp=-np.ones(len(P),int); mp[keep]=np.arange(len(keep)); bf=[(k,[int(mp[i]) for i in f]) for k,f in enumerate(F) if all(B[i] for i in f)]
 BP=P[keep]; FF=[f for _,f in bf]
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
@@ -26,11 +33,11 @@ for s in 'lr':
     g=P[eg[f'helper-{s}-eye']]; c=(g.max(0)+g.min(0))/2; r=(g.max(0)-g.min(0)).mean()/2; eyes[s]=(c,r); print('OUT eye',s,c.round(4),round(r,4))
 eyez=(eyes['l'][0][2]+eyes['r'][0][2])/2; R=.000372*1.08
 def eyeball(s):
-    c,r=eyes[s]; vs=[];uv=[];fs=[];n,m=20,28
+    c,r=eyes[s]; vs=[];uv=[];fs=[];n,m=10,24
     for i in range(n+1):
         a=math.pi*i/n*.62
         for j in range(m):
-            b=2*math.pi*j/m; bulge=1+.035*math.exp(-(a/.42)**4); vs.append((c[0]+r*bulge*math.sin(a)*math.cos(b),c[1]-r*bulge*math.cos(a),c[2]+r*bulge*math.sin(a)*math.sin(b))); uv.append((.5+a/math.pi*math.cos(b),.5+a/math.pi*math.sin(b)))
+            b=2*math.pi*j/m; bulge=1+.012*math.exp(-(a/.42)**4); vs.append((c[0]+r*bulge*math.sin(a)*math.cos(b),c[1]-r*bulge*math.cos(a),c[2]+r*bulge*math.sin(a)*math.sin(b))); uv.append((.5+a/math.pi*math.cos(b),.5+a/math.pi*math.sin(b)))
     for i in range(n):
         for j in range(m): fs.append([i*m+j,(i+1)*m+j,(i+1)*m+(j+1)%m,i*m+(j+1)%m])
     # aim slightly inward and level
@@ -43,21 +50,6 @@ ob_e=mesh('Eyes',ev,ef,[[eu[i] for i in f] for f in ef])
 def front(x,z,off=0):
     h=bv.ray_cast(V((x,-1,z)),V((0,1,0))); 
     return (h[0]+h[1]*off,h[1]) if h[0] else (None,None)
-# ---------- brows: tapered solid strips laid on the skin (determined, not angry)
-bvx=[];bfs=[]
-low=[(21,12),(58,22),(100,35),(138,45),(172,38)]; top=[(24,36),(60,50),(102,63),(142,64),(175,41)]
-def curve(p,t):
-    x=[q[0] for q in p]; return np.interp(t,np.linspace(0,1,len(p)),x),np.interp(t,np.linspace(0,1,len(p)),[q[1] for q in p])
-for sg in(1,-1):
-    n=26; o=len(bvx)
-    for i in range(n+1):
-        t=i/n; xl,zl=curve(low,t); xt,zt=curve(top,t); j=(2.2 if i%2 else -1.2)*(1-t)*.9+(1.2 if i%3==0 else 0)
-        for k,(w,h) in enumerate(((0,.0002),(.3,.0026),(.7,.0026),(1,.0002))):
-            x=(xl+(xt-xl)*w+(5 if k==3 else 0)*(1-t))*R*sg; zz=eyez+(zl+(zt-zl)*w+(j if k==3 else 0))*R; p,_=front(x,zz,h*(1-.5*t)); bvx.append(p)
-    for i in range(n):
-        for k in range(3):
-            q=[o+i*4+k,o+(i+1)*4+k,o+(i+1)*4+k+1,o+i*4+k+1]; bfs.append(q if sg>0 else q[::-1])
-brow=mesh('Brows',bvx,bfs,[[(.5,.02)]*4 for _ in bfs])
 # ---------- lash line on the upper lid: find the lid edge (body boundary loop of each eye opening)
 from collections import Counter
 ec=Counter(); 
@@ -71,7 +63,7 @@ def scalp(az,el):  # az 0 = front, + = left side of the character; el degrees ab
     h=bv.ray_cast(C+dr*.4,-dr); return h[0],dr
 random.seed(5)
 # ---------- headband: tilted band, higher at the front, with folds
-def band_z(az): return eyez+(.0480+.0165*math.cos(math.radians(az))) # centre height
+def band_z(az): return eyez+(.0465+.0145*math.cos(math.radians(az))) # centre height
 hv=[];hf=[];hu=[]; nb,mb=72,9; half=.0235
 for i in range(nb):
     az=360*i/nb; a=math.radians(az); dr=V((math.sin(a),-math.cos(a),0))
@@ -89,60 +81,111 @@ band=mesh('Headband',hv,hf,[[((q//mb)/nb*3+(3 if (i//(mb-1))==nb-1 and q//mb==0 
 kz=198; a=math.radians(kz); kd=V((math.sin(a),-math.cos(a),0)); o=V((0,yc,band_z(kz))); h=bv.ray_cast(o+kd*.4,-kd); kc=h[0]+kd*.018
 bpy.ops.mesh.primitive_uv_sphere_add(segments=14,ring_count=8,radius=1,location=kc); kn=bpy.context.object; kn.name='Knot'; kn.scale=(.014,.011,.017); kn.rotation_euler=(0,0,a); bpy.ops.object.transform_apply(scale=True,rotation=True,location=True)
 for p in kn.data.polygons:p.use_smooth=True
-# ---------- hair locks
-lv=[];lf=[];lu=[]
-def lock(root,n0,flow,L,W,lift,curl,rows=7,tone=.5,sink=.006,hook=None):
-    """tapered curved lock. hook bends it sideways, curl lifts the tip"""
-    flow=(flow-n0*flow.dot(n0)).normalized(); hook=random.choice((-1,1))*random.uniform(.35,.95) if hook is None else hook
-    p=root-n0*sink; o=len(lv); side0=flow.cross(n0).normalized()
-    for i in range(rows+1):
-        t=i/rows; f=(flow*math.cos(hook*(t-.25))+side0*math.sin(hook*(t-.25))).normalized()
-        up_=lift*(1-t)**1.5*1.15-.42*math.sin(math.pi*min(t*1.15,1))*lift+curl*t**2.2; dirn=(f+n0*up_*1.35).normalized()
-        if i: p=p+dirn*(L/rows)
-        side=dirn.cross(n0).normalized(); up=side.cross(dirn).normalized(); w=W*(.80+.75*t-.35*t*t if t<.3 else 1.0*(1-((t-.3)/.7)**1.55)+.0)
-        if i==rows: lv.append(tuple(p)); lu.append((tone,1)); break
-        th=w*.50
-        for (sx,uy,uu) in ((-1,0,0),(-.62,.62,.2),(.0,.86,.5),(.62,.62,.8),(1,0,1),(0,-.7,.5)):
-            lv.append(tuple(p+side*(sx*w*.5)+up*(uy*th))); lu.append((uu,t))
+# ---------- lash line: a dark tapered strip on the edge of the upper lid
+lv=[];lf=[];margins={}
+for s_,sg in(('l',1),('r',-1)):
+    c,r=eyes[s_]; row=[]
+    for i in range(33):
+        u=-.0165+.0350*i/32; x=c[0]+sg*u; zs=[]
+        for j in range(90):
+            z=c[2]-.010+.022*j/89; h=bv.ray_cast(V((x,-1,z)),V((0,1,0))); yb=c[1]-math.sqrt(max(r*r-u*u-(z-c[2])**2,0))
+            zs.append((z,h[0].y if h[0] else 9,(h[0] is None) or h[0].y>yb+.0006))
+        op=[z for z,_,o_ in zs if o_]; 
+        if op: row.append((u,x,max(op),min(op)))
+    margins[s_]=row; print('OUT lid',s_,[(round(a*1000,1),round((t-c[2])*1000,1),round((b_-c[2])*1000,1)) for a,_,t,b_ in row[::4]])
+    o=len(lv); us=[q[0] for q in row]; tops=np.convolve(np.pad([q[2] for q in row],2,'edge'),np.ones(5)/5,'valid'); m=len(row); u0,u1=us[0],us[-1]
+    for i in range(m+3):
+        t=min(i/(m-1),1); e=max(i-m+1,0); u=us[min(i,m-1)]+e*.0011; zt=(tops[min(i,m-1)]+e*.0009); th=(.0006+.0013*t**.8)*(1 if e==0 else 1-e/3.2); x=c[0]+sg*u
+        for dz,off in((-.0004,.0004),(.35*th,.0017*(.5+.5*t)),(th,.0004)):
+            h=bv.ray_cast(V((x,-1,zt+dz+.0005)),V((0,1,0))); y=min(h[0].y if h[0] else 9,c[1]-math.sqrt(max(r*r-u*u-(zt-c[2])**2,0))); lv.append((x,y-off,zt+dz))
+    for i in range(m+2):
+        for k in range(2):
+            q=[o+i*3+k,o+(i+1)*3+k,o+(i+1)*3+k+1,o+i*3+k+1]; lf.append(q if sg>0 else q[::-1])
+lash=mesh('Lashes',lv,lf,[[(.5,.02)]*4 for _ in lf]); brow=lash
+# ---------- hair: large curved locks on a rounded volume; tight sides, height on the top and crown
+bandv=np.array([v.co[:] for v in band.data.vertices]).reshape(nb,mb,3); band_r=np.hypot(bandv[...,0],bandv[...,1]-yc).max(1)
+def az_of(p): return math.degrees(math.atan2(p[0],-(p[1]-yc)))%360
+def rb(az): return float(np.interp(az%360,np.arange(nb+1)*360/nb,np.r_[band_r,band_r[0]]))
+AX,AF,AB,AZ,PW=.0985,.119,.119,.150,2.25
+def env(d):
+    k=(abs(d.x)/AX)**PW+(abs(d.y)/(AF if d.y<0 else AB))**PW+((max(d.z,0))/AZ)**PW; r=k**(-1/PW); h=bv.ray_cast(C+d*.4,-d); return max(r,((h[0]-C).length+.013) if h[0] else 0)
+pe=math.radians(66); p0=V((.10,math.cos(pe),math.sin(pe))).normalized(); e1=V((0,-math.sin(pe),math.cos(pe))); e1=(e1-p0*e1.dot(p0)).normalized(); e2=p0.cross(e1); e2=e2 if e2.x>0 else -e2
+def dirp(th,ph): return (p0*math.cos(th)+(e1*math.cos(ph)+e2*math.sin(ph))*math.sin(th)).normalized()
+def top_z(az): return band_z(az)+half*.55
+def thmax(ph):
+    for i in range(200):
+        th=.2+i*.012; d=dirp(th,ph); p=C+d*env(d)
+        if p.z<=top_z(az_of(p)): return th
+    return 2.4
+lv=[];lf=[];lu=[];SEC=((-1,0,0),(-.52,.74,.22),(-.06,.52,.48),(.42,.84,.72),(1,0,1),(0,-.55,.5))
+def ribbon(pts,nrm,W,thick=.40,roll=0,var=0,peak=.38):
+    rows=len(pts)-1; o=len(lv)
+    for i,(p,n) in enumerate(zip(pts,nrm)):
+        t=i/rows; T=(pts[min(i+1,rows)]-pts[max(i-1,0)]).normalized(); side=T.cross(n).normalized(); up=side.cross(T).normalized()
+        if up.dot(n)<0: side,up=-side,-up
+        q=Quaternion(T,roll); side=q@side; up=q@up
+        if i==rows: lv.append(tuple(p)); lu.append(((var+.5)/4,1)); break
+        w=W*(.62+.38*math.sin(math.pi/2*t/peak) if t<peak else 1-((t-peak)/(1-peak))**1.9)
+        for sx,uy,uu in SEC: lv.append(tuple(p+side*(sx*w*.5)+up*(uy*w*thick*.5))); lu.append(((var+.04+.92*uu)/4,t))
     for i in range(rows-1):
         for j in range(6): lf.append([o+i*6+j,o+i*6+(j+1)%6,o+(i+1)*6+(j+1)%6,o+(i+1)*6+j])
     q=o+(rows-1)*6
     for j in range(6): lf.append([q+j,q+(j+1)%6,o+rows*6])
 J=lambda a,b:random.uniform(a,b)
-def flow_out(az,el,swirl=0):
-    a=math.radians(az+swirl); e=math.radians(el); return V((math.sin(a)*math.sin(e)*1.0,-math.cos(a)*math.sin(e),-math.cos(e)))   # downhill from the crown
-# crown and top layers: swept from a swirl at the back of the crown towards the front and sides
-sw=V((.018,yc+.030,0))
-for el,n,L,W,lift,curl in ((84,5,.074,.026,.75,.25),(72,10,.082,.027,.80,.35),(60,14,.086,.028,.80,.42),(48,18,.084,.028,.74,.46),(37,22,.076,.026,.64,.48),(28,25,.062,.024,.50,.45)):
+def big(th0,th1,ph,W,hook,flick,rows=8,lift=0,over=False,roll=0):
+    P_=[];N_=[]
+    for i in range(rows+1):
+        t=i/rows; th=th0+(th1-th0)*t; s_=max(math.sin(th),.55); d=dirp(th,ph+(hook*(t**2.0)*1.0-hook*.35*math.sin(math.pi*t))/(.115*s_)); r=env(d); off=-.013+.021*min(t*1.25,1)+lift+flick*t**3
+        p=C+d*(r+off); az=az_of(p); zt=top_z(az)
+        if p.z<zt+.012:
+            h=V((p.x,p.y-yc,0)); need=rb(az)+.0045+.004*math.sin(math.pi*min(t,1)); 
+            if h.length<need: h=h.normalized()*need; p=V((h.x,h.y+yc,p.z))
+        h=V((p.x,p.y-yc,0)); lim=rb(az)+.0085+max(p.z-zt,0)*1.1      # close to the head at the headband
+        if h.length>lim: h=h.normalized()*lim; p=V((h.x,h.y+yc,p.z))
+        P_.append(p); N_.append(d)
+    ribbon(P_,N_,W,roll=roll,var=random.randrange(4))
+step=math.radians(25)
+for k in range(5):
+    phs=[]; n={0:19,1:17,2:13,3:9,4:6}[k]
     for i in range(n):
-        az=360*(i+.5*((el//12)%2))/n+J(-7,7); e=el+J(-4,4); fz=math.cos(math.radians(az)); p,dr=scalp(az,e)
-        if p is None: continue
-        nn=((p-C).normalized()+V((0,0,.10))).normalized(); a=V((p.x-sw.x,p.y-sw.y,0)); a=a.normalized() if a.length>.004 else V((0,-1,0)); q=math.radians(24+J(-22,22)); a=V((a.x*math.cos(q)-a.y*math.sin(q),a.x*math.sin(q)+a.y*math.cos(q),0)); down=math.cos(math.radians(e)); fl=a*(1-.55*down)+V((0,0,-1))*down
-        k=J(.82,1.22); lock(p,nn,fl,L*k,W*J(.8,1.2),lift*J(.8,1.15),curl*J(.2,1.5))
-# fringe: pointed locks over the top half of the headband
-for az,dx in ((-60,-.5),(-49,.35),(-38,-.45),(-27,.4),(-16,-.35),(-5,.45),(6,-.3),(17,.4),(28,-.4),(39,.45),(50,-.3),(61,.5)):
-    p,dr=scalp(az+J(-2,2),36+J(-2,3)); nn=(p-C).normalized(); fl=V((dx*.5+math.sin(math.radians(az))*.3,-.10,-1)); lock(p+nn*.012,nn,fl,.058*J(.85,1.2),.021*J(.85,1.2),.62,.16+J(-.05,.2),sink=0,hook=-dx*1.7)
-# short tufts below the headband at the forehead
-for x,dx,L in ((-66,-.45,.021),(-50,.3,.026),(-34,-.2,.024),(-17,.35,.029),(-2,-.25,.025),(14,.3,.028),(30,-.3,.024),(46,.25,.027),(64,.5,.022)):
-    p,nn=front(x*R*1.55,eyez+.0400); lock(p,nn,V((dx,0,-1)),L*.95,.0115,.22,.10,rows=5,sink=.002,hook=-dx*1.6)
-# temples and sideburns, nape
+        ph=2*math.pi*(i+.5*(k%2)+J(-.18,.18))/n; tm=thmax(ph); th1=tm+.10*(abs(math.cos(ph))**.7)*(1 if math.cos(ph)>0 else .9)+.02-k*step+J(-.06,.06)
+        if th1<.55: continue
+        th0=max(th1-J(.66,.80),.05); d=dirp((th0+th1)/2,ph); p=C+d*env(d); sidey=min(1,abs(p.x)/.085)*(1-ss(.07,.12,p.z-C.z)); sgn=1 if math.sin(2.6*ph+k*1.9+.6)>-.15 else -1
+        big(th0,th1,ph,J(.034,.044),sgn*J(.022,.044)*(1 if k<2 else .45),J(.004,.016)*(.35 if k>2 else 1)*(1-.85*sidey),roll=sgn*J(.05,.35)*(1 if k<2 else .4),lift=.0012*k)
+# crown swirl: short upright curls that close the top
+for i in range(6):
+    ph=2*math.pi*i/6+J(-.2,.2); big(.03,J(.50,.62),ph,J(.038,.046),J(.016,.024),0,lift=.001,roll=.12)
+# a few locks fall over the headband
+for phd,ex,hook,W in((-52,.24,-.026,.026),(-36,.34,.030,.030),(-20,.24,-.024,.026),(-6,.38,.034,.032),(9,.26,-.026,.028),(22,.36,-.034,.031),(37,.24,.024,.026),(51,.30,-.026,.027),(72,.22,.018,.025),(-72,.20,.018,.025),(100,.12,-.016,.024),(-100,.12,.016,.024)):
+    ph=math.radians(phd); tm=thmax(ph); big(tm-.62,tm+ex,ph,W,hook,.001,lift=.005,roll=.25*(1 if hook>0 else -1),rows=9)
+# short hair on the skin: forehead, temples, nape
+def skinlock(p0_,step_,n_,L,W,bend,lift0,flick):
+    """follow the skin: p0_ start, step_ main direction, bend = sideways curve"""
+    P_=[];N_=[];p=V(p0_);D=V(step_).normalized()
+    for i in range(n_+1):
+        t=i/n_; o=V((0,yc+.012,p.z)); dr=p-o; dr.z=0; dr.normalize(); h=bv.ray_cast(o+dr*.4,-dr); q=h[0] if h[0] else p; P_.append(q+dr*(-.003+lift0*min(t*2.2,1)+flick*t**2.5)); N_.append(dr)
+        tn=V((0,0,1)).cross(dr); p=q+(D+tn*bend*(t*2-.45)).normalized()*(L/n_)
+    ribbon(P_,N_,W,var=random.randrange(4),peak=.30,thick=.34)
+def at(az,z): a=math.radians(az); return V((math.sin(a)*.09,yc+.012-math.cos(a)*.09,eyez+z))
+for az,L,W,bd in((-40,.026,.015,-.5),(-27,.034,.017,.6),(-13,.027,.015,-.5),(1,.036,.018,.55),(15,.028,.015,-.6),(28,.034,.017,.5),(41,.027,.015,.7)): skinlock(at(az,.047),(0,0,-1),5,L,W,bd,.0045,.002)
 for sg in(1,-1):
-    for az,z0,L,W,yy in ((93,.030,.040,.016,.5),(100,.022,.042,.017,.6),(107,.010,.040,.016,.6),(62,.040,.036,.016,-.35),(70,.034,.042,.016,-.25),(77,.030,.046,.017,-.15),(84,.022,.040,.015,-.1),(72,.012,.030,.013,-.2),(80,.004,.028,.012,-.1)):
-        a=math.radians(az*sg); dr=V((math.sin(a),-math.cos(a),0)); o=V((0,yc,eyez+z0)); h=bv.ray_cast(o+dr*.3,-dr); lock(h[0],h[1],V((0,yy,-1)),L,W,.28,.16*J(.3,1.8),rows=5,sink=.003)
-for z0,n,L in ((.034,17,.044),(.012,16,.046),(-.012,14,.046),(-.036,11,.044),(-.056,8,.038)):
-    for i in range(n):
-        az=112+(248-112)*(i+J(.2,.8))/n
-        if z0<.0 : az=126+(234-126)*(i+J(.2,.8))/n
-        if z0<-.03: az=140+(220-140)*(i+J(.2,.8))/n
-        a=math.radians(az); dr=V((math.sin(a),-math.cos(a),0)); o=V((0,yc+.01,eyez+z0)); h=bv.ray_cast(o+dr*.3,-dr)
-        if h[0] is None: continue
-        side=math.sin(a); lock(h[0],h[1],V((side*.35+J(-.25,.25),.25,-1)),L*J(.85,1.25),.018*J(.85,1.2),.42,.55*J(.2,1.6),rows=6,sink=.004)
-hair=mesh('Hair',lv,lf,[[(lu[i][0],lu[i][1]) for i in f] for f in lf])
-bpy.context.view_layer.objects.active=hair; bpy.ops.object.select_all(action='DESELECT'); hair.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
-for o in (brow,band,ob_e):
+    for az,z0,L,W,bd in((52,.044,.034,.017,.3),(62,.042,.046,.019,-.4),(72,.038,.054,.020,.4),(80,.034,.046,.017,-.08)): skinlock(at(az*sg,z0),(0,0,-1),6,L,W,bd*sg,.0055,.003)
+for z0,n,L,a0 in((.030,11,.058,104),(.002,11,.058,120),(-.028,9,.056,136)):
+    for i in range(n): az=a0+(360-2*a0)*(i+.5+J(-.12,.12))/n; skinlock(at(az,z0),(0,0,-1),6,L*J(.9,1.15),J(.023,.029),J(.3,.8)*(1 if math.sin(az/14+z0*90)>0 else -1),.008,J(.004,.013))
+hair=mesh('Hair',lv,lf,[[lu[i] for i in f] for f in lf])
+# dark inner volume, so no gap shows skin or sky between the locks
+cv=[];cf=[];na,ne=36,11
+for j in range(ne):
+    for i in range(na):
+        a=2*math.pi*i/na; az=360*i/na; e0=math.atan2(band_z(az)-C.z,.1); e=e0+(math.pi/2-e0)*j/(ne-1); d=V((math.sin(a)*math.cos(e),-math.cos(a)*math.cos(e),math.sin(e))); h=bv.ray_cast(C+d*.4,-d); rs=(h[0]-C).length+.003 if h[0] else .08; w=min(j/3,1); cv.append(C+d*(rs*(1-w)+max(rs,env(d)-.005)*w))
+for j in range(ne-1):
+    for i in range(na): cf.append([j*na+i,j*na+(i+1)%na,(j+1)*na+(i+1)%na,(j+1)*na+i])
+cap=mesh('HairCap',cv,cf,[[(.5,.02)]*4 for _ in cf])
+bpy.ops.object.select_all(action='DESELECT'); hair.select_set(True); bpy.context.view_layer.objects.active=hair; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
+for o in (cap,band,ob_e):
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
 # front-facing check for open shells
-for o in (brow,ob_e):
+for o in (lash,ob_e):
     if sum(p.normal.y for p in o.data.polygons)>0: o.data.flip_normals()
 # ---------- occlusion per body vertex (body, hair, band)
 allv=[V(p) for p in BP]; allf=list(FF)
@@ -161,6 +204,6 @@ def ao(p,n,dist):
         if h[0] is not None: hit+=w*(1-h[3]/dist)
     return 1-hit/max(tot,1e-6)
 A1=np.array([ao(V(p),V(n),.02) for p,n in zip(BP,N)]); A2=np.array([ao(V(p),V(n),.12) for p,n in zip(BP,N)])
-np.savez('body.npz',P=BP,N=N,F=np.array([f+[-1]*(4-len(f)) for f in FF]),UV=np.array([UV[k] for k,f in bf]),A1=A1,A2=A2,eyez=eyez,R=R,eyes=np.array([np.r_[eyes[s][0],eyes[s][1]] for s in 'lr']),bset=np.array(sorted(bset)))
+np.savez('body.npz',mg=np.array([[(0 if s_=='l' else 1),u,x,t,b_] for s_ in 'lr' for u,x,t,b_ in margins[s_]]),P=BP,N=N,F=np.array([f+[-1]*(4-len(f)) for f in FF]),UV=np.array([UV[k] for k,f in bf]),A1=A1,A2=A2,eyez=eyez,R=R,eyes=np.array([np.r_[eyes[s][0],eyes[s][1]] for s in 'lr']),bset=np.array(sorted(bset)))
 print('OUT tris',{o.name:sum(len(p.vertices)-2 for p in o.data.polygons) for o in sc.objects})
 bpy.ops.wm.save_as_mainfile(filepath='stage.blend')

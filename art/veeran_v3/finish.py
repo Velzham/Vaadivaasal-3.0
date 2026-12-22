@@ -4,9 +4,24 @@ import os; W=os.getcwd()+'/'
 bpy.ops.wm.open_mainfile(filepath=W+'stage.blend')
 def mat(n,img,rough,spec=.3):
     m=bpy.data.materials.new(n); m.use_nodes=True; nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); t=nt.nodes.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(W+img); nt.links.new(t.outputs[0],b.inputs['Base Color']); b.inputs['Roughness'].default_value=rough; b.inputs['Specular IOR Level'].default_value=spec; m.use_backface_culling=False; return m
-ms={'Body':mat('Skin','t_body.png',.62),'Eyes':mat('Eye','t_eye.png',.18,.5),'Hair':mat('Hair','t_hair.png',.55),'Brows':None,'Headband':mat('Cloth','t_band.png',.85,.1)}; ms['Knot']=ms['Headband']; ms['Brows']=ms['Hair']
+ms={'Body':mat('Skin','t_body.png',.80,.15),'Eyes':mat('Eye','t_eye.png',.35,.3),'Hair':mat('Hair','t_hair.png',.95,.05),'Headband':mat('Cloth','t_band.png',.85,.1)}; ms['Knot']=ms['Headband']; ms['Lashes']=ms['HairCap']=ms['Hair']
 for n,m in ms.items(): o=bpy.data.objects[n]; o.data.materials.clear(); o.data.materials.append(m)
+import numpy as np
+ish=np.load(W+'ish.npy'); b=bpy.data.objects['Body'].data; b.materials.append(mat('SkinHead','t_head.png',.80,.15)); l=b.uv_layers[0].data
+for p in b.polygons:
+    if ish[p.index]:
+        p.material_index=1
+        for i in p.loop_indices: l[i].uv=((l[i].uv[0]-.628)/.372,(l[i].uv[1]-.142)/.690)
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.export_scene.gltf(filepath=W+'veeran_v3.glb',export_format='GLB',use_selection=True,export_yup=True,export_image_format='AUTO')
+# review-only copy with the head turned, for the three-quarter reference
+keep={o.name:[v.co.copy() for v in o.data.vertices] for o in bpy.data.objects if o.type=='MESH'}
+for o in bpy.data.objects:
+    if o.type!='MESH': continue
+    for v in o.data.vertices:
+        t=min(max((v.co.z-1.445)/.085,0),1); t=t*t*(3-2*t); t=t if abs(v.co.x)<.15 else 0; a=math.radians(56)*t; x,y=v.co.x,v.co.y+.045; v.co.x=x*math.cos(a)-y*math.sin(a); v.co.y=x*math.sin(a)+y*math.cos(a)-.045
+bpy.ops.export_scene.gltf(filepath=W+'veeran_v3_turn.glb',export_format='GLB',use_selection=True,export_yup=True,export_image_format='AUTO')
+for n,k in keep.items():
+    for v,c in zip(bpy.data.objects[n].data.vertices,k): v.co=c
 print('OUT exported',os.path.getsize(W+'veeran_v3.glb'))
 if '--nor' in sys.argv: sys.exit()
 sc=bpy.context.scene; sc.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in type(sc.render).bl_rna.properties['engine'].enum_items] else sc.render.engine

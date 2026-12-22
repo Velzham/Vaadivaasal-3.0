@@ -22,12 +22,12 @@ def S(px,py,y,z,w=1):
     if y is not None:L.append((v,1,sy-y*R,w))
     if z is not None:L.append((v,2,ez+z*R,w))
 F(404,408,61,-16,2);F(330,402,148,5,2);F(364,390,99,14,3);F(364,412,97,-19,2.5)
-F(405,515,45,-113,2);F(387,603,67,-185,2.5)
+F(405,515,41,-107,2.5);F(387,603,59,-184,3)
 def J(px_z,x,z,w=1):   # jaw outline: widest point of the face in front of the ear at this height
     Z=cz-(px_z-453)*s; q=P0[bi]; m=(abs(q[:,2]-Z)<.005)&(q[:,1]<-.088)&(q[:,0]<0)&(q[:,1]>-.25); c=bi[m]; v=c[P0[c,0].argmin()]; L.append((v,0,-x*R,w)); 
     if z is not None:L.append((v,2,ez+z*R,w))
-J(440,197,None,1);J(520,186,None,1.2);J(590,170,-150,1.5);J(640,146,-203,1.6);F(345,690,96,-252,1.5);F(400,714,44,-287,1.2)
-S(1158,510,37,-105,1.5);S(1213,398,-10,12,1);S(1188,537,0,-135,2);S(1178,580,2,-166,1);S(1190,615,-8,-200,1);S(1210,650,-22,-224,1.5);S(1207,680,-11,-254,2);S(1240,718,-40,-291,2)
+J(440,197,None,1);J(520,181,None,1.5);J(590,160,-150,2);J(640,131,-203,2.2);F(345,690,80,-250,2);F(400,714,35,-284,2)
+S(1158,510,31,-99,2);S(1213,398,-10,12,1);S(1188,537,0,-127,2);S(1178,580,2,-166,1);S(1190,615,-3,-202,2);S(1210,650,-22,-224,1.5);S(1207,680,-11,-254,2);S(1240,718,-40,-285,2)
 S(1203,345,-2,55,.5)
 # skull: slightly smaller cranium under the hair
 
@@ -57,7 +57,7 @@ for v,e in dd.items():
     if abs(P[v,0])>.002: C.append(P[v]*[-1,1,1]);Dv.append(e*[-1,1,1])
 hd=bi[(P[bi,2]>1.45)]; far=[i for i in hd[::9] if min(np.linalg.norm(P[i]-c) for c in C)>.045]
 for i in far: C.append(P[i]);Dv.append(np.zeros(3))
-C=np.array(C);Dv=np.array(Dv); sg=.036; k=lambda a,b:np.exp(-((a[:,None]-b[None])**2).sum(2)/(2*sg*sg))
+C=np.array(C);Dv=np.array(Dv); sg=.030; k=lambda a,b:np.exp(-((a[:,None]-b[None])**2).sum(2)/(2*sg*sg))
 W=np.linalg.solve(k(C,C)+.06*np.eye(len(C)),Dv); h2=np.where(P[:,2]>1.40)[0]; dl=k(P[h2],C)@W; Q[h2]+=dl; print('warp max mm',np.abs(dl).max()*1000)
 rr=[abs(Q[v,ax]-t)*1000 for v,ax,t,w in L]; print('final landmark error mm mean %.2f max %.2f'%(np.mean(rr),max(rr)))
 # taller, slightly wider cranium, as in the reference
