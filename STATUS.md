@@ -54,7 +54,7 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Stumble (new): after a loose release, a grazed dodge and the first steps after a fall. For 0.75 s he speeds up slower.
 - Fixed: a second half-roll flashed after every dodge. After a kick or a toss he landed standing, then snapped flat.
 - Check: `tests/player_feet.gd` at `--fixed-fps 120`. Sheets `docs/movement/player_moves.jpg`, `player_falls.jpg`.
-- OPEN: `bull_pacing` calm FAILS at the default seed 3 since the player change, PASS at seeds 7, 11, 19. The scripted player does not sidestep the shoulder check. Limit not changed. Slip during hard acceleration and turns is not in the test.
+- OPEN: `bull_pacing` calm FAILS at the default seed 3 since the player change, PASS at seeds 7, 11, 19. The scripted player does not sidestep the shoulder check. Limit not changed. Left failing by Vi's decision, 22 Dec 2026: do not change the test. Slip during hard acceleration and turns is not in the test.
 - Camera choice: when the bull hides the player in a hold, a crane shot looks over its back. It stays on the tower side, so the lean keys stay true.
 
 ## Match rules and match interface (22 Dec 2026)
@@ -71,7 +71,7 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Round 2 repaired a side effect: the tactics had removed the advantage of a clever bull. A clever bull now follows habit less (`clever_habit`). Riders who switch sides counter a dull bull 35%, a clever bull 30%. Before the tactics the gap was about 10 points.
 - Tests: only `arena_match` let_go changed (it fixes the run tactic, because a bull may now drag for the open side). `bull_tactics` and `bull_engine` are the original tests and PASS: their failures were a game fault, the lost advantage of a clever bull.
 - Pinned rider: a knockdown counts as pinned when he has not walked 1 m since the last one. At the 2nd fall in a row the bull walks 4 m off, then attacks again. At the 4th he leaves (`left_zone`). 18 of 18 motionless corner bouts end, in 34 to 55 s. Numbers: `pinned` in `data/match_rules.json`.
-- Bout time: `bout_seconds` 180. At zero the bull wins with reason `time_up`, also during a hold. The top clock counts down, with a call at 30 s.
+- Bout time: `bout_seconds` 180. At zero the bull wins with reason `time_up`. If a grip is established at that moment, the hold finishes first and the clock shows LAST HOLD: a win rule wins for Veeran, a broken grip wins for the bull, letting go gives `time_up`. No new grip can start after the time. The top clock counts down, with a call at 30 s.
 - Ranked (`ArenaMatch.begin(..., true)`): R does nothing and the pause menu has no Restart. Leaving, or closing the window, gives one result: bull, reason `quit`. A crash or forced kill gives no result. The old path without ArenaMatch still restarts.
 - LATER, in polish: `horn_counters_hit` and `knockdowns` in the result, ropes and horn paint, calf nudge clip, snort and field sounds.
 - Rear hold: the body follows the solved hump. Max palm error 9 mm.

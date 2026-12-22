@@ -17,7 +17,7 @@ func run():
 		await balance(int(OS.get_environment("BALANCE")))
 		return
 	if OS.get_environment("CASE")=="":referee()
-	for c in ["grip_metres","grip_seconds","jumps","left_zone","left_zone_held","grip_broken","failed_counters","let_go","time_up","time_up_held"]:
+	for c in ["grip_metres","grip_seconds","jumps","left_zone","left_zone_held","grip_broken","failed_counters","let_go","time_up","last_hold_win","last_hold_break","last_hold_let_go"]:
 		if OS.get_environment("CASE") in ["",c]:await arena_case(c)
 	if OS.get_environment("CASE") in ["","pinned"]:await pinned_case()
 	if OS.get_environment("CASE") in ["","ranked"]:await ranked_case()
@@ -39,6 +39,9 @@ func referee():
 	r=MatchRules.new();r.grip_started();held(r,2,1.0);r.move_ended("buck",false);r.move_ended("rear",false);r.grip_started();check("failed counters stay after a new grip",r.failed_counters==2 and not r.over());r.move_ended("buck",false);check("3 failed counters lose",r.winner=="bull" and r.reason=="failed_counters")
 	r=MatchRules.new();r.grip_started();held(r,.5,1.0);r.grip_broken();check("a grip that never set is not a loss",not r.over());held(r,1.0,1.0);r.grip_broken();check("a broken set grip loses",r.reason=="grip_broken")
 	r=MatchRules.new();r.clock(179.9);check("179.9 s is not the end",not r.over());r.clock(.2);check("3 minutes end the bout for the bull",r.winner=="bull" and r.reason=="time_up")
+	r=MatchRules.new();r.grip_started();held(r,2,.1);r.clock(180.1,true);check("an established hold goes on after the time",r.last_hold and not r.over());held(r,29,.1);check("the last hold can win",r.winner=="veeran" and r.reason=="grip_seconds")
+	r=MatchRules.new();r.grip_started();held(r,2,.1);r.clock(180.1,true);r.grip_broken();check("a broken last hold loses",r.winner=="bull" and r.reason=="grip_broken")
+	r=MatchRules.new();r.grip_started();held(r,.5,.1);r.clock(180.1,true);check("a grip that never set does not go on",r.reason=="time_up")
 	r=MatchRules.new();r.left_zone();check("leaving the zone wins for the bull",r.winner=="bull" and r.reason=="left_zone");r.grip_started();held(r,40,1.0);check("the first decision stands",r.reason=="left_zone")
 
 # The real arena with the real bull. The case only steers the bull or the rider.
@@ -52,7 +55,8 @@ func arena_case(c:String):
 	var a=load("res://arena.tscn").instantiate();root.add_child(a)
 	await process_frame
 	a.ready_to_start=false;a.ai.rng.seed=5
-	var want:="left_zone" if c.begins_with("left_zone") else ("grip_metres" if c=="let_go" else ("time_up" if c=="time_up_held" else c))
+	var want:String="left_zone" if c.begins_with("left_zone") else ("grip_metres" if c=="let_go" else {"last_hold_win":"grip_metres","last_hold_break":"grip_broken","last_hold_let_go":"time_up"}.get(c,c))
+	var last_seen:=false
 	var t:=0.0;var named:=false;var placed:=false;var let:=false;var seen_escape:=false
 	while got.is_empty() and t<75.0:
 		await physics_frame
@@ -65,7 +69,7 @@ func arena_case(c:String):
 		if a.round_done():continue
 		if not placed and br.st not in ["emerge","brake"]:
 			placed=true
-			if c.begins_with("time_up"):a.rules.elapsed=a.rules.num("bout_seconds")-5.0
+			if c=="time_up" or c.begins_with("last_hold"):a.rules.elapsed=a.rules.num("bout_seconds")-5.0
 			br.b=Vector2(120,245);br.h=0.0;br.spd=0.0
 			if c=="left_zone":br.begin_escape()
 			else:
@@ -82,7 +86,15 @@ func arena_case(c:String):
 		a.touch.move=BroadcastCam.world_to_screen(br.threat_vec) if br.threat>0 else Vector2.ZERO
 		if br.ev_kind!="":a.taps=a.taps_per_move
 		match c:
-			"grip_metres","time_up_held":
+			"last_hold_win","last_hold_break","last_hold_let_go":
+				br.ev_gap=1.0;br.holding.now="run";br.holding.to_exit=false;br.holding.spell=99.0
+				# Hold the distance back until the time is up.
+				if not a.rules.last_hold:a.grip_from=br.b;a.rules.grip_metres=0.0
+				else:
+					last_seen=last_seen or "LAST HOLD" in a.hud.text
+					if c=="last_hold_break":a.stamina=0.0
+					if c=="last_hold_let_go":a.touch.grip=false;a.grip_grace=0.0;let=true
+			"grip_metres":
 				br.ev_gap=1.0
 			"grip_seconds":
 				br.b=Vector2(420,245);a.b=br.b;a.grip_from=br.b;br.spd=0.0;br.ev_gap=1.0;a.stamina=1.0
@@ -107,6 +119,7 @@ func arena_case(c:String):
 	var r:Dictionary=got[0] if got.size()>0 else {}
 	check(c+": ends by "+want,r.get("reason","")==want,"%.1f s %s"%[t,r])
 	if c=="let_go":check("let_go: the new grip started from zero",a.grips==2 or not is_instance_valid(a),str(r))
+	if c.begins_with("last_hold"):check(c+": the clock says LAST HOLD, one grip only",last_seen and (not is_instance_valid(a) or a.grips==1))
 	check(c+": right winner",r.get("winner","")==("bull" if want in ["left_zone","grip_broken","failed_counters","time_up"] else "veeran"))
 	check(c+": output has exactly the six fields",r.keys()==KEYS)
 	if c!="left_zone" and want in ["left_zone","grip_broken","failed_counters","time_up"]:check(c+": then the bull runs out",seen_escape)

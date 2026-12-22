@@ -1315,7 +1315,7 @@ func _physics_body(dt):
  match_time+=dt
  if refereed():
   var left=rules.time_left()
-  rules.clock(dt)
+  rules.clock(dt,caught)
   if left>30.0 and rules.time_left()<=30.0:announce("30 SECONDS","The bull wins when time runs out")
   # A held rider is thrown off below. Otherwise the bull simply runs out.
   if rules.reason=="time_up" and not caught and launch_t<=0:
@@ -1521,7 +1521,7 @@ func _physics_body(dt):
  else:
   prev_brain_survived=0
   in_zone=brain.catchable(p) and not down
-  if (grip or catch_buffer>0) and in_zone and dash<.12 and modes.drill not in ["sprint","care"]:
+  if (grip or catch_buffer>0) and in_zone and dash<.12 and not rules.over() and modes.drill not in ["sprint","care"]:
    recovering_step=false
    caught=true
    horn_tried=false
@@ -1990,7 +1990,7 @@ func draw_game(move):
  touch.dodge_ready=horn_open() if caught else cooldown<=0
  touch.queue_redraw()
  var clock_s=ceili(rules.time_left()) if refereed() else int(match_time)
- hud.text="● LIVE   %s    |    %s    |    %02d:%02d" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),clock_s/60,clock_s%60]
+ hud.text="● LIVE   %s    |    %s    |    %s" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),"LAST HOLD" if rules.last_hold else "%02d:%02d"%[clock_s/60,clock_s%60]]
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
