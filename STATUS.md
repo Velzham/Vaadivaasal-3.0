@@ -69,10 +69,13 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - New look approved: curly hair, red headband with tails, white vest, red shorts. It replaces the zebra bandana and black kit. Update the Art Bible only after Vi approves the mesh.
 - Upload permission: only the four cut-outs in `art/veeran_v2/refs/`, only to microsoft/TRELLIS.2 and trellis-community/TRELLIS. Maximum 3 generations. No payment, no accounts.
 - Generations: 2 of 3 used (22 Dec 2026). Daily limit reached. TRELLIS.2 is not available to free users. Files and review sheets: `art/veeran_v2/`.
-- Best: `gen1_front_back.glb`. Good body, clean arms and legs. The face is NOT good enough. WAITING for Vi.
-- Licence risk: three TRELLIS render tools are non-commercial only. See `docs/ASSET_LICENCES.md`.
-- Hands (after approval): MPFB hands. Confirm CC0 first, else stop. Join under the wristband. Painterly style. Test open hand, fist, hump grip.
-- After generation: STOP and show the mesh. After approval: about 30,000 triangles, 65 bones, scarf bones, rig checks.
+- DECISION (Vi): the game will earn money. Do not use the TRELLIS meshes or textures. No more generations.
+- Player v3: one MPFB body (CC0), `art/veeran_v3/`. Step 1 attempts: 2 of 2 used. WAITING for Vi. The old player stays in the game.
+- v3 facts: body is one connected mesh. Total 44,738 triangles (body 26,756, hair 14,082, other 3,900). Target is about 30,000. No rig yet.
+- v3 faults: hair looks teal in arena light and is too wide and flat; jaw is wider and nose longer than the reference; arms and legs have less muscle; ribs flare above the waist.
+- Review sheets: `art/veeran_v3/review/`. Tool: `tools/capture_candidate.gd`.
+- The front cut-out is repaired (`art/veeran_v2/front.py`). The three-quarter cut-out `q.png` has the same straight-cut fault: PENDING.
+- Step 2 (only after approval): vest, shorts, wristband, scarf tails, 65 bones, rig checks, extreme poses, open hand, fist, hump grip. Then update the Art Bible.
 
 ## Tests after step 2
 - `tests/full_loop.gd`: PASS (drills, catcher bout, market, owner bout, relaunch). `STAGE` picks one part.

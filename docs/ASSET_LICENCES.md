@@ -123,3 +123,24 @@ OPEN RISK: the last three licences limit how the software is used. They do not
 state clearly what applies to a mesh or texture made with it. This is not legal
 advice. Get a decision before a commercial release. The texture has the largest
 exposure, because the Gaussian renderer and nvdiffrast bake it.
+
+DECISION (Vi, 22 Dec 2026): the game will earn money. The two TRELLIS meshes and
+their textures are REJECTED for the game. No more TRELLIS generations.
+
+## New player Veeran v3 — MPFB body — added 22 Dec 2026
+
+Status: CANDIDATE. Not in the game. Vi has not approved the mesh.
+
+| Part | Source | Licence |
+|---|---|---|
+| Head, body, hands, feet (one mesh) and its UV map | MPFB 2.0.18 base mesh | CC0 1.0 |
+| Shape changes | MPFB core targets | CC0 1.0 |
+| Pose of arms and legs (build only) | MPFB core rig `game_engine` | CC0 1.0 |
+| Eyes, brows, hair, headband | made for this project, `art/veeran_v3/build.py` | own work |
+| All textures | made for this project, `art/veeran_v3/paint.py` | own work |
+
+- Licence source: https://github.com/makehumancommunity/mpfb2, `LICENSE.md`, read 22 Dec 2026.
+  It makes no claim on output and permits commercial use.
+- The MPFB program code is GPLv3. It is a build tool only. It is not in the game.
+- No MPFB skins, clothes, hair or community assets are used. No TRELLIS mesh or texture is used.
+- The reference images of Vi gave measurements only. No image pixels are in the textures.
