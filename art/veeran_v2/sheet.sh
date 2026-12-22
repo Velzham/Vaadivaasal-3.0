@@ -1,0 +1,5 @@
+n=$1; for v in front side back q; do magick ../../../../../../../Volumes/ViKiSSD/VELAPPS/VaadiVaasal-3.0/art/veeran_v2/refs/$v.png -background '#5577aa' -flatten -resize 480x720 out/r_$v.png 2>/dev/null || magick /Volumes/ViKiSSD/VELAPPS/VaadiVaasal-3.0/art/veeran_v2/refs/$v.png -background '#5577aa' -flatten -resize 480x720 out/r_$v.png; done
+R=/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-3.0/art/veeran_v2/refs
+magick $R/front.png -background '#5577aa' -flatten -crop 300x300+375+25 +repage -resize 480x480 out/r_face.png; magick $R/q.png -background '#5577aa' -flatten -crop 300x300+370+25 +repage -resize 480x480 out/r_faceq.png; magick $R/side.png -background '#5577aa' -flatten -crop 300x300+355+25 +repage -resize 480x480 out/r_faces.png
+montage out/r_{front,side,back,q}.png out/${n}_{front,side,back,q}t.png out/${n}_{front,side,back,q}g.png -tile 4x -geometry 420x630+3+3 out/A.png
+montage out/r_{face,faceq,faces}.png out/${n}_{face,faceq,faces}t.png out/${n}_{face,faceq,faces}g.png -tile 3x -geometry 520x520+3+3 out/B.png

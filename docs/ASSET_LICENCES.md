@@ -91,3 +91,35 @@ Copied to `art/veeran-upload-source.glb`; fine-tuned candidate
 arena: outfit diverges from art-bible reference (black tank/zebra
 headband) and armpit webbing remains in deformation; current Veeran
 kept as fallback pending Vi verdict.
+
+## New player Veeran v2 — TRELLIS on Hugging Face — added 22 Dec 2026
+
+Status: CANDIDATE. Not in the game. Vi has not approved the mesh.
+
+- Source images: four Veeran views supplied by Vi. Only the cut-outs in
+  `art/veeran_v2/refs/` were uploaded, with Vi's approval.
+- Service: Hugging Face Space `trellis-community/TRELLIS` (Space licence MIT),
+  anonymous, no payment, no account. 22 Dec 2026.
+- `microsoft/TRELLIS.2` received the front view only. It refused the job
+  (GPU time above the free limit). It made no mesh.
+- Results, seed 7: `gen1_front_back.glb` (front and back views, 11,507 tris) and
+  `gen2_front.glb` (front view, 11,526 tris). A third job was refused: daily limit.
+  That job also uploaded the side view. The three-quarter view was not uploaded.
+
+Licences read from the source repositories on 22 Dec 2026:
+
+| Tool | Use | Licence |
+|---|---|---|
+| TRELLIS code and `TRELLIS-image-large` model | generation | MIT |
+| FlexiCubes (modified) | mesh extraction | Apache 2.0 |
+| DINOv2 | image features | Apache 2.0 |
+| spconv | sparse network | Apache 2.0 |
+| rembg | background removal (images already had alpha) | MIT |
+| nvdiffrast | rendering, texture bake | NVIDIA Source Code License: **non-commercial use only** |
+| diff-gaussian-rasterization (Inria / MPII) | texture bake, preview | Gaussian-Splatting License: **non-commercial use only** |
+| diffoctreerast | octree renderer, part of TRELLIS | derived from the Inria code: **non-commercial use only** |
+
+OPEN RISK: the last three licences limit how the software is used. They do not
+state clearly what applies to a mesh or texture made with it. This is not legal
+advice. Get a decision before a commercial release. The texture has the largest
+exposure, because the Gaussian renderer and nvdiffrast bake it.
