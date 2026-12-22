@@ -14,8 +14,14 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - [ ] 3 Natural movement: IN PROGRESS. Catch, visibility, bull and player done. Vi's visual verdict pending
 - [ ] 4 Sandai prices
 - [ ] 5 Remaining placeholders
-- [ ] 6 Mac build
+- [x] 6 Mac build: `build/VaadiVaasal.app` on `integration/mac-build`
 - [ ] 7 Bull texture and player face attempts (separate commits, not default)
+
+## Mac build (22 Dec 2026, `integration/mac-build`)
+- Base: `6292a46`. 40 headless tests PASS, including `bull_pacing` calm. Loop and relaunch PASS.
+- Export from a clean copy of the commit: no missing texture or model. Preset `macOS`, ad-hoc signed, not notarised.
+- One ranked bout played to the result screen in a test copy of the export with a scripted player. No human has played the build.
+- Bull move 1: bones match 62/62; needs ear_R check, travel path reader, and links to bull decisions and catch.
 
 ## Placeholders, stubs and dead buttons (audit at `1b693e0`)
 | # | Where | Problem | State |
@@ -36,7 +42,7 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 | 14 | Settings | Music, sound, haptics, quality and language are text only. Palette is not saved | DONE |
 | 15 | Next day | Not reachable. Energy could never refill | DONE |
 | 16 | How to Play | Baked button in splash art, no screen | DONE |
-| 17 | Export | No macOS preset | OPEN |
+| 17 | Export | No macOS preset | DONE |
 | 18 | Background music | MISSING SOUND. Placeholder drone buzzed (147/220/294 Hz, 4 s loop). Silenced | OPEN |
 
 ## Movement step (started 22 Dec 2026)
