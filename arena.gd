@@ -894,6 +894,7 @@ func _ready():
  man_motion=motion_tree(veeran,{"loco":"Idle","sneak":"Walk","brace":"Crouch_Idle","dodge":"Roll","hold":"Push","celebrate":"Dance","fall":"Death01","getup":"GetUp","jump":"Jump_Start"})
  veeran.rotation.y=-PI/2
  skin_fix()
+ PlayerV3.arena_lift(veeran)
  make_ik()
  flight=preload("res://rider_flight.gd").new(veeran)
  make_dust()
@@ -1018,6 +1019,10 @@ func place_grip():
  hand_ik.side=side
  var rear=hump*Vector3(.045*side,.176,-.084)
  var front=hump*Vector3(.048*side,.208,.031)
+ if hand_ik.hug:
+  # Behind and in front of the hump, on its middle line.
+  rear=hump*Vector3(.0,.055,-.180)
+  front=hump*Vector3(.0,.065,.222)
  var horn=frame*bull_skel.get_bone_global_pose(horn_bone)*horn_local
  hand_ik.near_hand=hand_pick
  hand_ik.along=hvw
@@ -1027,6 +1032,9 @@ func place_grip():
  var outward=Vector3(-hvw.z,0,hvw.x)*side
  var depth=clampf(rear.y-1.55,0,.30)
  hand_ik.shift=(outward*(.075+depth*.36)-Vector3.UP*depth)*(1.0-horn_weight)
+ if hand_ik.hug:
+  hand_ik.shift=Vector3.ZERO
+  outward=Vector3.ZERO
  hand_mark[hand_pick].global_position=rear.lerp(brace,horn_weight)+hand_ik.shift
  # The hump is wider at the front, so the front hand sits further out.
  hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+hand_ik.shift+Vector3.UP*.095*sin(PI*horn_weight)+outward*.04*(1.0-horn_weight)
@@ -1055,7 +1063,7 @@ func horn_tick(dt:float,move:Vector2,pressed:bool):
    horn_miss=.46
    horn_counters_missed+=1
    stamina-=.12
- horn_weight=smoothstep(0,1,clampf(minf(.93-horn_left,horn_left)/.19,0,1))
+ horn_weight=smoothstep(0,1,clampf(minf(.93-horn_left,horn_left)/.27,0,1))
 
 func skin_fix():
  # Stylised animated-film reskin (docs/ART_BIBLE.md, docs/RIG_AUDIT.md):

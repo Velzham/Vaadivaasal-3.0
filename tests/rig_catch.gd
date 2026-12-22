@@ -11,9 +11,11 @@ var palm:=0.0
 var elbow:=Vector2(180,0)
 var wrist:=0.0
 var facing:=1.0
+var hips:=Vector2(9,0)
+var knee:=Vector2(180,0)
 var settled:=-1
 var cam:Camera3D
-var shots:={60:"grip",70:"hands",112:"shake",160:"twist"}
+var shots:={56:"far",60:"grip",70:"hands",80:"front",112:"shake",160:"twist"}
 func _initialize():
 	a=load("res://arena.tscn").instantiate();root.add_child(a)
 func _process(_dt):
@@ -32,7 +34,7 @@ func _process(_dt):
 		still(shots[frame])
 	if frame==190:
 		var ok:bool=count>200 and palm<.02 and elbow.x>15 and elbow.y<145 and wrist<60 and facing>.3
-		print("CATCH side ",side," samples ",count,", palm error ",snapped(palm,.0001)," m, elbow ",elbow,", wrist ",snapped(wrist,.1),", palm to bull ",snapped(facing,.01));print("RESULT ","PASS" if ok else "FAIL");quit(0 if ok else 1)
+		print("CATCH side ",side," samples ",count,", palm error ",snapped(palm,.0001)," m, elbow ",elbow,", wrist ",snapped(wrist,.1),", palm to hump ",snapped(facing,.01),", hip height ",hips.snapped(Vector2.ONE*.01),", knee bend ",knee.snapped(Vector2.ONE));print("RESULT ","PASS" if ok else "FAIL");quit(0 if ok else 1)
 	return false
 func still(n:String):
 	# A covered window does not draw by itself.
@@ -45,6 +47,8 @@ func view():
 	cam.current=true
 	var sk:Skeleton3D=a.bull_skel;var h:Vector3=sk.global_transform*sk.get_bone_global_pose(a.hump_bone).origin;var d:Vector3=a.veeran.global_position-h;d.y=0;d=d.normalized()
 	var w:=d*1.5+d.cross(Vector3.UP)*2.3*side;cam.global_position=h+w+Vector3(0,.95,0);cam.look_at(h+d*.35+Vector3(0,-.4,0))
+	if frame<58:cam.global_position=h-d*1.6+Vector3(0,1.3,0)+d.cross(Vector3.UP)*side*.5;cam.look_at(h+Vector3(0,.0,0))
+	if frame in range(72,84):cam.global_position=h+d*1.0-d.cross(Vector3.UP)*side*3.0+Vector3(0,-.2,0);cam.look_at(h+d*.45+Vector3(0,-.6,0))
 	if frame in range(63,72):cam.global_position=h+d*.75+d.cross(Vector3.UP)*1.15*side+Vector3(0,.35,0);cam.look_at(h+d*.12+Vector3(0,.02,0))
 func measure():
 	if not a.caught or a.grip_w<.999:return
@@ -52,11 +56,17 @@ func measure():
 	if settled<0:settled=frame
 	if frame<settled+6:return
 	var sk:Skeleton3D=a.hand_ik.get_skeleton()
+	if a.brain.ev_kind=="":
+		var hy:float=(sk.global_transform*sk.get_bone_global_pose(sk.find_bone("pelvis")).origin).y;hips=Vector2(minf(hips.x,hy),maxf(hips.y,hy))
+		for z in ["_l","_r"]:
+			var o:=[];for q in ["thigh","calf","foot"]:o.append(sk.get_bone_global_pose(sk.find_bone(q+z)).origin)
+			var bend:=rad_to_deg((o[1]-o[0]).angle_to(o[2]-o[1]));knee=Vector2(minf(knee.x,bend),maxf(knee.y,bend))
 	for arm in a.hand_ik.arms:
 		var s:=sk.get_bone_global_pose(arm.a).origin;var e:=sk.get_bone_global_pose(arm.b).origin;var h:=sk.get_bone_global_pose(arm.c).origin
 		palm=maxf(palm,(sk.global_transform*(sk.get_bone_global_pose(arm.c)*arm.palm)).distance_to(arm.t.global_position));var b:=rad_to_deg((e-s).angle_to(h-e));elbow=Vector2(minf(elbow.x,b),maxf(elbow.y,b))
-		# New hand: the back of the hand must point away from the bull.
+		# Hug: the back of each hand must point away from the hump.
 		if arm.palm!=Vector3.ZERO:
 			var back:Vector3=(sk.global_basis*(sk.get_bone_global_pose(arm.c).basis.orthonormalized()*arm.wrist_rest.orthonormalized().inverse())*Vector3(1.0 if arm.suffix=="_l" else -1.0,0,0)).normalized()
-			facing=minf(facing,back.dot(Vector3(-a.hand_ik.along.z,0,a.hand_ik.along.x)*a.hand_ik.side))
+			var out_dir:Vector3=(sk.global_transform*(sk.get_bone_global_pose(arm.c)*arm.palm)-(a.hand_ik.hump*Vector3(0,0,.03)));out_dir.y=0
+			facing=minf(facing,back.dot(out_dir.normalized()))
 		wrist=maxf(wrist,rad_to_deg((h-e).angle_to(a.hand_ik.knuckle(sk,arm)-h)));count+=1

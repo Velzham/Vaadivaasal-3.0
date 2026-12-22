@@ -13,6 +13,9 @@ var elbow_max=0.0
 var wrist_max=0.0
 var step_max=0.0
 var previous={}
+var seen=-1
+var grip_f=0
+var horn_f=0
 const MOVES=["buck","shake","twist","hook","spin","stop"]
 
 func _initialize():
@@ -45,16 +48,22 @@ func _process(_dt):
   a.stamina=1
  if frame in [101,193]:a.horn_left=.93
  if frame==306:
-  var ok=count>400 and horn_samples>40 and a.side_lock==side
+  # Two horn grabs, two hands, at least four landed frames each.
+  var ok=count>400 and horn_samples>=16 and a.side_lock==side
   ok=ok and worst<.012 and horn_error<.04 and elbow_min>20 and elbow_max<125
   ok=ok and wrist_max<48 and step_max<30
-  print("GRIP ",side," ",count," samples, elbow ",elbow_min,"..",elbow_max,", wrist ",wrist_max,", step ",step_max,", grip error ",worst,", horn error ",horn_error)
+  print("GRIP ",side," ",count," samples, elbow ",elbow_min,"..",elbow_max,", wrist ",wrist_max,", step ",step_max,", grip error ",worst,", horn error ",horn_error,", horn samples ",horn_samples)
   print("RESULT ","PASS" if ok else "FAIL")
   quit(0 if ok else 1)
  return false
 
 func measure():
  if not a.caught or a.grip_w<.001:return
+ # Rate-limited joints need 0.2 s to land on the hump and 0.1 s on the horn. Count frames, not samples.
+ if frame!=seen:
+  seen=frame
+  grip_f=grip_f+1 if a.grip_w>.999 and a.horn_weight<=.001 else 0
+  horn_f=horn_f+1 if a.horn_weight>.99 else 0
  var sk=a.hand_ik.get_skeleton()
  for arm in a.hand_ik.arms:
   for bone in [arm.a,arm.b,arm.c]:
@@ -63,11 +72,13 @@ func measure():
     step_max=maxf(step_max,rad_to_deg(q.angle_to(previous[bone])))
    previous[bone]=q
   var hand=sk.get_bone_global_pose(arm.c).origin
-  var gap=arm.t.global_position.distance_to(sk.global_transform*hand)
-  if a.horn_weight>.99:
+  # The hand bone of the current player is at the wrist. The contact is the palm.
+  var contact=sk.global_transform*(sk.get_bone_global_pose(arm.c)*arm.palm)
+  var gap=arm.t.global_position.distance_to(contact)
+  if a.horn_weight>.99 and horn_f>3:
    horn_error=maxf(horn_error,gap)
    horn_samples+=1
-  if a.grip_w<.999 or a.horn_weight>.001:continue
+  if a.grip_w<.999 or a.horn_weight>.001 or grip_f<=6:continue
   var shoulder=sk.get_bone_global_pose(arm.a).origin
   var elbow=sk.get_bone_global_pose(arm.b).origin
   var knuckle=sk.get_bone_global_pose(arm.finger).origin

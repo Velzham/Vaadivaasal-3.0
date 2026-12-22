@@ -38,6 +38,15 @@ func run():
 	s.p=s.b+Vector3(.6,0,0)
 	for i in 600:rig.update(1.0/120.0,s)
 	check("hold is the tightest shot",rig.fov<tight,"%.1f"%rig.fov)
+	# The bull must not hide the player in the hold, and the lean keys must stay true.
+	for w in [Vector3(-.7,0,0),Vector3(-.5,0,.5),Vector3(-.5,0,-.5)]:
+		s.p=s.b+w
+		rig.update(1.0/120.0,s)
+		var l=cam.global_transform.affine_inverse()*(s.p+Vector3.UP)
+		check("crane shot shows the far-side player "+str(w),rig.shot=="crane" and absf(l.x/-l.z)<.3 and cam.position.y>5 and cam.global_transform.basis.x.dot(Vector3(0,0,-1))>.9,rig.shot)
+	s.p=s.b+Vector3(.6,0,0)
+	rig.update(1.0/120.0,s)
+	check("near-side hold keeps the tower",rig.shot=="hold",rig.shot)
 	# Both actors stay in frame in every shot except an escape.
 	var asp=16.0/9.0
 	var worst=0.0

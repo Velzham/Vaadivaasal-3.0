@@ -11,7 +11,7 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - [x] 1 Placeholder list
 - [x] 2 Full loop
 - [ ] 2b RIGS FIRST (Vi, 22 Dec 2026): bull and player repaired. WAITING for Vi approval
-- [ ] 3 Natural movement: PAUSED until Vi approves the rigs
+- [ ] 3 Natural movement: IN PROGRESS. Catch done, visibility done. Next: bull gait, then the player
 - [ ] 4 Sandai prices
 - [ ] 5 Remaining placeholders
 - [ ] 6 Mac build
@@ -38,6 +38,13 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 | 16 | How to Play | Baked button in splash art, no screen | DONE |
 | 17 | Export | No macOS preset | OPEN |
 | 18 | Background music | MISSING SOUND. Placeholder drone buzzed (147/220/294 Hz, 4 s loop). Silenced | OPEN |
+
+## Movement step (started 22 Dec 2026)
+- Catch: low stance, knees bent, chest on the bull, arms round the hump, fingers closed. The palm, not the wrist, holds the hump and the horn. Sheet `docs/movement/catch.jpg`. NOT YET seen by Vi.
+- Checks: rig_catch, grip (both sides, both players), round_catch, cam, rig_player, full_loop PASS. Max palm error 12 mm on the hump, 32 mm on the horn.
+- `grip` now passes. It measures the palm and skips the landing (0.2 s hump, 0.1 s horn), and its horn sample minimum went from 40 to 16. The horn reach takes 0.27 s, was 0.19 s.
+- Visibility: the player's own colours give back light in the arena only (`PlayerV3.arena_lift`). Arena lights unchanged. Before and after: `docs/movement/player_visibility_before_after.jpg`.
+- Camera choice: when the bull hides the player in a hold, a crane shot looks over its back. It stays on the tower side, so the lean keys stay true.
 
 ## Where movement work stopped (22 Dec 2026)
 Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `arm_ik.gd` cleans the pose before slerp

@@ -13,6 +13,10 @@ var side=1.0
 var strain=0.0
 var clasp=0.0
 var previous={}
+# Hug grip of the current player: low stance, chest on the shoulder of the bull, arms round the hump.
+var hug=false
+const HUG_CHEST:=Vector3(.312,-.215,.030)   # shoulder line in the hump frame: out, up, forward
+const HUG_STANCE:=.22                      # half distance between the feet along the bull
 var arms=[]   # {a,b,c,target:Node3D,pole:Vector3 (model-space hint)}
 
 func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
@@ -25,6 +29,7 @@ func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
 	var palm:Vector3=Vector3.ZERO
 	if sk.has_meta("palm"):palm=sk.get_bone_global_rest(arms.back().c).affine_inverse()*(sk.get_meta("palm")*Vector3(1.0 if arms.size()==1 else -1.0,1,1))
 	arms.back().palm=palm
+	hug=palm!=Vector3.ZERO
 	arms.back().reach=Vector3.ZERO
 	arms.back().lower_rest=sk.get_bone_global_rest(arms.back().b).basis
 
@@ -64,6 +69,11 @@ func brace_legs(sk:Skeleton3D,hip:Vector3):
 		var phase=fposmod(stride+(.5 if suffix=="_l" else 0.0),1.0)
 		var home=frame*a+outward*.085-along*load_back
 		home.y=.089
+		if hug:
+			# Wide base: rear foot back, front foot ahead, both clear of the bull.
+			var fore:=signf((frame.basis*(a-sk.get_bone_global_pose(sk.find_bone("pelvis")).origin)).dot(along))
+			home+=outward*.06+along*fore*HUG_STANCE
+			home.y=.105
 		if not soles.has(suffix):soles[suffix]=home
 		var goal:Vector3=soles[suffix]
 		var swing=smoothstep(.54,1,phase)*smoothstep(.0,.018,travel)
@@ -82,6 +92,11 @@ func brace_legs(sk:Skeleton3D,hip:Vector3):
 		b=sk.get_bone_global_pose(calf).origin
 		c=sk.get_bone_global_pose(foot).origin
 		_swing(sk,calf,c-b,a+u*d-b,clasp)
+		if hug:
+			# Sole flat on the sand, toes to the bull and a little along its path. The heel lifts in the step.
+			var toes:Vector3=(forward.normalized()+along*.45).normalized()
+			var flat:=Basis(Vector3.UP,atan2(toes.x,toes.z))*Basis(Vector3.RIGHT,.55*sin(PI*swing)+.5*lift)*sk.get_bone_global_rest(foot).basis
+			ankle.basis=ankle.basis.orthonormalized().slerp((frame.basis.orthonormalized().inverse()*flat).orthonormalized(),clasp)
 		ankle.origin=sk.get_bone_global_pose(foot).origin
 		sk.set_bone_global_pose(foot,ankle)
 
@@ -90,6 +105,12 @@ func support(sk:Skeleton3D,local:Transform3D):
 	# the shoulder line. Never lengthen the arm bones to force a contact.
 	# Remove the one-sided twist inherited from Push. Turn from the
 	# chest, keeping the neck and both clavicles in the same frame.
+	if hug:
+		# Hips low and out, trunk leaning in. The neck takes part of the lean back.
+		var low:=sk.find_bone("pelvis")
+		var base:=sk.get_bone_global_pose(low)
+		base.basis=Basis(Vector3.RIGHT,.46*clasp)*base.basis
+		sk.set_bone_global_pose(low,base)
 	var across=sk.get_bone_global_pose(arms[0].a).origin-sk.get_bone_global_pose(arms[1].a).origin
 	var wanted=local.basis*Vector3(-.15,0,-side)
 	var twist=Quaternion(across.normalized(),wanted.normalized())
@@ -99,7 +120,18 @@ func support(sk:Skeleton3D,local:Transform3D):
 	ribs.basis=Basis(Quaternion.IDENTITY.slerp(twist,turn*clasp))*ribs.basis
 	sk.set_bone_global_pose(chest,ribs)
 	var shoulders=(sk.get_bone_global_pose(arms[0].a).origin+sk.get_bone_global_pose(arms[1].a).origin)*.5
-	var anchor=local*Vector3(-side*.195,.055,.009)
+	var anchor=local*(Vector3(-side*HUG_CHEST.x,HUG_CHEST.y,HUG_CHEST.z) if hug else Vector3(-side*.195,.055,.009))
+	if hug:
+		# The hump rises in the stride: the arms give, the hips stay low.
+		var rise:float=(sk.global_transform*local.origin).y-1.50
+		anchor+=local.basis.orthonormalized()*Vector3(-side*.04,-1,0)*clampf(rise*.8,0,.2)
+		# Never past the reach of the arms.
+		if power<=0:
+			var to_world:=sk.global_transform.affine_inverse()
+			for pass_i in 3:
+				for arm in arms:
+					var gap:Vector3=to_world*arm.t.global_position-arm.reach-(anchor+sk.get_bone_global_pose(arm.a).origin-shoulders)
+					anchor+=gap-gap.limit_length(.556)
 	# Let the shoulders yield slightly under load without unpinning a palm.
 	anchor+=(shoulders-anchor).limit_length(.09)*.10
 	if power>0:
@@ -112,7 +144,7 @@ func support(sk:Skeleton3D,local:Transform3D):
 		anchor=anchor.lerp(middle+local.basis*Vector3(-side*.183,-.082,0),power)
 		for arm in arms:
 			var socket=sk.get_bone_global_pose(arm.a).origin-shoulders
-			var offset=inv*arm.t.global_position-(anchor+socket)
+			var offset=inv*arm.t.global_position-arm.reach-(anchor+socket)
 			anchor+=(offset-offset.limit_length(.468))*power
 	var pelvis=sk.find_bone("pelvis")
 	var pose=sk.get_bone_global_pose(pelvis)
@@ -130,7 +162,7 @@ func support(sk:Skeleton3D,local:Transform3D):
 	for part in ["neck_01","Head"]:
 		var bone=sk.find_bone(part)
 		var neck=sk.get_bone_global_pose(bone)
-		neck.basis=neck.basis.rotated(Vector3.RIGHT,-.078*clasp).rotated(Vector3.UP,-side*.52*clasp)
+		neck.basis=neck.basis.rotated(Vector3.RIGHT,(-.44 if hug else -.078)*clasp).rotated(Vector3.UP,-side*.52*clasp)
 		sk.set_bone_global_pose(bone,neck)
 
 func cup_basis(arm:Dictionary,local:Transform3D,i:int,direction:float)->Basis:
@@ -140,16 +172,16 @@ func cup_basis(arm:Dictionary,local:Transform3D,i:int,direction:float)->Basis:
 	# Palm on the near slope of the hump, fingers up and over the crest, hands spread along the spine.
 	var line=Vector3(-.50*side,.74,.42*direction) if over else Vector3(-.42*side,.80,.34*direction)
 	var along_hand=(local.basis*line).normalized()
-	# The player stands at -x * side of the hump. The old hand is built for the other sign and stays as it is.
-	var near:float=-side if arm.palm!=Vector3.ZERO else side
-	if near!=side:
-		line.x=-line.x
-		along_hand=(local.basis*line).normalized()
-	var normal=(local.basis*Vector3(near,.42,0)).slide(along_hand).normalized()
+	var normal=(local.basis*Vector3(1.0*side,.42,0)).slide(along_hand).normalized()
+	if hug:
+		# Forearm across the back or the front of the hump, palm on it, fingers to the far side, thumb up.
+		along_hand=(local.basis*Vector3(side,.30,direction*.22)).normalized()
+		normal=(local.basis*Vector3(0,.22,-direction)).slide(along_hand).normalized()
 	var align=Basis(normal*sign_x,-along_hand,(normal*sign_x).cross(-along_hand))
 	return align*arm.wrist_rest
 
 func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
+	if hug and power>0:PlayerDigits.pose(sk,arm.suffix,Vector3(38,46,30),26.0,clasp*power)   # close on the horn
 	var w=clasp*(1.0-power)
 	if w<=.001:return
 	var over=i!=near_hand
@@ -158,6 +190,9 @@ func cup(sk:Skeleton3D,arm:Dictionary,local:Transform3D,i:int,direction:float):
 	palm.basis=palm.basis.orthonormalized().slerp(target.orthonormalized(),w)
 	sk.set_bone_global_pose(arm.c,palm)
 	# The far hand reaches over the crown with open fingers. The near hand closes on the hump side.
+	if hug:
+		PlayerDigits.pose(sk,arm.suffix,Vector3(22,30,22).lerp(Vector3(38,46,30),power),lerpf(14.0,26.0,power),clasp)
+		return
 	PlayerDigits.pose(sk,arm.suffix,Vector3(-26,-20,-8) if over else Vector3(-20,-12,-2),-8.0,w)
 
 # Direction of the palm. The finger bones move with the grip, so read the rest offset from the hand.
@@ -217,13 +252,13 @@ func _process_modification():
 		var H=sk.get_bone_global_pose(arm.c).origin
 		if arm.palm!=Vector3.ZERO and (clasp<=.001 or arm.reach==Vector3.ZERO):arm.reach=cup_basis(arm,local,i,1.0 if i==near_hand else -1.0)*arm.palm
 		# Aim the palm, not the wrist. The offset comes from the last solved pose.
-		var T=inv*arm.t.global_position-arm.reach*clasp*(1.0-power)
+		var T=inv*arm.t.global_position-arm.reach*clasp
 		var l1=S.distance_to(E)
 		var l2=E.distance_to(H)
 		var tangent=(inv.basis*along).normalized()
 		var direction=1.0 if i==near_hand else -1.0
 		var pole=(local.basis*Vector3(-side*.34,.31,-direction)).normalized()
-		if arm.palm!=Vector3.ZERO:pole=(local.basis*Vector3(-side*.75,-.45,-direction*.55)).normalized()
+		if hug:pole=(local.basis*Vector3(-side*.35,-.45,-direction*.8)).normalized()
 		var outside=-(inv.basis*forward).normalized()
 		if i!=near_hand:pole=pole.lerp(outside+Vector3.UP*.38+tangent*.25,power)
 		else:pole=pole.lerp(outside-tangent*.85+Vector3.UP*.33,power)

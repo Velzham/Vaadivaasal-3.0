@@ -12,6 +12,10 @@ const TOWER=Vector3(23.5,9.5,0.0)   # on the lane axis beyond the exit, straight
 const FOV_WIDE=58.0
 const FOV_MED=30.0
 const FOV_TIGHT=16.0
+# The hold, when the bull stands between the tower and the player: a crane shot
+# over the bull's back. It stays on the tower side, so the lean keys stay true.
+const CRANE=Vector3(2.6,6.4,0.0)
+const CRANE_FOV=40.0
 const CUT_DIST=11.0       # iso camera distance from the action
 const CUT_HEIGHT=4.2
 
@@ -21,6 +25,7 @@ var fov=FOV_WIDE
 var punch=0.0            # extra zoom-in impulse, decays
 var shake=0.0
 var cut_t=0.0
+var crane=false
 var cut_pos=Vector3.ZERO
 var cut_look=Vector3.ZERO
 var cut_fov=34.0
@@ -188,12 +193,31 @@ func update(dt:float,s:Dictionary):
 		cam.look_at(cut_look)
 		cam.fov=minf(maxf(required,cut_fov-punch*.5),85.0)
 		shot="iso"
+	elif over_the_back(s):
+		var mid=(s.b+s.p)*.5+Vector3(0,.9,0)
+		cam.position=mid+CRANE+Vector3(0,.12*sin(clock*.9),0)
+		cam.look_at(mid)
+		cam.fov=CRANE_FOV-punch*.5
+		shot="crane"
 	else:
 		cam.position=TOWER
 		cam.look_at(look)
 		cam.fov=clampf(fov-punch,minf(safe,75.0),75.0)
 	cam.rotate_object_local(Vector3.RIGHT,jitter.y)
 	cam.rotate_object_local(Vector3.UP,jitter.x)
+
+# True while the bull hides the held player from the tower. Two limits stop flicker.
+func over_the_back(s:Dictionary)->bool:
+	if not s.caught:
+		crane=false
+		return false
+	var away:Vector3=s.p-s.b
+	away.y=0
+	var to_tower:Vector3=TOWER-s.b
+	to_tower.y=0
+	var facing=away.normalized().dot(to_tower.normalized())
+	crane=facing<(.35 if crane else .05)
+	return crane
 
 var flight_fov=55.0
 func flight_angle(flight,hv:Vector3):

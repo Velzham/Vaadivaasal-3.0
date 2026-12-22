@@ -42,3 +42,23 @@ static func dress(root:Node3D)->bool:
 		spring.set_drag(i,.32)
 		spring.set_gravity(i,.18)
 	return true
+
+# The tower camera looks into the sun, so the player shows it the shaded side.
+# The player's own colours give back a part of the light. The arena lights do not change.
+const LIFT:={"Vest":.48,"Cloth":.75,"Shorts":.55,"Skin":.26,"SkinHead":.30,"Hair":.10}
+static func arena_lift(root:Node3D)->void:
+	if not root.has_meta("vv_v3"):return
+	for m in root.find_children("*","MeshInstance3D",true,false):
+		for i in m.mesh.get_surface_count():
+			var k:=m.mesh.surface_get_material(i) as StandardMaterial3D
+			if k==null or not LIFT.has(k.resource_name):continue
+			var lit:=k.duplicate() as StandardMaterial3D
+			lit.emission_enabled=true
+			lit.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
+			lit.emission=k.albedo_color
+			lit.emission_texture=k.albedo_texture
+			lit.emission_energy_multiplier=LIFT[k.resource_name]
+			lit.rim_enabled=true
+			lit.rim=.55
+			lit.rim_tint=.35
+			m.set_surface_override_material(i,lit)
