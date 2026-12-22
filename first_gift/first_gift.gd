@@ -28,6 +28,11 @@ var retreat := 0.0
 var snort := AudioStreamPlayer3D.new()
 var next_clue := 4.2
 var ring := false
+var idle := 0.0
+var prompt := Label.new()
+var walk_finger := -1
+var walk_origin := Vector2.ZERO
+var drag_walk := Vector2.ZERO
 var speed := 0.0
 
 func _ready() -> void:
@@ -77,6 +82,18 @@ func _ready() -> void:
 	meter.show_percentage = false
 	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meter.visible = false
+	prompt.text = "அருகில் சென்று அழுத்திப் பிடிக்கவும்"
+	var tamil := SystemFont.new()
+	tamil.font_names = PackedStringArray(["Tamil Sangam MN", "Noto Sans Tamil"])
+	prompt.add_theme_font_override("font", tamil)
+	prompt.add_theme_font_size_override("font_size", 23)
+	prompt.add_theme_constant_override("outline_size", 5)
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(prompt)
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	prompt.position.y -= 92
+	prompt.hide()
 	eyelids.color = Color.BLACK
 	eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(eyelids)
@@ -104,6 +121,8 @@ func tree_at(base: Vector3, banyan: bool) -> void:
 			shape(self, base + rim + Vector3.UP * 2, Vector3(0.16, 4, 0.16), "826346", true)
 
 func _unhandled_input(event: InputEvent) -> void:
+	idle = 0
+	prompt.hide()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed and (name_entry != null and name_entry.has_focus()):
 			name_entry.release_focus()
@@ -118,12 +137,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventScreenTouch:
-		if event.pressed and finger == -1:
+		if event.pressed and event.position.x < get_viewport().get_visible_rect().size.x * 0.28 and walk_finger == -1:
+			walk_finger = event.index
+			walk_origin = event.position
+		elif not event.pressed and event.index == walk_finger:
+			walk_finger = -1
+			drag_walk = Vector2.ZERO
+		elif event.pressed and finger == -1:
 			finger = event.index
 			reach(true)
 		elif not event.pressed and event.index == finger:
 			finger = -1
 			reach(false)
+	elif event is InputEventScreenDrag and walk_finger == event.index:
+		drag_walk = ((event.position - walk_origin) / 90).limit_length()
 	elif event is InputEventScreenDrag and finger == event.index:
 		look(event.relative)
 
@@ -135,13 +162,18 @@ func _process(delta: float) -> void:
 	age += delta
 	var sit := smoothstep(0.9, 3.0, age)
 	eyelids.color.a = 1.0 - smoothstep(0.18, 1.15, age)
-	if not (name_entry != null and name_entry.has_focus()):
-		look(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") * delta * 380)
+	var typing := name_entry != null and name_entry.has_focus()
+	var turning := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if not typing:
+		look(turning * delta * 380)
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))).normalized()
-	if (name_entry != null and name_entry.has_focus()):
+	axes = (axes + drag_walk).limit_length()
+	if typing:
 		axes = Vector2.ZERO
 	speed = axes.length() * (3.8 if Input.is_key_pressed(KEY_SHIFT) else 1.4) if age >= 3.0 else 0.0
+	idle = 0.0 if speed > 0 or holding or turning != Vector2.ZERO or pointer_down or finger >= 0 else idle + delta
+	prompt.visible = chosen < 0 and idle >= 8
 	if speed > 0:
 		rise = minf(1.0, rise + delta * 1.5)
 	var next := camera.position.slide(Vector3.UP) + Vector3(axes.x, 0, axes.y).rotated(Vector3.UP, yaw) * speed * delta
@@ -249,6 +281,8 @@ func update_touch(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		pointer_down = false
+		walk_finger = -1
+		drag_walk = Vector2.ZERO
 		finger = -1
 		reach(false)
 
