@@ -1,11 +1,11 @@
 class_name FightHud
 extends Control
-## What makes the fight readable: the hump marker, HOLD ON with the grip level, the two counter prompts,
-## the first-bout lessons, and the proof that the bull touched him before a knockdown.
+## What makes the fight readable: the hump marker, the grip and the arms beside him, the first-bout lesson,
+## and the proof that the bull touched him before a knockdown.
 ## arena.gd calls it and applies the results. It never decides a win or a loss.
 
 const TOUCH := 0.12            # m of daylight still counted as a visible touch
-const LESSONS := ["leap", "brace", "lean"]
+const LESSONS := ["leap"]
 # Bull bone, radius in the arena (m).
 const BULL_PARTS := [["horn_L", .10], ["horn_R", .10], ["head", .30], ["neck2", .32], ["neck1", .40],
 	["chest", .55], ["brisket", .42], ["spine2", .55], ["com", .58], ["fN_hoof", .17], ["fF_hoof", .17], ["hN_hoof", .17], ["hF_hoof", .17]]
@@ -16,13 +16,10 @@ var a: Node3D                  # the arena
 var bull_at := []              # [position, radius, bone name], from the drawn pose
 var man_at := []
 var falls := []                # one entry for every fall of this bout
-var lesson := ""               # "", leap, brace, lean
+var lesson := ""               # "", leap
 var learned := {}
 # A test or a trial copy with its own save keeps its lessons beside that save, not in the player's folder.
 var lesson_file: String = OS.get_environment("VV_SAVE_PATH") + ".lesson.cfg" if OS.get_environment("VV_SAVE_PATH") != "" else "user://fight_lesson.cfg"
-var key := 0                   # spin: -1 left, 1 right
-var flash_t := 0.0             # s of feedback after a counter
-var flash_good := false
 var grip_shown := 1.0
 
 func setup(arena: Node3D, teach: bool) -> void:
@@ -100,25 +97,9 @@ func done(k: String) -> void:
 	file.save(lesson_file)
 	_next_lesson()
 
-## The only hold move the bull may try while this lesson is open.
-func only_move() -> String:
-	return {"brace": "buck", "lean": "spin"}.get(lesson, "")
-
 # --- prompts --------------------------------------------------------------------------
 
-## A new spin: the arrow is the side of the screen the head turns to. Returns the world lean that answers it.
-func new_spin(heading: float, turn: float) -> Vector2:
-	var into := Vector2(-sin(heading), cos(heading)) * turn
-	var screen := BroadcastCam.world_to_screen(into)
-	key = int(signf(screen.x)) if absf(screen.x) > .35 else int(turn)
-	return BroadcastCam.screen_to_world(Vector2(key, 0))
-
-func counter(good: bool) -> void:
-	flash_t = .8
-	flash_good = good
-
 func _process(dt: float) -> void:
-	flash_t = maxf(0.0, flash_t - dt)
 	if a != null:
 		grip_shown = move_toward(grip_shown, clampf(a.stamina, 0.0, 1.0), dt * 1.2)
 	queue_redraw()
@@ -149,31 +130,11 @@ func _draw() -> void:
 	elif lesson == "leap" and not a.caught and not a.leap.active():
 		_text(mid + Vector2(0, 96), "Run beside the hump. Press SPACE on the gold ring.", 28, pale)
 	if not a.caught:
-		if flash_t > 0 and not flash_good:
-			_text(mid + Vector2(0, 150), "GRIP LOST", 40, red)
 		return
-	var throwing: bool = a.brain.ev_kind.begins_with("throw")
-	_text(mid + Vector2(0, 100), "THROWN!" if throwing else "HOLD ON", 46, red if throwing else gold)
-	var bar := Rect2(mid.x - 160, 114, 320, 18)
-	draw_rect(bar.grow(3), RevampTheme.color("ink"))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * grip_shown, bar.size.y)), gold.lerp(red, 1.0 - grip_shown))
-	_text(mid + Vector2(0, 160), "GRIP %d%%" % int(grip_shown * 100.0), 20, pale)
-	var kind: String = a.brain.ev_kind
-	var at := mid + Vector2(0, 232)
-	if kind in ["buck", "rear"] and a.taps == 0 and a.brain.ev_t < BullBrain.TELE + .4:
-		_text(at, "SPACE  -  BRACE!", 54, gold)
-		if lesson == "brace":
-			_text(at + Vector2(0, 40), "His head drops before he bucks.", 24, pale)
-	elif kind == "spin" and a.brain.ev_t < BullBrain.TELE + BullBrain.ACT:
-		var colour := pale if a.brain.lean_ok >= a.brain.counter_lean else gold
-		var centre := at + Vector2(0, -18)
-		var tip := centre + Vector2(150 * key, 0)
-		var tail := centre - Vector2(30 * key, 0)
-		draw_line(tail, tip, RevampTheme.color("ink"), 30.0)
-		draw_colored_polygon(PackedVector2Array([tip + Vector2(52 * key, 0), tip + Vector2(0, -38), tip + Vector2(0, 38)]), colour)
-		draw_line(tail, tip, colour, 20.0)
-		_text(at + Vector2(0, 52), "LEAN %s - into the turn" % ("RIGHT" if key > 0 else "LEFT"), 30, colour)
-		if lesson == "lean":
-			_text(at + Vector2(0, 86), "His head turns before he spins.", 24, pale)
-	elif flash_t > 0:
-		_text(at, "HELD!" if flash_good else "SLIPPING!", 44, gold if flash_good else red)
+	# No words and no keys. Outer arc: grip. Inner arc: the strength left in his arms.
+	var c := _screen(a.struggle.shoulders() + Vector3(0, .75, 0))
+	var g: float = grip_shown
+	draw_arc(c, 25.0, PI, TAU, 32, Color(RevampTheme.color("ink"), .75), 11.0, true)
+	draw_arc(c, 25.0, PI, PI + PI * g, 32, red.lerp(gold, smoothstep(.15, .6, g)), 7.0, true)
+	draw_arc(c, 15.0, PI, TAU, 24, Color(RevampTheme.color("ink"), .75), 7.0, true)
+	draw_arc(c, 15.0, PI, PI + PI * a.struggle.arms, 24, red if a.struggle.spent else pale, 4.0, true)

@@ -19,7 +19,7 @@ func _ready():
 	_music_player.bus = BUS_MUSIC
 	_music_player.volume_db = -14.0
 	add_child(_music_player)
-	for i in 4:
+	for i in 10:
 		var sp := AudioStreamPlayer.new()
 		sp.bus = BUS_SFX
 		add_child(sp)
@@ -54,6 +54,19 @@ func play(kind: String):
 	var sp := _sfx_players[_sfx_idx]
 	_sfx_idx = (_sfx_idx + 1) % _sfx_players.size()
 	sp.stream = _clips[kind]
+	sp.volume_db = 0.0
+	sp.pitch_scale = 1.0
+	sp.play()
+
+## One blow of the hold: hoof, slam, snort. db and pitch vary with the force.
+func hit(kind: String, db := 0.0, pitch := 1.0):
+	if _headless or not _clips.has(kind):
+		return
+	var sp := _sfx_players[_sfx_idx]
+	_sfx_idx = (_sfx_idx + 1) % _sfx_players.size()
+	sp.stream = _clips[kind]
+	sp.volume_db = db - 3.0
+	sp.pitch_scale = pitch
 	sp.play()
 
 func play_click():
@@ -96,7 +109,38 @@ func arena_sound(parent:Node3D, bell:bool):
 	sound.finished.connect(sound.queue_free)
 	sound.play()
 
+# Body sounds from noise and one falling tone. band = [low cut, high cut] in Hz, beats = [start s, length s, level].
+func _synth_body(dur: float, tone: Array, tone_level: float, band: Array, noise_level: float, beats: Array) -> AudioStreamWAV:
+	var n := int(dur * SAMPLE_RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	var low := 0.0
+	var high := 0.0
+	var turn := 0.0
+	for i in n:
+		var t := float(i) / SAMPLE_RATE
+		turn += TAU * lerpf(tone[0], tone[1], clampf(t / dur * 2.0, 0, 1)) / SAMPLE_RATE
+		low += (r.randf_range(-1, 1) - low) * minf(1.0, TAU * band[1] / SAMPLE_RATE)
+		high += (low - high) * minf(1.0, TAU * band[0] / SAMPLE_RATE)
+		var env := 0.0
+		for b in beats:
+			var x: float = (t - b[0]) / b[1]
+			if x >= 0.0 and x < 1.0: env += b[2] * minf(1.0, x * 14.0) * pow(1.0 - x, 2.0)
+		var s := (sin(turn) * tone_level + (low - high) * noise_level) * env
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32000))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SAMPLE_RATE
+	wav.data = data
+	return wav
+
 func _build_clips():
+	_clips["hoof"] = _synth_body(.20, [95.0, 42.0], .8, [60.0, 900.0], 1.3, [[0.0, .2, .8]])
+	_clips["slam"] = _synth_body(.34, [120.0, 38.0], .9, [90.0, 2200.0], 1.5, [[0.0, .1, .7], [.012, .32, .8]])
+	_clips["snort"] = _synth_body(.62, [70.0, 55.0], .12, [260.0, 1700.0], 3.0, [[0.0, .22, .7], [.2, .42, .95]])
+	_clips["gore"] = _synth_body(.42, [150.0, 34.0], 1.0, [120.0, 3600.0], 1.4, [[0.0, .06, 1.0], [.02, .4, .8]])
 	_clips["gate_bell"]=_synth_tone([780.0,1213.0,2051.0],.32,.38)
 	_clips["drums"]=_synth_notes([[92,.15],[174,.075],[175,.075],[81,.21],[154,.09],[90,.26]],.56)
 	_clips["click"] = _synth_tone([520.0], 0.055, 0.22, "triangle")

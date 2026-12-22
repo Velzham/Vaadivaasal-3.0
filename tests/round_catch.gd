@@ -49,9 +49,10 @@ func _process(dt):
   t+=dt
   if t<.75 and n%3==0:print(n," ",br.st," ",a.cut_t," ",a.b," ",a.p," ",a.caught," ",a.man_state)
   if a.caught:
-   a.touch.move=BroadcastCam.world_to_screen(br.threat_vec) if br.threat>0 and br.ev_t>=lean_delay else Vector2.ZERO
+   var i=a.struggle.bot(maxf(.12,lean_delay),br.h)
+   a.touch.move=BroadcastCam.world_to_screen(i.move)
    low=minf(low,a.stamina)
-   button(br.ev_kind=="" or (br.ev_t>.17 and br.ev_t<.36) or br.ev_t>.55)
+   button(i.grip)
  if a.fall_t>0 or a.outcome!="" or n>2600:
   print("END ",mode," ",a.outcome," grips ",a.grips," survived ",br.survived," fall ",a.fall_t," side ",a.side_lock," lowest grip ",snappedf(low,.01)," lean delay ",lean_delay)
   var ok=(a.grips==0 and not a.caught) if mode=="none" else a.grips>=1

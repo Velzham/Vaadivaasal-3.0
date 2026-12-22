@@ -41,6 +41,17 @@ func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
 	g.basis=g.basis.slerp(Basis(q)*g.basis,w)
 	sk.set_bone_global_pose(bone,g)
 
+# The hold: left shoulder, right shoulder, hips, left foot, right foot in the world (struggle.gd). body_w 0: not used.
+var body:Array[Vector3]=[]
+var body_w=0.0
+const TRUNK_RATE=13.0 # rad/s
+var trunk_q=Quaternion.IDENTITY
+var trunk_set=false
+var reach_world={}
+var bend_side={}      # world direction of each elbow in the hold
+var joint_speed=15.0  # rad/s. The hold lifts it once the hands have landed: from then on they never leave the hump.
+var air=0.0           # 1: his feet hang, 0: they run on the sand
+var hanging=true      # his hands are on the hump
 var lift=0.0
 var shift=Vector3.ZERO
 var center=Vector3.ZERO
@@ -88,6 +99,7 @@ func brace_legs(sk:Skeleton3D,hip:Vector3):
 			goal=goal.lerp(home+along*.09,maxf(swing,.25))
 			soles[suffix]=goal
 		goal.y+=.12*sin(PI*swing)+.23*lift
+		if body_w>0.0:goal=goal.lerp(body[3 if suffix=="_l" else 4],air)
 		var line=inv*goal-a
 		var d=clampf(line.length(),absf(l-m)+.001,l+m-.004)
 		var u=line.normalized()
@@ -99,13 +111,62 @@ func brace_legs(sk:Skeleton3D,hip:Vector3):
 		b=sk.get_bone_global_pose(calf).origin
 		c=sk.get_bone_global_pose(foot).origin
 		_swing(sk,calf,c-b,a+u*d-b,clasp)
-		if hug:
+		if hug and air<.5:
 			# Sole flat on the sand, toes to the bull and a little along its path. The heel lifts in the step.
 			var toes:Vector3=(forward.normalized()+along*.45).normalized()
 			var flat:=Basis(Vector3.UP,atan2(toes.x,toes.z))*Basis(Vector3.RIGHT,.55*sin(PI*swing)+.5*lift)*sk.get_bone_global_rest(foot).basis
 			ankle.basis=ankle.basis.orthonormalized().slerp((frame.basis.orthonormalized().inverse()*flat).orthonormalized(),clasp)
 		ankle.origin=sk.get_bone_global_pose(foot).origin
 		sk.set_bone_global_pose(foot,ankle)
+
+func support_body(sk:Skeleton3D):
+	# Trunk and shoulders from the masses. The hands stay on the hump: the trunk gives way to the reach of the arms.
+	var inv=sk.global_transform.affine_inverse()
+	var l=inv*body[0]
+	var r=inv*body[1]
+	var hips=inv*body[2]
+	var mid=(l+r)*.5
+	var y=(mid-hips).normalized()
+	var x=(l-r).slide(y).normalized()
+	if x==Vector3.ZERO:x=y.cross(Vector3.BACK).normalized()
+	var turn=Basis(x,y,x.cross(y)).orthonormalized()
+	# A trunk has weight: it whips round fast, but it never snaps.
+	var world=sk.global_basis.orthonormalized()
+	var want=(world*turn).get_rotation_quaternion()
+	if body_w>=1.0 and trunk_set:
+		var gap=trunk_q.angle_to(want)
+		want=trunk_q.slerp(want,minf(1.0,TRUNK_RATE*clampf(get_process_delta_time(),.001,.05)/maxf(gap,.0001)))
+	trunk_q=want
+	trunk_set=true
+	turn=world.inverse()*Basis(want)
+	var pelvis=sk.find_bone("pelvis")
+	var from=sk.get_bone_global_pose(pelvis)
+	var pose=from
+	pose.basis=turn*sk.get_bone_global_rest(pelvis).basis
+	sk.set_bone_global_pose(pelvis,pose)
+	for part in ["spine_01","spine_02","spine_03"]:
+		var id=sk.find_bone(part)
+		sk.set_bone_pose_rotation(id,sk.get_bone_pose_rotation(id).slerp(sk.get_bone_rest(id).basis.get_rotation_quaternion(),.8*body_w))
+	var sockets=[sk.get_bone_global_pose(arms[0].a).origin,sk.get_bone_global_pose(arms[1].a).origin]
+	var move=mid-(sockets[0]+sockets[1])*.5
+	if hanging:
+		for pass_i in 4:
+			for i in 2:
+				if arms[i].w<.5:continue
+				var gap:Vector3=inv*arms[i].t.global_position-arms[i].reach-(sockets[i]+move)
+				move+=gap-gap.limit_length(.553)
+				# Never so close that the arm folds shut: there its direction is undefined and the elbow would jump.
+				if gap.length()<.30:move-=(gap.normalized() if gap.length()>.01 else -y)*(.30-gap.length())
+	pose.origin+=move
+	if body_w<1.0:pose=from.interpolate_with(pose,body_w)
+	sk.set_bone_global_pose(pelvis,pose)
+	brace_legs(sk,sk.global_transform*pose.origin)
+	if hanging:
+		for part in ["neck_01","Head"]:
+			var bone=sk.find_bone(part)
+			var neck=sk.get_bone_global_pose(bone)
+			neck.basis=Basis(Vector3.RIGHT,-.30)*Basis(Vector3.UP,-side*.40)*neck.basis
+			sk.set_bone_global_pose(bone,neck)
 
 func support(sk:Skeleton3D,local:Transform3D):
 	# Keep the animated ribcage and stride, but suspend the rider from
@@ -230,7 +291,7 @@ func ease_joint(sk:Skeleton3D,id:int,dt:float):
 	if previous.has(id):
 		var old=previous[id]
 		var angle=old.angle_to(q)
-		var step=15.0*dt
+		var step=joint_speed*dt
 		if angle>step:
 			q=old.slerp(q,step/angle)
 			sk.set_bone_pose_rotation(id,q)
@@ -247,14 +308,28 @@ func look_at_hump(sk:Skeleton3D,point:Vector3):
 		g.basis=Basis(Quaternion.IDENTITY.slerp(turn,share))*g.basis
 		sk.set_bone_global_pose(bone,g)
 
+# One arm bone from its direction and the normal of the bend plane. No twist is left to chance.
+func _bend(sk:Skeleton3D,id:int,next:int,dir:Vector3,normal:Vector3):
+	var rest=sk.get_bone_global_rest(id)
+	var d0:Vector3=(sk.get_bone_global_rest(next).origin-rest.origin).normalized()
+	var n0:Vector3=d0.cross(Vector3.FORWARD).normalized()
+	var d=dir.normalized()
+	var n=normal.normalized()
+	var turn=Basis(d,n,d.cross(n))*Basis(d0,n0,d0.cross(n0)).inverse()
+	var pose=sk.get_bone_global_pose(id)
+	pose.basis=turn.orthonormalized()*rest.basis
+	sk.set_bone_global_pose(id,pose)
+
 func _process_modification():
 	var sk=get_skeleton()
 	if sk==null or influence<=0.001:return
 	var inv=sk.global_transform.affine_inverse()
 	var local=inv*hump
-	if clasp>.001:support(sk,local)
+	if body_w>0.0:support_body(sk)
+	elif clasp>.001:support(sk,local)
 	else:
 		previous.clear()
+		reach_world.clear()
 		soles.clear()
 	var dt=clampf(get_process_delta_time(),.001,.05)
 	if gaze_w>.001:look_at_hump(sk,inv*gaze)
@@ -275,6 +350,8 @@ func _process_modification():
 		var E=sk.get_bone_global_pose(arm.b).origin
 		var H=sk.get_bone_global_pose(arm.c).origin
 		if arm.palm!=Vector3.ZERO and (clasp<=.001 or arm.reach==Vector3.ZERO):arm.reach=cup_basis(arm,local,i,1.0 if i==near_hand else -1.0)*arm.palm
+		# The hand lies on the hump, so its offset turns with the world, not with his whipping body.
+		if body_w>0.0 and hanging and reach_world.has(i):arm.reach=inv.basis*reach_world[i]
 		# Aim the palm, not the wrist. The offset comes from the last solved pose.
 		var T=inv*arm.t.global_position-arm.reach*clasp
 		var l1=S.distance_to(E)
@@ -307,13 +384,31 @@ func _process_modification():
 		var p=pole.slide(u)
 		if p.length()<.04:p=(-tangent*direction+Vector3.UP*.2).slide(u)
 		p=p.normalized()
+		var swinging:bool=body_w>0.0 and hanging
+		if swinging:
+			# Elbows hang down and out from his own trunk. The bend plane turns, it never jumps to the other side.
+			var trunk=(sk.get_bone_global_pose(sk.find_bone("neck_01")).origin-sk.get_bone_global_pose(sk.find_bone("pelvis")).origin).normalized()
+			var mate=sk.get_bone_global_pose(arms[1-i].a).origin
+			p=(-trunk*.8+(S-mate).normalized()*.7).slide(u)
+			if p.length()<.05:p=trunk.cross(u)
+			p=p.normalized()
+			if bend_side.has(i):
+				var was:Vector3=(inv.basis*bend_side[i]).slide(u)
+				if was.length()>.05:
+					was=was.normalized()
+					var off=was.signed_angle_to(p,u)
+					p=was.rotated(u,clampf(off*(1.0-exp(-dt*16.0)),-9.0*dt,9.0*dt))
+			bend_side[i]=(sk.global_transform.basis*p).normalized()
+		else:bend_side.erase(i)
 		var E2=S+u*a+p*h
 		var T2=S+u*d
-		_swing(sk,arm.a,E-S,E2-S,infl)
+		if swinging:_bend(sk,arm.a,arm.b,E2-S,u.cross(p))
+		else:_swing(sk,arm.a,E-S,E2-S,infl)
 		# After the upper arm moves, elbow and hand follow. Re-read and swing the forearm.
 		var E3=sk.get_bone_global_pose(arm.b).origin
 		var H3=sk.get_bone_global_pose(arm.c).origin
-		_swing(sk,arm.b,H3-E3,T2-E3,infl)
+		if swinging:_bend(sk,arm.b,arm.c,T2-E3,u.cross(p))
+		else:_swing(sk,arm.b,H3-E3,T2-E3,infl)
 		if arm.finger>=0:
 			var wrist=sk.get_bone_global_pose(arm.c).origin
 			var palm_end=knuckle(sk,arm)
@@ -334,5 +429,6 @@ func _process_modification():
 			if arm.palm!=Vector3.ZERO:
 				var solved=sk.get_bone_global_pose(arm.c)
 				arm.reach=arm.reach.lerp(solved*arm.palm-solved.origin,.5)
+				reach_world[i]=sk.global_transform.basis*arm.reach
 		elif influence>.95:
 			for id in [arm.a,arm.b,arm.c]:previous[id]=sk.get_bone_pose_rotation(id)

@@ -62,6 +62,7 @@ const ACT=.55           # OPEN
 const LEAD=.35          # s: the head shows the move before the body starts it
 const HOLD_MOVES=["buck","rear","spin"]   # the only moves against a rider: brace, brace, lean into the turn
 const THROW_END={"throw_spin":.9,"throw_scoop":.95}
+var struggle:Struggle    # the hold in the arena. Without it (brain tests) the older hold moves run.
 var only_move=""        # a lesson asks for one move
 var braced=false        # the rider pressed brace in time. Set by the arena.
 var braces_by_press=false
@@ -442,6 +443,16 @@ func release():
 	go("recover",.9+fatigue*.45)
 	gore_open=false
 
+# He is off and on the sand. The bull runs on, wheels round and comes for him, then stands over him until he is up.
+const LOOM_GAP=195.0
+var loom_t=0.0
+func loom():
+	release()
+	leaving=false
+	loom_t=0.0
+	chain=0
+	go("loom",9.0)
+
 func start_calm():
 	calm=true
 	go("calm",3.0)
@@ -457,7 +468,7 @@ func zone_geometry(p:Vector2)->bool:
 	return f>=ZONE_F.x and f<=ZONE_F.y and (l>=ZONE_L.x or f<=-60.0) and l<=ZONE_L.y
 
 func catchable(p:Vector2)->bool:
-	if st in ["emerge","brake","calm","carry","kick","toss"]:return false
+	if st in ["emerge","brake","calm","carry","kick","toss","loom"]:return false
 	var rel=p-b
 	var forward=rel.dot(hv())
 	var lateral=absf(rel.cross(hv()))
@@ -950,6 +961,10 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		"carry":
 			# Rider on the hump. The bull runs for the open side and fights: buck, hook back, spin, sudden stop.
 			spin+=dt
+			if struggle!=null:
+				struggle.bull_tick(self,dt)
+				if b.x>=tune.exit_x:escaped=true
+				return
 			if ev_kind.begins_with("throw"):
 				throw_tick(dt)
 			elif ev_kind=="":
@@ -1031,6 +1046,21 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				face(0.0 if absf(h)<PI/2 else PI,3.0,dt)
 			if b.x>=tune.exit_x:
 				escaped=true
+		"loom":
+			loom_t+=dt
+			var gap=b.distance_to(p)
+			if loom_t<.95:drive(move_toward(spd,230.0,900.0*dt),dt)      # he runs clear, then wheels round
+			else:
+				face(ang_to(p),5.2,dt)
+				var facing=front_diff(p)
+				drive((70.0 if facing>1.1 else clampf((gap-LOOM_GAP)*2.4,0.0,215.0))*speed_mult,dt)
+			b+=hv()*spd*dt
+			clamp_inside()
+			move_clip()
+			if not knocked and not BullMoves.busy(self):
+				known=p
+				alert=1.0
+				go("assess",reaction*.6)
 		"back_off":
 			# Walk off toward the middle of the ring, then turn and look at him again.
 			var room=float(pinned.back_off_metres)*tune.px_per_m

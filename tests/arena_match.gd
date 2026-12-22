@@ -17,7 +17,7 @@ func run():
 		await balance(int(OS.get_environment("BALANCE")))
 		return
 	if OS.get_environment("CASE")=="":referee()
-	for c in ["grip_metres","grip_seconds","jumps","left_zone","left_zone_held","grip_broken","failed_counters","let_go","time_up","last_hold_win","last_hold_break","last_hold_let_go"]:
+	for c in ["grip_metres","grip_seconds","jumps","left_zone","left_zone_held","grip_broken","let_go","time_up","last_hold_win","last_hold_break","last_hold_let_go"]:
 		if OS.get_environment("CASE") in ["",c]:await arena_case(c)
 	if OS.get_environment("CASE") in ["","pinned"]:await pinned_case()
 	if OS.get_environment("CASE") in ["","ranked"]:await ranked_case()
@@ -82,38 +82,41 @@ func arena_case(c:String):
 			br.b=Vector2(120,245) if a.grips==0 else br.b
 			a.p=br.b+br.hv()*-20+br.hv().orthogonal()*-60
 			continue
-		# A capable rider: he leans and taps on time. Single cases change one thing.
-		a.touch.move=BroadcastCam.world_to_screen(br.threat_vec) if br.threat>0 else Vector2.ZERO
-		if br.ev_kind!="":a.taps=a.taps_per_move
+		# A rider whose grip does not fail. Single cases change one thing.
+		a.struggle.grip=1.0
 		match c:
 			"last_hold_win","last_hold_break","last_hold_let_go":
-				br.ev_gap=1.0;br.holding.now="run";br.holding.to_exit=false;br.holding.spell=99.0
+				a.rules.jumps=0
+				if br.b.x>700:br.b.x=300;a.b=br.b;a.grip_from=br.b
 				# Hold the distance back until the time is up.
 				if not a.rules.last_hold:a.grip_from=br.b;a.rules.grip_metres=0.0
 				else:
 					last_seen=last_seen or "LAST HOLD" in a.hud.text
-					if c=="last_hold_break":a.stamina=0.0
+					if c=="last_hold_break":a.struggle.grip=0.0
 					if c=="last_hold_let_go":a.let_go();let=true
 			"grip_metres":
 				br.ev_gap=1.0
 			"grip_seconds":
-				br.b=Vector2(420,245);a.b=br.b;a.grip_from=br.b;br.spd=0.0;br.ev_gap=1.0;a.stamina=1.0
-			"jumps","failed_counters":
+				a.rules.grip_metres=0.0;a.rules.jumps=0
+				if br.b.x>700:br.b.x=300;a.b=br.b;a.grip_from=br.b
+			"jumps":
 				br.b=Vector2(420,245);a.grip_from=br.b
-				if br.ev_kind in ["buck","rear","spin"] and br.ev_t<.03:
-					br.ev_kind="rear" if a.rules.jumps+a.rules.failed_counters==1 else "buck";br.previous_move=br.ev_kind
-				if c=="failed_counters":
-					a.touch.move=Vector2.ZERO;a.taps=0;a.stamina=1.0
+				a.struggle.only="buck"
 			"left_zone_held":
+				# The bull bursts with him over the open line.
 				if br.b.x<700:
-					br.b.x=800;a.b=br.b;a.grip_from=br.b
-				br.h=0.0;br.ev_gap=1.0
+					br.b.x=800;a.b=br.b
+				a.grip_from=br.b;a.rules.jumps=0
+				if a.struggle.move!="burst" or br.b.x<810:br.h=0.0
+				a.struggle.only="burst"
 			"grip_broken":
 				br.ev_gap=1.0
-				if a.rules.established():a.stamina=0.0
+				if a.rules.established():a.struggle.grip=0.0
 			"let_go":
 				# Drag, but not for the open side, so distance decides.
 				br.ev_gap=1.0;br.holding.now="run";br.holding.to_exit=false;br.holding.spell=99.0
+				a.rules.jumps=0
+				if br.b.x>700:br.b.x=300;a.b=br.b;a.grip_from=br.b
 				if a.grips==1 and a.rules.grip_metres>5.0:
 					a.let_go()
 	var r:Dictionary=got[0] if got.size()>0 else {}
@@ -231,5 +234,5 @@ func balance(n:int):
 	print("BALANCE all ",all);print("BALANCE skill ",by_skill);print("BALANCE tactics ",used)
 	var top:=0
 	for k in all:top=maxi(top,all[k])
-	var six:=["grip_metres","grip_seconds","jumps","left_zone","grip_broken","failed_counters"].all(func(k):return all.has(k))
+	var six:=["grip_metres","grip_seconds","jumps","left_zone","grip_broken"].all(func(k):return all.has(k))
 	print("RESULT balance ","PASS" if six and top<=.6*4*n else "FAIL");quit(0)

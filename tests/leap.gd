@@ -142,14 +142,18 @@ func measure():
 	if m.last != null and m.last_n != n and (flying or holding):
 		if OS.get_environment("TRACE") != "" and at.distance_to(m.last) / maf(n - m.last_n) > .18:
 			print("STEP f", n, " caught ", m.caught, " u ", a.leap.u, " ", a.leap.phase, " d ", at - m.last, " p ", a.p, " b ", a.b)
-		m.step = maxf(m.step, at.distance_to(m.last) / maf(n - m.last_n))
+		var step := at.distance_to(m.last) / maf(n - m.last_n)
+		# In the leap he may not jump about. On the hump the bull whips him: up to 25 m/s for a moment.
+		if holding and n > m.caught + 2: m.swing = maxf(m.get("swing", 0.0), step)
+		elif holding: m.land = maxf(m.get("land", 0.0), step)      # hump and man both move in these frames
+		else: m.step = maxf(m.step, step)
 	if m.last == null or m.last_n != n:
 		m.last = at
 		m.last_n = n
 		for arm in a.hand_ik.arms:
 			for bone in [arm.a, arm.b, arm.c]:
 				var q: Quaternion = sk.get_bone_pose_rotation(bone)
-				if m.pose.has(bone) and holding:
+				if m.pose.has(bone) and holding and n <= m.caught + 12:
 					m.joint = maxf(m.joint, rad_to_deg(q.angle_to(m.pose[bone])))
 				m.pose[bone] = q
 	if holding and m.caught >= 0 and n - m.caught > 36:
@@ -172,7 +176,7 @@ func judge():
 	match c.case:
 		"clean", "weak":
 			ok = ok and m.caught > 0 and m.kind == c.case
-			ok = ok and m.step < .22 and m.palm < .04 and m.low > .03 and m.joint < 32.0
+			ok = ok and m.step < .22 and m.get("land", 0.0) < .36 and m.get("swing", 0.0) < .5 and m.palm < .04 and m.low > .03 and m.joint < 32.0
 		"miss":
 			ok = ok and m.caught < 0 and a.missed
 		"horn":

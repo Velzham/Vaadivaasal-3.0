@@ -33,7 +33,8 @@ func run():
 		for id in joints:poses.append(sk.get_bone_global_pose(id)))
 	var width=INF
 	var peak=[0.0,0.0]
-	for mounted in [false,true]:
+	# The free pivot. The hold spins on the move: tests/struggle.gd and tests/arena_rig.gd.
+	for mounted in [false]:
 		for direction in [-1,1]:
 			arena.caught=mounted
 			brain.st="carry" if mounted else "pivot"

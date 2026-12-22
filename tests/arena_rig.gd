@@ -34,8 +34,7 @@ func run():
  for row in [["display","paw_ground","paw"],["intimidate","snort","snort"],
    ["toss","head_toss","toss"],["rest","weight_shift","sniff"],
    ["display","horn_sweep","hook"],["display","restless_step","rear"],
-   ["kick","kick_hind","kick"],["kick","kick_hind","kick_right"],
-   ["carry","body_shake","shake"],["carry","buck","buck"]]:
+   ["kick","kick_hind","kick"],["kick","kick_hind","kick_right"]]:
   var key=row[2]
   br.go(row[0],1.0)
   br.clip=row[1]
@@ -62,6 +61,26 @@ func run():
   a.draw_game(Vector2.ZERO)
   await process_frame
  check(scrapes==3 and breaths==1,"action cues %d %d"%[scrapes,breaths])
+ # The hold: a clip in step with its path, or the rig on the live speed. Never both.
+ a.start_grip(false)
+ var clips=0
+ var walks=0
+ for i in 240:
+  a.struggle.grip=1.0
+  a.struggle.only="burst" if i<120 else "trot"
+  a.struggle.bull_tick(br,1.0/120.0)
+  a.b=br.b
+  a.struggle.man_tick(1.0/120.0,br.b,br.h,Vector2.ZERO,false)
+  a.draw_game(Vector2.ZERO)
+  await process_frame
+  var clip=a.hold_pose.clip!=null
+  clips+=int(clip)
+  walks+=int(not clip)
+  if clip==rig.active or a.bull_tree.active or a.emph.active:
+   check(false,"one owner of the bull in the hold")
+   break
+ check(clips>20 and walks>20,"clips and gait both play in the hold %d %d"%[clips,walks])
+ # Off the hump and 4 m further on: the ground rig must not keep old contacts.
  a.caught=false
  br.go("stalk")
  a.b.x+=200
@@ -80,12 +99,5 @@ func run():
  a.draw_game(Vector2.ZERO)
  await process_frame
  check(rig.active and not a.bull_tree.active,"rig keeps the standing bull")
- a.caught=true
- br.go("carry")
- br.clip="carry"
- br.ev_kind=""
- a.draw_game(Vector2.ZERO)
- await process_frame
- check(a.bull_tree.active and a.emph.active and not rig.active,"clip return for the carry")
  print("RESULT ","PASS" if failures.is_empty() else failures)
  quit(0 if failures.is_empty() else 1)

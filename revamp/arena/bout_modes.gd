@@ -12,8 +12,6 @@ var time := 0.0
 var rng := RandomNumberGenerator.new()
 # owner bout
 var skill := 0.4
-var ev_seen := ""
-var ev_plan := {}
 var tried := false
 var shakes := 0
 var break_cd := 5.0
@@ -63,17 +61,9 @@ func pilot(dt: float) -> Dictionary:
 		return out
 	_react = maxf(0.0, _react - dt)
 	if a.caught:
-		out.grip = true
-		if br.ev_kind == "":
-			ev_seen = ""
-			return out
-		if ev_seen == "":
-			ev_seen = br.ev_kind
-			ev_plan = {"lean": rng.randf() < 0.50 + 0.52 * skill, "taps": 2 if rng.randf() < 0.55 + 0.47 * skill else 1, "at": rng.randf_range(0.18, 0.4)}
-		if ev_plan.lean:
-			out.move = br.threat_vec
-		if a.taps < int(ev_plan.taps) and br.ev_t > float(ev_plan.at) + 0.16 * a.taps:
-			a.grip_press()
+		var i: Dictionary = a.struggle.bot(lerpf(0.40, 0.16, skill), br.h)
+		out.move = i.move
+		out.grip = i.grip
 		return out
 	var p: Vector2 = a.p
 	var hv := br.hv()
@@ -128,13 +118,13 @@ func owner_key(key: int) -> void:
 		if br.ev_t >= WINDOW.x and br.ev_t <= WINDOW.y:
 			shakes += 1
 			var worth := 0.26 + 0.16 * float(GameState.assigned_bull().get("strength", 50)) / 100.0
-			a.stamina -= worth
+			a.struggle.grip = maxf(0.0, a.struggle.grip - worth)
 			a.imbalance = minf(1.0, a.imbalance + 0.5)
 			a.shake = 0.08
 			a.announce("GOOD SHAKE!", "Grip slipping")
 			Audio.play("confirm")
 		else:
-			a.stamina = minf(1.0, a.stamina + 0.06)
+			a.struggle.grip = minf(1.0, a.struggle.grip + 0.06)
 			Audio.play("error")
 	elif key == KEY_E and can_break():
 		break_cd = 9.0

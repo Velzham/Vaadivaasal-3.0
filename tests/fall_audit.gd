@@ -44,12 +44,8 @@ func run():
 			var side:Vector2=Vector2(-hv.y,hv.x)*(1.0 if (a.p-br.b).dot(Vector2(-hv.y,hv.x))>=0 else -1.0)
 			a.touch.move=Vector2.ZERO;a.touch.grip=false
 			if a.caught:
-				if br.ev_kind=="":move=""
-				elif move=="":
-					move=br.ev_kind
-					answer=rng.randf()<.2+.2*careful
-				if br.ev_kind in ["buck","rear"] and answer and br.ev_t>0.0:a.grip_press()
-				if br.ev_kind=="spin" and answer and br.ev_t>0.0:a.touch.move=BroadcastCam.world_to_screen(br.threat_vec)
+				var i:Dictionary=a.struggle.bot(.45-.25*careful,br.h)
+				a.touch.move=BroadcastCam.world_to_screen(i.move);a.touch.grip=i.grip
 				continue
 			if a.fall_t>0 or a.getup_t>0:continue
 			var goal:Vector2=br.b+side*(45.0 if careful>0 else 0.0)+hv*(-20.0 if careful>0 else 90.0)

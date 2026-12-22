@@ -1,0 +1,25 @@
+{
+  "notes": "The hold. Forces in g (1 g = his own weight), distances in metres, times in seconds.",
+  "grip": {
+    "notes": "drain per second = (base + per_g * (force - free)) * position. free: the force his hands carry without slipping, loose and clamped. position: 'near' when he is tight to the hump, 'far' at half a metre off it.",
+    "base": 0.05, "per_g": 0.09, "free_loose": 1.0, "free_clamped": 3.4,
+    "near": 0.2, "far": 1.8, "most": 1.6, "burnt": 0.2, "slack": 0.22, "regrip": 0.6, "horn_hit": 0.14
+  },
+  "arms": {
+    "notes": "The clamp. It empties in about 'last' seconds and fills in 'rest' seconds. Once empty it needs 'again' before he can clamp.",
+    "last": 1.5, "rest": 2.4, "again": 0.45
+  },
+  "body": {
+    "pull_loose": 34.0, "pull_clamped": 210.0, "damp_loose": 7.5, "damp_clamped": 19.0,
+    "most_loose": 15.0, "most_clamped": 60.0, "shift": 17.0, "feet_off": [1.9, 3.3]
+  },
+  "bull": {
+    "notes": "rage grows from 0 to 1 in 'rage_s'. It speeds the moves up by 'rage_speed', shortens the pauses and lengthens the chains.",
+    "rage_s": 8.0, "rage_speed": 0.3, "breath": [0.35, 0.8], "link": [0.0, 0.05, 0.2],
+    "weights": {
+      "beside": {"hook": 3.0, "spin": 3.0, "scoop": 1.6, "burst": 1.0, "buck": 0.8, "whip": 1.0},
+      "back":   {"hook": 0.4, "spin": 0.6, "scoop": 0.5, "burst": 1.2, "buck": 3.0, "whip": 3.0},
+      "braced": {"hook": 0.8, "spin": 0.8, "scoop": 0.8, "burst": 4.0, "buck": 1.4, "whip": 1.4}
+    }
+  }
+}
