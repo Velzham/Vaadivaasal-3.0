@@ -142,10 +142,11 @@ static func rival_name() -> String:
 static func rival_skill() -> float:
 	return clampf(float(Arenas.at(int(run().get("arena", 0))).rival), 0.1, 0.92)
 
-static func bout_stars(m: Dictionary) -> int:
-	if not bool(m.get("won", false)):
+## One star for the win, one for no failed counter, one for a long grip. A value not recorded gives no star.
+static func bout_stars(res: Dictionary) -> int:
+	if res.winner != "veeran":
 		return 0
-	return 1 + int(int(m.get("knockdowns", 0)) == 0) + int(int(m.get("grips", 9)) <= 1)
+	return 1 + int(res.failed_counters != null and int(res.failed_counters) == 0) + int(res.grip_seconds != null and float(res.grip_seconds) >= gs().config.star_grip_seconds)
 
 ## The arena calls this once with its raw result. One ticket is paid once, also after a relaunch.
 ## The returned dictionary is the whole report.
@@ -157,11 +158,10 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 	g.begin_batch()
 	var i := int(r.arena)
 	var before: int = g.level()
-	var res := MatchContract.result(m, false)
+	var res := MatchContract.result(m)
 	var won: bool = res.winner == "veeran"
-	m["won"] = won
-	var rw: Dictionary = g.record_match_result(m)
-	var stars := bout_stars(m)
+	var rw: Dictionary = g.record_match_result(MatchContract.record_input(res, g.active_event_id))
+	var stars := bout_stars(res)
 	g.career.stars += stars
 	g.career.streak = int(g.career.streak) + 1 if won else 0
 	g.career.best_streak = maxi(int(g.career.best_streak), int(g.career.streak))

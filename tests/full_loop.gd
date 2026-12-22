@@ -1,7 +1,7 @@
 extends SceneTree
 ## The whole game loop through the real buttons, on a throwaway save.
 ## splash > calf > home > 4 drills > catcher run > victory > Sandai buy, sell, gear > owner bout > home > relaunch.
-## STAGE picks one part so parts can run side by side: drills, catch, market, relaunch. Empty = all but relaunch.
+## STAGE picks one part so parts can run side by side: drills, win, loss, market, relaunch. Empty = all but relaunch.
 ## Run: VV_SAVE_PATH=/tmp/x.json godot --headless --fixed-fps 120 --path . --script res://tests/full_loop.gd
 
 var fails: Array[String] = []
@@ -135,8 +135,10 @@ func run_all() -> void:
 	var part := OS.get_environment("STAGE")
 	if part in ["", "drills"]:
 		await drills()
-	if part in ["", "catch"]:
-		await catch_run()
+	if part in ["", "win"]:
+		await catch_run(true)
+	if part in ["", "loss"]:
+		await catch_run(false)
 	if part in ["", "market"]:
 		await market_and_owner()
 	gs.save()
@@ -162,11 +164,13 @@ func drills() -> void:
 		await wait()
 		check("back home after " + d.id, at("home"))
 
-func catch_run() -> void:
+## Plays real bouts until the wanted result came. For a loss the bot stands still.
+func catch_run(want_win: bool) -> void:
 	gs.stats.total_trainings = maxi(1, int(gs.stats.get("total_trainings", 0)))
 	router().show_screen("home")
 	await wait()
-	var saw := {}
+	var came := false
+	idle_bout = not want_win
 	for turn in 6:
 		await press("வாடிவாசல்")
 		await press("Continue" if Career.running_at(0) else "Enter")
@@ -178,17 +182,22 @@ func catch_run() -> void:
 		var rounds: int = gs.rounds
 		await press("Open the Gate")
 		check("bout opens %d" % turn, await reach_arena())
-		check("the arena does not know the name", current_scene.active_bull_name != foe.name)
-		idle_bout = saw.has(true)
-		check("bout returns %d" % turn, await play_arena(170) and at("victory"), str(gs.last_reward.get("reason")))
+		check("the arena does not know the name", current_scene.bout != null and not foe.name in current_scene.hud.text and not foe.name in current_scene.banner_lbl.text and foe.name != current_scene.card.name)
+		check("bout returns %d" % turn, await play_arena(170) and at("victory"), str(gs.last_reward.contract.reason))
 		check("bout pays once %d" % turn, gs.coins > coins and gs.rounds == rounds + 1, "%d > %d" % [gs.coins, coins])
 		text = " ".join(router().current_screen().find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
 		check("the report names the bull", foe.name in text)
-		saw[gs.last_reward.contract.winner == "veeran"] = true
-		if saw.size() == 2:
+		var res: Dictionary = gs.last_reward.contract
+		check("the arena recorded every value", MatchContract.FIELDS.all(func(k: String) -> bool: return res[k] != null), str(res))
+		var again: int = gs.coins
+		gs.on_match_finished(res)
+		check("a second result pays nothing", gs.coins == again and gs.rounds == rounds + 1)
+		came = (gs.last_reward.contract.winner == "veeran") == want_win
+		if came:
 			break
 		await press("Home")
-	check("one win and one loss seen", saw.size() == 2, str(saw))
+	check("a real %s" % ("win" if want_win else "loss"), came)
+	idle_bout = false
 	await press("Home")
 
 func market_and_owner() -> void:

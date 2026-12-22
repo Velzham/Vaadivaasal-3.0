@@ -113,10 +113,15 @@ func current_screen() -> Control:
 ## mode is "bout" or a drill id from Career.DRILLS.
 func _launch_arena(mode: String) -> void:
 	ArenaPractice.drill = "" if mode == "bout" else mode
+	var bout: ArenaMatch = MatchContract.begin() if mode == "bout" else null
 	_fade.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := create_tween()
 	tw.tween_property(_fade, "modulate:a", 1.0, 0.22)
-	tw.tween_callback(func() -> void: get_tree().change_scene_to_file("res://arena.tscn"))
+	tw.tween_callback(func() -> void:
+		if bout:
+			bout.open(get_tree())
+		else:
+			get_tree().change_scene_to_file("res://arena.tscn"))
 
 func _on_theme_changed(theme_name: String) -> void:
 	GameState.career["palette"] = theme_name

@@ -492,6 +492,10 @@ func begin_match(ev_id: String) -> Dictionary:
 	match_reward_claimed = false
 	return {"ok": true, "event": ev}
 
+## ArenaMatch.finished: the arena gives the result once. Coins, record and save happen here, once for each ticket.
+func on_match_finished(result: Dictionary) -> void:
+	Career.finish_bout(result)
+
 func start_arena_round():
 	match_reward_claimed = false
 
@@ -777,7 +781,7 @@ func record_match_result(m: Dictionary) -> Dictionary:
 		stats["best_moves_survived"] = maxi(int(stats.get("best_moves_survived", 0)), best_events)
 	if owner_bout:
 		pass   # the hold belongs to the rival catcher
-	elif won and knockdowns == 0 and int(m.get("horn_counters_missed", 0)) == 0 and best_events >= target_events and thrown_count == 0:
+	elif m.get("clean", false) or (won and knockdowns == 0 and int(m.get("horn_counters_missed", 0)) == 0 and best_events >= target_events and thrown_count == 0):
 		stats["perfect_holds"] = int(stats.get("perfect_holds", 0)) + 1
 	elif won and best_events >= target_events and thrown_count == 0:
 		# Also count clean single-grab undefeated hold as unbroken clench

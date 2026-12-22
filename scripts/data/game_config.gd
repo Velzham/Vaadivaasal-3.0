@@ -79,6 +79,8 @@ extends Resource
 	{"attr": "stamina", "need": 60, "name": "Does not tire"}, {"attr": "iyal", "need": 58, "name": "Quick horns"},
 ]
 
+@export var star_grip_seconds: float = 12.0
+
 @export_group("Lessons")
 ## bull and man: share of the learning each lesson gives at a perfect score.
 @export var lessons: Array[Dictionary] = [
