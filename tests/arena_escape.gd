@@ -17,7 +17,7 @@ func _process(_dt):
 		opponent=gs.assigned_bull()
 		opponent.personality="loyal"
 		ArenaMatch.begin(opponent,"village_open",true).finished.connect(func(r):results.append(r))
-		arena=load("res://arena.tscn").instantiate()
+		arena=load("res://arena.tscn").instantiate();arena.use_duel=false
 		root.add_child(arena)
 		arena.ready_to_start=false
 	elif arena.result_shown or frame>900:

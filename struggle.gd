@@ -4,8 +4,8 @@ extends RefCounted
 ##   1 the bull   tell, violent move, calm. Moves really travel. Clip moves follow the authored root path, so the hooves stay planted.
 ##   2 the man    five masses (two shoulders, hips, two feet). His own muscles hold them chest to hump. The better his
 ##                balance, the harder he pulls. The bull's motion, gravity, the sand and the flank work against him.
-##   3 the grip   one rule: push the way the bull goes ('way'). It keeps his balance, and balance keeps his grip.
-##                The clamp (Space) saves grip in the violent part and burns his arms.
+##   3 the grip   one rule: the bull explodes, hold Space. It eases, release. The clamp keeps his balance and his grip in the
+##                violent part and burns his arms. He leans with the bull by himself.
 ## Ground positions of the bull are arena px (50 px = 1 m), everything else is metres. All numbers: data/struggle.json.
 
 signal hoof(leg: int, force: float)          # 0..3 = fN fF hN hF. force 0..1
@@ -63,13 +63,13 @@ var jumps := 0                   # buck chains finished
 
 # --- the rhythm and the one rule
 var phase := "calm"              # tell, move, calm
-var way := Vector2.ZERO          # world direction to push. Fixed from the tell to the end of the move
+var way := Vector2.ZERO          # world direction he leans to. Fixed from the tell to the end of the move
 var tell_t := 0.0                # s left of the tell
 var aim_h := 0.0                 # the heading he lines up on: screen left, right, up or down
 var tired := 0.0                 # 0 fresh, 1 worn down. Each move the man rides well adds to it
 var ridden := 0                  # moves ridden well
 var moves := 0
-var lesson := 0                  # 0 none, 1 push, 2 grip, 3 both. Slower bull
+var lesson := 0                  # 0 none, 1 to 3: the first holds, against a slower bull
 var well := 0.0                  # s of the present move with good balance
 
 func pace() -> float:
@@ -94,7 +94,7 @@ func begin(heading_side: float, speed: Vector2, seed_v := -1) -> void:
 	ridden = 0
 	moves = 0
 	balance = float(cfg.balance.start)
-	lazy = float(cfg.grip.lazy_after) - .5
+	lazy = 0.0
 	aim_h = INF
 	last_move = ""
 	grip = 1.0
@@ -182,8 +182,6 @@ func _aim(b: Vector2, h: float) -> float:
 		var d := Vector2.RIGHT.rotated(i * PI / 2)
 		var room := maxf(0.0, ((d * 260.0 + b).clamp(ROOM.position, ROOM.end) - b).dot(d)) / 260.0
 		var score := room * 2.5 + .8 * cos(i * PI / 2 - h) + rng.randf() * .4
-		# First lesson: left and right only.
-		if lesson == 1 and absf(d.y) > .5: score += .8
 		if score > top:
 			top = score
 			best = i * PI / 2
@@ -247,7 +245,6 @@ func _choose(b: Vector2, h: float) -> void:
 			var over := _overshoot(segs, b, aim_h)
 			var to := _way(id, d, aim_h)
 			var fit := 1.0
-			if lesson == 1 and absf(to.y) < .8: fit = .02
 			tries.append([id, segs, float(w[id]) * fit / dirs.size() * (1.0 if over <= 0.0 else .0002 / (1.0 + over)), to])
 	var sum := 0.0
 	for t in tries: sum += t[2]
@@ -447,7 +444,7 @@ var home_v: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.
 var fresh_body := true
 var balance := .75                           # 0 he swings out, 1 chest pressed to the hump
 var lean := Vector3.ZERO                     # m, his trunk goes where the player pushes, at once
-var lazy := 0.0                              # s without any key
+var lazy := 0.0                              # s of violent move without Space
 var hump_seen := Vector3(0, 1.52, .16)       # the crest in the bull's own frame, from the drawn pose
 var hump_at := Vector3.ZERO
 var offset := Vector3.ZERO                   # m off his best place: x forward, y up, z out from the flank
@@ -488,48 +485,41 @@ func arrive(hips: Vector3, speed: Vector3) -> void:
 		v[i] = speed.limit_length(9.0)
 	mass_v = centre(v)
 
-## One tick of the man. stick: world direction, 0..1 long. squeeze: the clamp key.
-func man_tick(dt: float, b: Vector2, h: float, stick: Vector2, squeeze: bool) -> void:
+## One tick of the man. squeeze: Space.
+func man_tick(dt: float, b: Vector2, h: float, squeeze: bool) -> void:
 	var body: Dictionary = cfg.body
 	var fwd := Vector3(cos(h), 0, sin(h))
 	var out := Vector3(-sin(h), 0, cos(h)) * side
 	var frame := root(b, h)
 	hump_at = frame * hump_seen
-	# --- the one rule: push the way the bull goes
-	var bal: Dictionary = cfg.balance
-	var pushing := stick.length() > .3
-	var right := stick.normalized().dot(way) if pushing and way != Vector2.ZERO else 0.0
-	good = pushing and right > .5
-	if lesson == 2: good = true                    # this lesson is about the grip alone
-	match phase:
-		"move":
-			var hard := pace()
-			if good: balance += float(bal.right) * dt
-			elif pushing: balance -= float(bal.wrong) * hard * dt * (1.0 if right < .2 else .5)
-			else: balance -= float(bal.none) * hard * dt
-		"tell":
-			if good: balance += float(bal.right) * .7 * dt
-			elif pushing and right < -.2: balance -= float(bal.wrong) * .3 * dt
-		"calm":
-			balance += float(bal.calm) * dt * (1.0 if slack < .5 else 0.0)
-	balance = clampf(balance, 0.0, 1.0)
 	# --- his arms
 	if arms <= 0.0: spent = true
 	elif spent and arms >= float(cfg.arms.again): spent = false
 	var on := squeeze and not spent
+	# --- the one rule: clamped while the bull explodes, he keeps his balance. Loose, he swings out.
+	var bal: Dictionary = cfg.balance
+	good = on
+	match phase:
+		"move": balance += float(bal.right) * dt if on else -float(bal.none) * pace() * dt
+		"tell": balance += float(bal.right) * .4 * dt if on else 0.0
+		"calm": balance += float(bal.calm) * dt * (1.0 if slack < .5 else 0.0)
+	balance = clampf(balance, 0.0, 1.0)
 	arms = clampf(arms - dt / float(cfg.arms.last) if on else arms + dt / float(cfg.arms.rest), 0.0, 1.0)
 	clamp_w = move_toward(clamp_w, 1.0 if on else 0.0, dt / (.07 if on else .16))
-	lazy = 0.0 if pushing or squeeze else lazy + dt
+	# To rest while the bull eases is right. To let it throw him about is not.
+	if squeeze: lazy = 0.0
+	elif phase == "move": lazy += dt
 	slack = move_toward(slack, 1.0 if lazy > float(cfg.grip.lazy_after) else 0.0, dt / .3)
 	# --- his best place: chest pressed to the hump, elbows bent, hips low, legs under him
 	held = lerpf(held, smoothstep(0.0, .75, balance) * (1.0 - .35 * slack), 1.0 - exp(-dt * 9.0))
 	var face_l := Vector3.UP.cross(-out)          # his left, when he faces the bull
-	var wish := Vector3(stick.x, 0, stick.y)
+	# He leans with the bull by himself. Clamped he does it with his whole body.
+	var wish := Vector3(way.x, 0, way.y) * (0.0 if phase == "calm" else .35 + .65 * clamp_w)
 	lean = lean.lerp(wish * float(body.lean), 1.0 - exp(-dt / .025))
 	# Pushing into the flank he cannot move in: he climbs up on it instead.
 	var into := maxf(0.0, -lean.dot(out))
-	var out_by := lerpf(.62, .40, held) - .03 * clamp_w
-	var s0 := hump_at + out * out_by - Vector3.UP * lerpf(.36, .15, held) + fwd * lerpf(-.22, .03, held)
+	var out_by := lerpf(.62, .40, held) - .07 * clamp_w
+	var s0 := hump_at + out * out_by - Vector3.UP * (lerpf(.36, .15, held) + .05 * clamp_w) + fwd * lerpf(-.22, .03, held)
 	var p0 := s0 + out * lerpf(.34, .10, held) - Vector3.UP * lerpf(.36, .49, held) - fwd * lerpf(.22, .08, held)
 	var best := (s0 + p0) * .5
 	s0 += lean + out * into * .6 + Vector3.UP * into * .9
@@ -595,11 +585,10 @@ func man_tick(dt: float, b: Vector2, h: float, stick: Vector2, squeeze: bool) ->
 # The grip. Violent part: the worse his balance, the faster it goes. The clamp saves most of it while his arms last.
 func _hold_on(dt: float) -> void:
 	var g: Dictionary = cfg.grip
-	var loss := float(g.slack) * slack if phase != "move" else 0.0
+	var loss := float(g.slack) * slack
 	if phase == "move":
 		var hard := (1.0 - float(cfg.bull.tire_force) * tired) * (float(g.lesson) if lesson > 0 else 1.0)
 		var firm := clamp_w * lerpf(float(g.burnt), 1.0, smoothstep(0.0, .3, arms))
-		if lesson == 1: firm = 1.0                 # this lesson is about the push alone
 		# The real force on his hands gives the ups and downs inside the move.
 		loss += lerpf(g.bad, g.good, held) * lerpf(1.0, g.clamped, firm) * hard * lerpf(.75, 1.25, clampf((load_g - 1.0) / 3.0, 0.0, 1.0))
 	elif slack <= 0.0 and balance > .5:
@@ -719,7 +708,7 @@ func fall_tick(dt: float, b: Vector2, h: float) -> bool:
 var _bot := []
 var _bot_move := -1
 var _bot_miss := 0.0
-## Reads the bull 'late' seconds ago. It pushes his way and clamps in the violent part. miss: share of moves it reads wrong.
+## Reads the bull 'late' seconds ago and clamps in the violent part. miss: share of moves it misses.
 func bot(late: float, _h := 0.0, miss := 0.0) -> Dictionary:
 	_bot.append([time, phase, way, log.size()])
 	while _bot.size() > 1 and _bot[1][0] <= time - late: _bot.pop_front()
@@ -728,7 +717,4 @@ func bot(late: float, _h := 0.0, miss := 0.0) -> Dictionary:
 	if seen[3] != _bot_move:
 		_bot_move = seen[3]
 		_bot_miss = rng.randf()
-	var dir := Vector2.from_angle(snappedf(seen[2].angle(), PI / 4))
-	if _bot_miss < miss * .5: dir = -dir                   # the wrong way
-	elif _bot_miss < miss: dir = Vector2.ZERO              # too slow to act
-	return {"move": dir, "grip": seen[1] == "move" and arms > .06 and _bot_miss > miss * .5}
+	return {"move": Vector2.ZERO, "grip": seen[1] == "move" and arms > .06 and _bot_miss > miss}

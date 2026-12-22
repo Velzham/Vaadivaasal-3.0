@@ -14,7 +14,7 @@ func run():
 		var got:=[]
 		var m:=ArenaMatch.begin({"id":n,"udal":40+n*7%55,"iyal":45+n*11%50,"arivu":35+n*13%60,"uravu":20+n*5%60},"village_open",false)
 		m.finished.connect(func(r):got.append(r))
-		var a=load("res://arena.tscn").instantiate();root.add_child(a)
+		var a=load("res://arena.tscn").instantiate();a.use_duel=false;root.add_child(a)
 		await process_frame
 		a.ready_to_start=false;a.ai.rng.seed=n
 		var rng:=RandomNumberGenerator.new();rng.seed=n*977

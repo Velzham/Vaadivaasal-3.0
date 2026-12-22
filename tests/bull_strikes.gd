@@ -17,7 +17,7 @@ func run():
 	quit(0 if failures.is_empty() else 1)
 
 func trial(id:String,side:int,evade:bool):
-	var a=load("res://arena.tscn").instantiate()
+	var a=load("res://arena.tscn").instantiate();a.use_duel=false
 	root.add_child(a)
 	a.set_physics_process(false)
 	await process_frame

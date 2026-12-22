@@ -17,7 +17,7 @@ var settled:=-1
 var cam:Camera3D
 var shots:={56:"far",60:"grip",70:"hands",80:"front",112:"trot"}
 func _initialize():
-	a=load("res://arena.tscn").instantiate();root.add_child(a)
+	a=load("res://arena.tscn").instantiate();a.use_duel=false;root.add_child(a)
 func _process(_dt):
 	frame+=1
 	if frame==1:

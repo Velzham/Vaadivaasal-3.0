@@ -14,7 +14,7 @@ var switches=0
 var owner=false
 var leg_ids=[]
 func _initialize():
-	a=load("res://arena.tscn").instantiate()
+	a=load("res://arena.tscn").instantiate();a.use_duel=false
 	root.add_child(a)
 func sample():
 	var r=a.bull_rig

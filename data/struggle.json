@@ -1,17 +1,17 @@
 {
   "notes": "The hold. Rates per second, distances in metres, times in seconds, forces in g.",
   "balance": {
-    "notes": "0 he swings out, 1 chest pressed to the hump. right: push the way the bull goes. none: no push in a violent move. wrong: any other way.",
-    "start": 0.75, "right": 2.4, "none": 1.5, "wrong": 2.4, "calm": 0.35
+    "notes": "0 he swings out, 1 chest pressed to the hump. right: clamped (Space) in a violent move. none: loose in a violent move.",
+    "start": 0.75, "right": 2.4, "none": 0.8, "calm": 0.35
   },
   "grip": {
-    "notes": "Loss in the violent part: bad = no balance, good = full balance. clamped: the share that is left with Space held. burnt: how much of the clamp works with empty arms. slack: loss when the player does nothing for lazy_after seconds.",
-    "bad": 0.68, "good": 0.45, "clamped": 0.55, "burnt": 0.2, "regrip": 0.1,
-    "slack": 0.5, "lazy_after": 1.8, "lesson": 0.8, "horn_hit": 0.12
+    "notes": "Loss in the violent part: bad = no balance, good = full balance. clamped: the share that is left with Space held. burnt: how much of the clamp works with empty arms. slack: loss when he stays loose for lazy_after seconds of violent moves.",
+    "bad": 0.58, "good": 0.45, "clamped": 0.55, "burnt": 0.1, "regrip": 0.1,
+    "slack": 0.23, "lazy_after": 0.9, "lesson": 0.8, "horn_hit": 0.12
   },
   "arms": {
     "notes": "The clamp. It empties in 'last' seconds and fills in 'rest' seconds. Once empty it needs 'again' before he can clamp.",
-    "last": 1.7, "rest": 1.5, "again": 0.4
+    "last": 1.3, "rest": 1.5, "again": 0.8
   },
   "body": {
     "pull_loose": 70.0, "pull_tight": 320.0, "damp_loose": 10.0, "damp_tight": 30.0,

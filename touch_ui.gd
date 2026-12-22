@@ -1,25 +1,19 @@
 class_name TouchUI
 extends Control
-# Landscape touch controls: left stick moves, HOLD grips, DODGE sidesteps. Multi-touch safe.
+# Landscape touch controls: left stick moves, LEAP leaps and then grips, DODGE sidesteps. Multi-touch safe.
 const STICK_C=Vector2(190,540)
 const STICK_R=110.0
 const HOLD_C=Vector2(1120,520)
 const HOLD_R=96.0
 const DODGE_C=Vector2(950,600)
 const DODGE_R=66.0
-const SPRINT_C=Vector2(1150,360)
-const SPRINT_R=62.0
 var move=Vector2.ZERO
 signal grab_pressed
 var tapping=false
 var grip=false
-const SNEAK_C=Vector2(965,390)
-var sneak=false
-var _sneak_id=-1
-var sprint=false
+var sprint=false        # no button. The AI rival and the tests use it
 var dodge_ready=true
 var horn_mode=false
-var _sprint_id=-1
 var prompt=false
 var dash_req=false
 var _stick_id=-1
@@ -39,18 +33,12 @@ func _input(e):
 				_stick_id=e.index;_set_stick(pos)
 			elif _hold_id==-1 and pos.distance_to(HOLD_C)<HOLD_R*1.25:
 				_hold_id=e.index;grip=true;grab_pressed.emit()
-			elif _sneak_id==-1 and pos.distance_to(SNEAK_C)<70:
-				_sneak_id=e.index;sneak=true
-			elif _sprint_id==-1 and pos.distance_to(SPRINT_C)<SPRINT_R*1.3:
-				_sprint_id=e.index;sprint=true
 			elif _dodge_id==-1 and pos.distance_to(DODGE_C)<DODGE_R*1.3:
 				_dodge_id=e.index;dash_req=true
 		else:
 			if e.index==_stick_id:_stick_id=-1;move=Vector2.ZERO;_knob=Vector2.ZERO
 			if e.index==_hold_id:_hold_id=-1;grip=false
 			if e.index==_dodge_id:_dodge_id=-1
-			if e.index==_sneak_id:_sneak_id=-1;sneak=false
-			if e.index==_sprint_id:_sprint_id=-1;sprint=false
 		queue_redraw()
 	elif e is InputEventScreenDrag and e.index==_stick_id:
 		_set_stick(_to_view(e.position));queue_redraw()
@@ -79,12 +67,6 @@ func _draw():
 	draw_arc(HOLD_C,HOLD_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
 	draw_circle(DODGE_C,DODGE_R,Color(VVTheme.TOUCH_GOLD if horn_mode and dodge_ready else VVTheme.TOUCH_TEAL,.55 if _dodge_id!=-1 else (.35 if dodge_ready else .12)))
 	draw_arc(DODGE_C,DODGE_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
-	draw_circle(SPRINT_C,SPRINT_R,Color(VVTheme.TOUCH_TEAL,.6 if sprint else .35))
-	draw_arc(SPRINT_C,SPRINT_R,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
 	var f=ThemeDB.fallback_font
-	draw_circle(SNEAK_C,56,Color(VVTheme.TOUCH_TEAL,.68 if sneak else .35))
-	draw_arc(SNEAK_C,56,0,TAU,48,VVTheme.TOUCH_LINE,3.0)
-	draw_string(f,SNEAK_C+Vector2(-52,8),"SNEAK",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
-	draw_string(f,SPRINT_C+Vector2(-52,8),"SPRINT",HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
-	draw_string(f,HOLD_C+Vector2(-52,9),("BRACE" if tapping else ("GRAB" if prompt else "HOLD")),HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
-	draw_string(f,DODGE_C+Vector2(-52,8),("STEP OFF" if horn_mode else "DODGE"),HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)
+	draw_string(f,HOLD_C+Vector2(-52,9),("BRACE" if tapping else "LEAP"),HORIZONTAL_ALIGNMENT_CENTER,104,26,VVTheme.IVORY)
+	draw_string(f,DODGE_C+Vector2(-52,8),("DODGE"),HORIZONTAL_ALIGNMENT_CENTER,104,22,VVTheme.IVORY)

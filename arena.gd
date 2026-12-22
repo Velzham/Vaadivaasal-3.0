@@ -21,6 +21,10 @@ var horn_cd=0.0
 var held_for=0.0
 var sand_puff:GPUParticles3D
 var clods:Array[GPUParticles3D]=[]
+var duel:=Duel.new()          # the bull before the catch. See duel.gd
+var grip_was=false
+var use_duel=true          # tests of the older hunt switch it off before the gate opens
+var duel_only=false       # the duel test: it starts in the ring, R starts it again
 var hold_only=false       # the hold test: it starts on the hump, R starts it again
 var release_hold=false    # E: he chose to step off
 var hand_peel=0.0
@@ -74,7 +78,7 @@ var jump_from=Vector3.ZERO
 var man_prev=Vector3.ZERO
 var stam=ColorRect.new()
 # Rider movement (px/s). 50 px = 1 m. Clip native speeds, measured at the planted foot: walk 1.0, jog 5.7, sprint 6.6 m/s.
-const RUN_V=290.0
+const RUN_V=315.0    # one pace: no sprint key, no sneak key
 const SPRINT_V=420.0
 const SNEAK_V=47.0   # hold C or Ctrl: quiet. Touch: a light push on the stick walks quietly
 var noise_r=0.0
@@ -634,6 +638,11 @@ func setup_bull_locomotion():
  bull_rig.scrape.connect(func(pos):kick(hoofdust,pos))
  bull_rig.snorted.connect(func(pos):kick(vapor,pos))
  bull_rig.footfall.connect(func(leg,pos,speed):
+  if in_duel():
+   # Hooves throw sand on the run. A quiet beat at a walk.
+   if speed>3.0:hoof_fx(leg,clampf(speed/8.0,.4,1.0) if leg>1 else .5)
+   else:Audio.hoof(.25)
+   return
   if arena_take!="":kick(hoofdust,pos)
   elif bull_rig._pivoting and absf(bull_rig.yaw_rate)>2.2 and leg>=2:
    var sweep=Vector3.UP.cross(pos-bull.position)*signf(bull_rig.yaw_rate)
@@ -692,6 +701,50 @@ func drive_hold():
  if struggle.cut:hold_pose.carry_over(.13)
  rig_last_yaw=bull.rotation.y
 
+func in_duel()->bool:
+ return not caught and brain!=null and brain.duel!=null and duel.on(brain)
+
+# The bull before the catch, the same way: a clip on its own path, or real steps by BullRig.
+func drive_duel():
+ bull_tree.active=false
+ emph.active=false
+ var steps:bool=duel.clip==null
+ if steps:
+  if not bull_rig.active or arena_take!="":bull_rig.reset_contacts()
+  arena_take=""
+  bull_rig.strike_pose("",brain.mv,1.0)
+  bull_rig.preparing_kick=false
+  bull_rig.windup=duel.act=="tell"
+  bull_rig.velocity=Vector3(duel.vel.x,0,duel.vel.y)
+  bull_rig.yaw_rate=-duel.turn
+  bull_rig.accel=Vector3(duel.acc.x,0,duel.acc.y)
+  bull_rig.arousal=1.0
+  bull_rig.gaze_target=veeran.position+Vector3(0,1.1,0)
+  bull_rig.attention=1.0
+  bull_rig.threat=duel.threat
+ if hold_pose.clip!=duel.clip or duel.cut:hold_pose.carry_over(.10 if duel.act in ["launch","hook","kick"] else .18)
+ hold_pose.clip=duel.clip
+ hold_pose.clip_t=duel.clip_t
+ hold_pose.neck=duel.neck
+ hold_pose.bend=duel.bend
+ bull_rig.active=steps
+ bull_rig_active=true
+ rig_last_yaw=bull.rotation.y
+
+func dirt_fx(kind:String):
+ var at=bull_skel.global_transform*bull_skel.get_bone_global_pose(bull_skel.find_bone({"paw":"fF_hoof","paw_m":"fN_hoof"}.get(kind,"head"))).origin
+ at.y=.05
+ if kind=="root":
+  soil.process_material.direction=Vector3.UP+hvw*.5
+  kick(soil,at+hvw*.35)
+  return
+ var i=1 if kind=="paw" else 0
+ clods[i].process_material.direction=(Vector3.UP*.6-hvw).normalized()
+ clods[i].amount_ratio=.8
+ kick(clods[i],at)
+ kick(hoofdust,at)
+ Audio.hoof(.6)
+
 # He is off: hand the body back to the ground rig without a pop.
 func end_hold_pose():
  if hold_pose==null or (hold_pose.clip==null and hold_pose.neck==Vector3.ZERO):return
@@ -711,11 +764,12 @@ func hoof_fx(leg:int,force:float):
  var bone=bull_skel.find_bone(["fN_hoof","fF_hoof","hN_hoof","hF_hoof"][leg])
  var at=bull_skel.global_transform*bull_skel.get_bone_global_pose(bone).origin
  at.y=.05
- var way=Vector3(struggle.vel.x,0,struggle.vel.y)
+ var m=struggle if caught else duel
+ var way=Vector3(m.vel.x,0,m.vel.y)
  # Driving hooves throw sand behind him, braking ones in front.
  var back=-way.normalized() if way.length()>.6 else Vector3.ZERO
- if struggle.seg.has("stop"):back=-back
- back+=Vector3.UP.cross(at-bull.position)*signf(-struggle.turn)*minf(1.0,absf(struggle.turn)*.14)
+ if (struggle.seg.has("stop") if caught else duel.act=="brake"):back=-back
+ back+=Vector3.UP.cross(at-bull.position)*signf(-m.turn)*minf(1.0,absf(m.turn)*.14)
  clods[leg].process_material.direction=(back+Vector3.UP*.75).normalized()
  clods[leg].amount_ratio=clampf(force,.35,1.0)
  kick(clods[leg],at)
@@ -743,6 +797,9 @@ func hold_breath(dt:float):
 func drive_bull_rig(st:String,key:String,speed:float,omega:float,accel:float)->bool:
  if caught:
   drive_hold()
+  return true
+ if in_duel():
+  drive_duel()
   return true
  end_hold_pose()
  var live=brain!=null and not ready_to_start
@@ -969,6 +1026,7 @@ func _ready():
  practice_mode=ArenaPractice.practice
  ArenaPractice.practice=false
  hold_only=ArenaPractice.hold_only
+ duel_only=ArenaPractice.duel_only
  ease_curve.add_point(Vector2(0,0),0,0)
  ease_curve.add_point(Vector2(1,1),2.0,0)
  field()
@@ -997,7 +1055,7 @@ func _ready():
   # The rival has his own skills, not yours.
   run_mult=1.0;grip_mult=1.0;dodge_cd=DODGE_CD;horn_window=HORN_WINDOW;rise_time=.7
  lane_mult=GameState.lane_track_mult(bull_uyir)
- if not practice_mode and not hold_only:GameState.start_arena_round()
+ if not practice_mode and not hold_only and not duel_only:GameState.start_arena_round()
  var ev_def=GameState.get_event_by_id(bout.arena_id) if bout!=null else GameState.get_active_event()
  active_event_title=ev_def.title if ev_def!=null else "Vaadi Vaasal"
  if modes.drill!="":active_event_title=str(Career.drill(modes.drill).name)
@@ -1011,7 +1069,7 @@ func _ready():
  PlayerV3.arena_lift(veeran)
  make_ik()
  fight=FightHud.new()
- fight.setup(self,modes.drill=="" and not hold_only and not modes.owner_mode() and (OS.get_environment("VV_LESSON")=="1" or OS.get_environment("VV_NO_SAVE")!="1"))
+ fight.setup(self,modes.drill=="" and not hold_only and not duel_only and not modes.owner_mode() and (OS.get_environment("VV_LESSON")=="1" or OS.get_environment("VV_NO_SAVE")!="1"))
  fight.watch(bull_skel,hand_ik.get_skeleton())
  flight=preload("res://rider_flight.gd").new(veeran)
  make_dust()
@@ -1083,6 +1141,7 @@ func _ready():
  pause_overlay.ranked=ranked_bout()
  overlay.add_child(pause_overlay)
  if hold_only:start_on_hump()
+ elif duel_only:start_duel()
  draw_game(Vector2.ZERO)
 
 func make_ik():
@@ -1096,6 +1155,9 @@ func make_ik():
  struggle.hoof.connect(hoof_fx)
  struggle.stomp.connect(stomp_fx)
  struggle.slam.connect(slam_fx)
+ duel.hoof.connect(hoof_fx)
+ duel.stomp.connect(stomp_fx)
+ duel.dirt.connect(dirt_fx)
  hand_ik=ArmIK.new()
  sk.add_child(hand_ik)
  bull_skel.skeleton_updated.connect(func():
@@ -1386,12 +1448,14 @@ func _input(event):
   else:
    if event.keycode==KEY_SPACE:
     ready_to_start=false
+    fight.used("leap")
     grip_press()
-   if event.keycode==KEY_E:
-    if caught:let_go()
-    else:dodge_buf=.15
+   if event.keycode==KEY_SHIFT:
+    dodge_buf=.15
+    fight.used("dodge")
   if event.keycode==KEY_R and not result_shown and not ranked_bout():
    if hold_only:start_on_hump()
+   elif duel_only:start_duel()
    else:get_tree().reload_current_scene()
   if event.keycode==KEY_P or event.keycode==KEY_ESCAPE:_toggle_pause()
 
@@ -1402,9 +1466,41 @@ func let_go():
 func hump_point()->Vector3:
  return bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
 
+# From him to his place beside the hump.
+func beside_gap()->float:
+ var n=leap.left_of(brain.hv())
+ var s=signf((p-b).dot(n))
+ return p.distance_to(b+duel.ahead(.4)+n*(s if s!=0 else 1.0)*leap.SIDE_OUT)
+
+# Space before the catch. A real opening within reach: he leaps on. Anything else fails, and the bull answers.
+func duel_leap(dt:float,move:Vector2):
+ if leap.age<0.0:return
+ var hv=brain.hv()
+ if leap_ready():
+  leap.assist=60.0
+  leap.commit(p,vel.limit_length(SPRINT_V),b,hv)
+  begin_leap()
+  return
+ leap.age+=dt
+ # In the roll he may press early. On his feet a press counts at once, so that mashing does not find the moment.
+ var wait=.30 if dash>0 or duel.is_open() else .05
+ if leap.age<wait or dash>.12:return
+ leap.assist=38.0
+ var near=p.distance_to(b)<200.0
+ if leap.horn_side(p,b,hv) and near and leap.try_start(0.0,p,vel,b,hv,duel.vel*50.0,false,false):
+  begin_leap()
+  return
+ var way=(b-p).normalized() if near else (move.normalized() if move.length()>.1 else (vel.normalized() if vel.length()>20 else Vector2(sin(veeran.rotation.y),cos(veeran.rotation.y))))
+ leap.hop(p,vel.limit_length(SPRINT_V),way)
+ leap.side=signf((p-b).dot(leap.left_of(hv))) if (p-b).dot(leap.left_of(hv))!=0 else 1.0
+ begin_leap()
+ duel.refuse(brain,p)
+
 # The marker: a leap from here reaches the hump.
 func leap_ready()->bool:
- if caught or brain==null or round_done() or leap.active() or fall_t>0 or getup_t>0 or dash>0:return false
+ if caught or brain==null or round_done() or leap.active() or fall_t>0 or getup_t>0:return false
+ if brain.duel!=null:return duel.on(brain) and duel.is_open() and not leap.horn_side(p,b,brain.hv()) and beside_gap()<=leap.reach(maxf(vel.length(),RUN_V))-4.0
+ if dash>0:return false
  if brain.st in ["emerge","brake","calm","carry","kick","toss"] or not brain.catchable(p):return false
  var hv=brain.hv()
  var s=signf((p-b).dot(leap.left_of(hv)))
@@ -1430,7 +1526,8 @@ func round_done()->bool:
  return outcome!=""
 
 func axis(a,c):
- return float(Input.is_key_pressed(a) or Input.is_key_pressed(c))
+ # The place of the key counts too, so that WASD works with a Tamil or other layout.
+ return float(Input.is_key_pressed(a) or Input.is_key_pressed(c) or Input.is_physical_key_pressed(a))
 
 func _physics_process(dt):
  if paused:return
@@ -1446,7 +1543,10 @@ func _physics_body(dt):
   over_t+=dt
   # The bull runs out before the result. It never takes longer than the limit in the rules.
   var leaving=outcome=="escaped" and not brain.escaped and over_t<rules.num("escape_view_seconds")
-  if over_t>1.5 and not leaving and not result_shown and not hold_only:show_result()
+  if duel_only and over_t>4.0:
+   start_duel()       # the test goes on: a new duel after a win
+   return
+  if over_t>1.5 and not leaving and not result_shown and not hold_only and not duel_only:show_result()
   if not is_inside_tree():return
   if outcome=="escaped" and launch_t<=0:
    vel=vel.move_toward(Vector2.ZERO,560.0*dt)
@@ -1456,11 +1556,11 @@ func _physics_body(dt):
   return
  var move=Vector2(axis(KEY_D,KEY_RIGHT)-axis(KEY_A,KEY_LEFT),axis(KEY_S,KEY_DOWN)-axis(KEY_W,KEY_UP)).normalized()
  if touch.move.length()>0:move=touch.move
+ if move.length()>.1:fight.used("move")
  move=BroadcastCam.screen_to_world(move)
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
  dodge_buf=maxf(0.0,dodge_buf-dt)
  var dodge_edge=touch.take_dash() or dodge_buf>0
- if caught and dodge_edge and not modes.owner_mode():let_go()      # touch: the dodge button steps off
  if modes.owner_mode():
   # The AI plays Veeran. The person at the keys helps the bull (bout_modes.gd).
   var ai_in=modes.pilot(dt)
@@ -1471,10 +1571,13 @@ func _physics_body(dt):
  grip_weak=maxf(0.0,grip_weak-dt)
  settle=maxf(0.0,settle-dt)
  if caught:dodge_buf=0
- var dash_pressed=dodge_edge or (Input.is_key_pressed(KEY_E) and not modes.owner_mode())
- var sprint=Input.is_key_pressed(KEY_SHIFT) or touch.sprint
+ var dash_pressed=dodge_edge
+ var sprint=touch.sprint      # the AI rival and the tests only
  if modes.owner_mode():sprint=brain!=null and brain.st in ["escape","recover","brake"]
- sneaking=Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL) or touch.sneak or (touch.move.length()>0 and touch.move.length()<.44 and not sprint)
+ sneaking=false
+ # Every kind of grip input counts as a press when it starts: key, touch button, AI rival.
+ if grip and not grip_was and not caught and in_duel():leap.press()
+ grip_was=grip
 
  if ready_to_start:
   if grip or move.length()>0 or Input.is_key_pressed(KEY_SPACE):
@@ -1494,7 +1597,7 @@ func _physics_body(dt):
   started=true
   begin_emerge()
  match_time+=dt
- if refereed():
+ if refereed() and not duel_only:
   var left=rules.time_left()
   rules.clock(dt,caught)
   if left>30.0 and rules.time_left()<=30.0:announce("30 SECONDS","The bull wins when time runs out")
@@ -1511,6 +1614,7 @@ func _physics_body(dt):
  cooldown=maxf(0,cooldown-dt)
  if dash_pressed and cooldown<=0 and dash<=0 and not caught and not leap.active() and fall_t<=0 and getup_t<=0:
   dash=DODGE_T
+  duel.dodged=0.0
   dodges_performed+=1
   cooldown=DODGE_T+dodge_cd
   dodge_buf=0.0
@@ -1530,8 +1634,9 @@ func _physics_body(dt):
  if down or dash>0:
   cut_t=0
   if down:catch_buffer=0
-  leap.reset()
- elif not caught and modes.drill not in ["sprint","care"] and (catch_buffer>0 or (grip and brain.st=="charge")) and cut_t<=0 and cooldown<=0 and not brain.catchable(p) and brain.st not in ["emerge","brake","calm"] and b.distance_to(p)<=BullBrain.GRAB_RADIUS and not leap.active() and vel.dot((b-p).normalized())<100.0:
+  # Space in a dodge is not lost: he leaps out of the roll.
+  if down or brain.duel==null:leap.reset()
+ elif brain.duel==null and not caught and modes.drill not in ["sprint","care"] and (catch_buffer>0 or (grip and brain.st=="charge")) and cut_t<=0 and cooldown<=0 and not brain.catchable(p) and brain.st not in ["emerge","brake","calm"] and b.distance_to(p)<=BullBrain.GRAB_RADIUS and not leap.active() and vel.dot((b-p).normalized())<100.0:
   # Cut across the charge line. A stick direction chooses either shoulder.
   var normal=brain.hv().orthogonal()
   var choice=move.dot(normal)
@@ -1588,7 +1693,11 @@ func _physics_body(dt):
  # The bull reads the player's action through its reaction delay (bull_tactics.gd).
  brain.player_action=BullMoveset.classify(brain,p,move,vel,dash>0,dodge_dir,grip and not caught,caught)
  brain.struggle=struggle
- if fight.lesson!="":
+ duel.easy=fight.lesson!=""
+ duel.leaping=leap.active() and leap.kind=="clean"
+ if not in_duel():duel.open=0.0       # an opening ends with the catch
+ if duel_only and brain.let_be=="escape":brain.let_be="back_off"
+ if fight.lesson!="" and brain.duel==null:
   # First bout: a slow bull that does not attack until the leap is learned.
   brain.speed_mult=speed_mult*.55
   brain.mv.recovery=maxf(brain.mv.recovery,.5)
@@ -1604,7 +1713,7 @@ func _physics_body(dt):
  b=brain.b
  if caught:
   # The man on the hump. Everything he feels comes from how the bull moved in this tick.
-  struggle.man_tick(dt,b,brain.h,move,grip)
+  struggle.man_tick(dt,b,brain.h,grip)
   stamina=struggle.grip
   imbalance=1.0-struggle.held
   horn_cd=maxf(0.0,horn_cd-dt)
@@ -1622,7 +1731,9 @@ func _physics_body(dt):
   if ev=="skid":kick(burst,bull.position+Vector3(0,.1,0))
   elif ev=="dust_burst":
    kick(puff,bull.position+Vector3(0,.15,0))
-   power.release(bull.position)
+   if in_duel():
+    for i in 2:hoof_fx(i+2,1.0)
+   else:power.release(bull.position)
   else:move_fx(ev)
  brain.events.clear()
  if brain.st=="emerge":
@@ -1635,15 +1746,20 @@ func _physics_body(dt):
  if leap.active():
   if rules.over() and brain.escaped:leap.reset()
   else:
-   var result:String=leap.step(dt,p,b,hvp,hvp*brain.spd)
+   var bull_v=hvp*brain.spd
+   if in_duel():
+    var left=maxf(leap.dur-leap.t,.02) if leap.phase=="air" else .4
+    bull_v=duel.ahead(left)/left
+   var result:String=leap.step(dt,p,b,hvp,bull_v)
    p=leap.at.clamp(Vector2(30,0),Vector2(830,490))
    vel=leap.vel
    if result=="horn" and not fight.touching():result=""      # not yet: no touch, no fall
    if result!="":
     if result=="horn":leap.reset()
     end_leap(result)
- elif not caught and not down and dash<.12 and not rules.over() and modes.drill not in ["sprint","care"] and brain.st not in ["emerge","calm","carry","kick","toss"] and (cut_t<=0 or not leap.horn_side(p,b,hvp)):
-  if leap.try_start(dt,p,vel,b,hvp,hvp*brain.spd,grip,brain.catchable(p)):begin_leap()
+ elif not caught and not down and dash<.12 and not rules.over() and modes.drill not in ["sprint","care"] and (in_duel() or brain.st not in ["emerge","calm","carry","kick","toss"]) and (cut_t<=0 or not leap.horn_side(p,b,hvp)):
+  if in_duel():duel_leap(dt,move)
+  elif leap.try_start(dt,p,vel,b,hvp,hvp*brain.spd,grip,brain.catchable(p)):begin_leap()
  var contact=separate_body(hvp) if not caught and not leap.active() and launch_t<=0 and not struggle.free else false
  rel=p-b
  if caught:
@@ -1662,7 +1778,7 @@ func _physics_body(dt):
     rules.grip_tick(dt,b.distance_to(grip_from)*.02)
    grip_from=b
    if refereed() and brain.escaped:rules.left_zone()
-   if hold_only:
+   if hold_only or duel_only:
     brain.escaped=false
    var lost=struggle.lost(dt)
    if hold_only and not lost:pass      # the hold test goes on after a win
@@ -1690,8 +1806,18 @@ func _physics_body(dt):
   elif brain.escaped and outcome=="":outcome="escaped"
  else:
   prev_brain_survived=0
-  in_zone=brain.catchable(p) and not down
-  if brain.gore_open and not down and not dodge_inv and contact and brain.st in ["charge","hook"] and fight.touching():
+  in_zone=leap_ready() if brain.duel!=null else brain.catchable(p) and not down
+  if brain.duel!=null:
+   var kick_hit:bool=duel.act=="kick"
+   if not down and not dodge_inv and (not leap.active() or leap.kind=="hop") and launch_t<=0 and duel.hits(brain,p) and fight.touching("hoof" if kick_hit else ""):
+    var how="kick" if kick_hit else ("toss" if duel.act in ["launch","charge","brake"] else "flick")
+    fight.fell({"toss":"charge","flick":"hook","kick":"kick"}[how])
+    duel.hit()
+    launch_rider(how)
+    moment(how)
+    Audio.thud(.9)
+    missed=true
+  elif brain.gore_open and not down and not dodge_inv and contact and brain.st in ["charge","hook"] and fight.touching():
    # Gored: the charge tosses him, a hook flicks him. The bull keeps hunting after a grace period.
    var gore_kind="toss" if brain.st=="charge" else "flick"
    fight.fell("charge" if brain.st=="charge" else "hook")
@@ -1744,7 +1870,7 @@ func step_off(forward:Vector2):
 # The grip is gone. He leaves at once, with the speed and the direction that the bull gave him.
 func thrown_off():
  var by_horn:bool=struggle.horns and horn_cd>1.0
- if refereed() and rules.winner=="" and not hold_only:rules.grip_broken()
+ if refereed() and rules.winner=="" and not hold_only and not duel_only:rules.grip_broken()
  var out_v=struggle.let_go(brain.h)
  if not by_horn:fight.fell("thrown_"+struggle.move)
  thrown_count+=1
@@ -1824,6 +1950,37 @@ func start_on_hump():
  rig.settle(Vector3((b.x-420)*.02,.75,(b.y-245)*.02))
  settle=0.0
 
+# The duel test and its restart. No reload.
+func start_duel():
+ Engine.time_scale=1.0
+ slow_ticks=0
+ ready_to_start=false
+ started=true
+ rules=MatchRules.new()
+ begin_emerge()
+ for k in ["over_t","score","fall_t","getup_t","launch_t","dash","cooldown","stumble","body_fade","match_time","lying","air_h","jump_t"]:set(k,0.0)
+ outcome=""
+ caught=false
+ thrown=false
+ struggle.free=false
+ recovering_step=false
+ prev_brain_survived=0
+ leap.reset()
+ door_open(-1,0)
+ brain.b=Vector2(270,245)
+ brain.h=0.0
+ brain.spd=0.0
+ brain.go("assess",.1)
+ brain.events.clear()
+ b=brain.b
+ p=Vector2(590,245)
+ vel=Vector2.ZERO
+ rig.duel=1.0
+ rig.boom=0.0
+ rig.wide=1.3
+ rig.settle(world((b+p)*.5)+Vector3.UP*.8)
+ for i in 120:rig.ride(1.0/60.0,{"duel":true,"struggle":true,"b":world(b),"p":world(p)})
+
 # --- The running jump and clench. See leap.gd.
 func begin_leap():
  recovering_step=false
@@ -1898,11 +2055,11 @@ func start_grip(weak:bool):
  jumps_seen=0
  horn_cd=0.0
  body_fade=0.0
- struggle.open_side=refereed() and not hold_only
+ struggle.open_side=refereed() and not hold_only and not duel_only
  struggle.begin(side_lock,brain.hv()*brain.spd*.02)
  if weak:struggle.grip=.6
  struggle.lesson=fight.hold_lesson()
- struggle.man_tick(1.0/120.0,brain.b,brain.h,Vector2.ZERO,false)
+ struggle.man_tick(1.0/120.0,brain.b,brain.h,false)
  if not hold_only:struggle.arrive(man_last+Vector3.UP*.9,Vector3(leap.vel.x,0,leap.vel.y)*.02)
  hang(Vector3.ZERO)
  end_flight_pose()
@@ -1963,6 +2120,8 @@ func begin_emerge():
  brain.tune.exit_x=420.0+rules.num("legal_zone_exit_metres")*50.0
  brain.counter_lean=rules.num("counter_lean_seconds")
  brain.clip_len=bull_clip_len
+ duel.reset()
+ if use_duel and modes.drill not in ["sprint","care"]:brain.duel=duel
  b=brain.b
  phase="hunt"
  stamina=1.0
@@ -2073,7 +2232,8 @@ func draw_game(move):
  # TV telecast: the tower camera pans and zooms with the action. See broadcast_cam.gd.
  var hv3=Vector3(cos(brain.h),0,sin(brain.h)) if hunting else Vector3.RIGHT
  rig.update(1.0/120.0,{"b":world(b),"p":world(p),"hv":hv3,"st":brain.st if hunting else "idle",
-  "struggle":hold_only or caught or struggle.free or lying>0.0 and getup_t>0.0,"caught":caught or leap.active(),"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
+  "duel":in_duel() or (duel_only and not caught),
+  "struggle":hold_only or duel_only or in_duel() or caught or struggle.free or lying>0.0 and getup_t>0.0,"caught":caught or leap.active(),"air":air_h if launch_t>0 else 0.0,"spd":brain.spd*.02 if hunting else 0.0,"started":started and not ready_to_start})
  bull.position=world(b)
  bull.visible=hunting and not (brain.st=="emerge" and brain.t>.24)
  emph.compression=0.0
@@ -2126,6 +2286,13 @@ func draw_game(move):
   bank=lerpf(bank,clampf(-struggle.turn*.022,-.11,.11),.12)
   bull.position.y=struggle.lift
   bull.rotation=Vector3(pitch,PI/2-h,bank)
+ elif in_duel():
+  # Clip and steps both expect the plain heading. Any extra yaw would drag the hooves.
+  yaw_off=0.0
+  body_lag=0.0
+  pitch=duel.pitch
+  bank=lerpf(bank,clampf(-duel.turn*clampf(duel.run,0.0,5.0)*.012,-.13,.13),.12)
+  bull.rotation=Vector3(pitch,PI/2-h,bank)
  elif st=="loom" and struggle.lift>.001:
   struggle.lift=move_toward(struggle.lift,0.0,2.6/120.0)
   bull.position.y=struggle.lift
@@ -2151,7 +2318,8 @@ func draw_game(move):
   elif bk=="buck":bs=1.23
  if not drive_bull_rig(st,bk,speed,omega,accel):
   bull_play(bk,bf,bs)
- power.tick(1.0/120.0,{"pos":bull.position,"st":st,"root":hunting and brain.root_mode,"spd":speed})
+ # In the duel only his body and the dirt speak: no glow, no rings. The one ring is the open hump.
+ power.tick(1.0/120.0,{"pos":bull.position,"st":"duel" if in_duel() else st,"root":hunting and brain.root_mode,"spd":speed})
  broadcast_tick(1.0/120.0)
  if was_caught and not caught:
   release_offset=veeran.position-world(p)
@@ -2364,14 +2532,14 @@ func draw_game(move):
  was_caught=caught
  was_dash=dash>0
  lane.visible=false
- var show_cone=hunting and st in ["stalk","search","display","windup","assess","pivot","counter"]
+ var show_cone=hunting and brain.duel==null and st in ["stalk","search","display","windup","assess","pivot","counter"]
  cone_mesh.visible=show_cone
  if show_cone:
   cone_mesh.position=bull.position+Vector3(0,.04,0)
   cone_mesh.rotation.y=PI/2-h
   var al=brain.alert
   cone_mat.albedo_color=Color(pal.color("base"),.16).lerp(Color(pal.color("accent"),.28),clampf(al*1.4-.2,0,1))
- alert_lbl.visible=hunting and st in ["stalk","search","display","windup","assess","pivot","counter"] and brain.alert>.12
+ alert_lbl.visible=hunting and brain.duel==null and st in ["stalk","search","display","windup","assess","pivot","counter"] and brain.alert>.12
  if alert_lbl.visible:
   var ap=camera.unproject_position(bull.position+Vector3(0,3.0,0))*Vector2(1280.0/get_viewport().get_visible_rect().size.x,720.0/get_viewport().get_visible_rect().size.y)
   alert_lbl.position=ap-Vector2(40,35)
@@ -2385,26 +2553,34 @@ func draw_game(move):
  touch.modulate.a=move_toward(touch.modulate.a,0.0 if launch_t>0 else 1.0,.08)
  touch.tapping=false
  touch.prompt=(focusing or in_zone) and not caught
- touch.horn_mode=caught
- touch.dodge_ready=horn_open() if caught else cooldown<=0
+ touch.horn_mode=false
+ touch.dodge_ready=cooldown<=0 and not caught
  touch.queue_redraw()
  var clock_s=ceili(rules.time_left()) if refereed() else int(match_time)
  hud.text="● LIVE   %s    |    %s    |    %s" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),"LAST HOLD" if rules.last_hold else "%02d:%02d"%[clock_s/60,clock_s%60]]
+ if duel_only:hud.text="VAADIVAASAL    |    THE DUEL"
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
  if focusing:hint="Circle to its side. The gold ring means a leap can reach"
  if cut_t>0:hint="Reach for the hump"
  if in_zone:hint="Tap GRAB to leap" if touch.visible else "Press SPACE to leap"
- if caught:hint="%s     %s" % [tally(),"" if touch.visible else "E  step off"]
- if hold_only and caught:hint="Push the way the bull goes      SPACE  grip      R  again      M  sound" if fight.coach() else "%.1f s"%held_for
+ if hunting and brain.duel!=null and not caught:hint=duel_hint()
+ if caught:hint="It explodes: hold SPACE. It eases: let go      "+("%.1f s"%held_for if hold_only else tally())
  if hold_only and not caught:hint="%.1f s on the hump      R   Again      M   Sound"%held_for
- if fall_t>0 and not hold_only:hint="Knocked down!" if not thrown else "Thrown!"
+ if fall_t>0 and not hold_only and not caught:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
  if ready_to_start:hint=("SPACE   Open the gate" if modes.drill=="" else "SPACE   Start the drill") if not touch.visible else "Touch a control to start"
  var special=modes.hint() if modes.special() and not ready_to_start else ""
  if special!="":hint=special
- cue.text=hint if hold_only or special!="" or touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause"+("" if ranked_bout() else "      R   Retry")
+ if duel_only:hint+="      •      R  Again      M  Sound"
+ cue.text=hint if hold_only or duel_only or (brain!=null and brain.duel!=null and hunting) or special!="" or touch.visible or caught or focusing else "ARROWS / WASD  Move      SHIFT  Dodge      SPACE  Leap, grip      •      "+hint+"      •      P  Pause"+("" if ranked_bout() else "      R   Retry")
+
+func duel_hint()->String:
+ if not in_duel():return "It guards its hump. Make it charge" if fall_t<=0 and getup_t<=0 else "Get up. It is waiting"
+ if leap_ready():return "SPACE now"
+ if duel.is_open():return "Its hump is open. Get to it"
+ return {"tell":"It loads. Get ready to dodge","launch":"Dodge late","charge":"Dodge late","hook":"Horn hook! Step aside","kick":"Hind kick! Get out from behind","swing":"It guards its hump. Make it miss first","show":"It warns you","prowl":"Get up. It is waiting"}.get(duel.act,"It guards its hump. Make it charge")
 
 func tally()->String:
  var c=rules.cfg
@@ -2520,11 +2696,13 @@ func announce(title:String,detail:String):
 
 func moment(kind:String):
  var hv=Vector3(cos(brain.h),0,sin(brain.h))
- rig.cut(world(b),world(p),hv,1.5 if kind!="kick" else 1.2)
- if flight.active:rig.flight_angle(flight,hv)
+ var calm=brain.duel!=null        # the duel keeps one calm view and real time
+ if not calm:
+  rig.cut(world(b),world(p),hv,1.5 if kind!="kick" else 1.2)
+  if flight.active:rig.flight_angle(flight,hv)
  announce(MOMENTS[kind][0],MOMENTS[kind][1])
  banner_t=2.2
- if kind!="kick":
+ if kind!="kick" and not calm:
   Engine.time_scale=.35
   slow_ticks=48
 func broadcast_tick(dt:float):

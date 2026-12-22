@@ -22,8 +22,8 @@ var learned := {}
 var lesson_file: String = OS.get_environment("VV_SAVE_PATH") + ".lesson.cfg" if OS.get_environment("VV_SAVE_PATH") != "" else "user://fight_lesson.cfg"
 var grip_shown := 1.0
 
-# --- learning the hold: push, then grip, then both, against a slower bull ---------------
-const QUICK := 4.0             # s. Two falls in a row before this bring the arrow back
+# --- learning the hold: the first three are against a slower bull ---------------
+const QUICK := 4.0             # s. Two falls in a row before this bring SPACE back
 static var session := {"holds": 0, "quick": 0}     # the hold test saves nothing
 var teaching := false
 var quick := 0
@@ -35,7 +35,7 @@ func hold_lesson() -> int:
 	var n := _holds()
 	return n + 1 if n < 3 else 0
 
-## The arrow and SPACE show only while he learns, and after two quick falls in a row.
+## SPACE shows only while he learns, and after two quick falls in a row.
 func coach() -> bool:
 	return a.struggle.lesson > 0 or (session.quick if a.hold_only else quick) >= 2
 
@@ -49,6 +49,30 @@ func hold_over(seconds: float) -> void:
 	if teaching and _holds() < 3:
 		learned["holds"] = _holds() + 1
 		_save_lessons()
+
+# --- the three controls: shown at the start, each one turns gold when it is used --------
+var keys := {"move": false, "dodge": false, "leap": false}
+var keys_t := 0.0              # s since all three were used
+const KEY_TEXT := [["move", "ARROWS / WASD", "Move"], ["dodge", "SHIFT", "Dodge"], ["leap", "SPACE", "Leap, then grip"]]
+
+func used(k: String) -> void:
+	keys[k] = true
+
+func _keys(dt_shown: float, gold: Color, pale: Color) -> void:
+	var fade := 1.0 - clampf(dt_shown - .8, 0.0, 1.0)
+	if fade <= 0.0: return
+	var ink := RevampTheme.color("ink")
+	var font := get_theme_default_font()
+	var wide := 236.0
+	for i in 3:
+		var row: Array = KEY_TEXT[i]
+		var at := Vector2(24.0 + wide * .5, size.y - 338.0 + i * 60.0)      # the left edge: clear of the two
+		var hot: bool = keys[row[0]]
+		draw_rect(Rect2(at - Vector2(wide * .5, 26), Vector2(wide, 52)), Color(ink, .82 * fade))
+		draw_rect(Rect2(at - Vector2(wide * .5, 26), Vector2(wide, 52)), Color(gold if hot else pale, (1.0 if hot else .45) * fade), false, 3.0)
+		var words: String = row[1] if not a.touch.visible else ["STICK", "DODGE", "LEAP"][i]
+		draw_string(font, at + Vector2(-wide * .5, -3), words, HORIZONTAL_ALIGNMENT_CENTER, wide, 20, Color(gold, fade))
+		draw_string(font, at + Vector2(-wide * .5, 18), row[2], HORIZONTAL_ALIGNMENT_CENTER, wide, 17, Color(pale, fade))
 
 func setup(arena: Node3D, teach: bool) -> void:
 	a = arena
@@ -134,6 +158,7 @@ func _save_lessons() -> void:
 
 func _process(dt: float) -> void:
 	if a != null:
+		if keys.values().all(func(x): return x): keys_t += dt
 		grip_shown = move_toward(grip_shown, clampf(a.stamina, 0.0, 1.0), dt * 1.2)
 	queue_redraw()
 
@@ -161,7 +186,8 @@ func _draw() -> void:
 		draw_arc(at, 17.0 * beat, 0, TAU, 32, gold, 4.0, true)
 		_text(at - Vector2(0, 30), "SPACE", 26, gold)
 	elif lesson == "leap" and not a.caught and not a.leap.active():
-		_text(mid + Vector2(0, 96), "Run beside the hump. Press SPACE on the gold ring.", 28, pale)
+		_text(mid + Vector2(0, 96), "Let it charge. Dodge late. Then SPACE on the gold ring.", 28, pale)
+	if a.brain.duel != null and not a.modes.special() and not a.hold_only: _keys(keys_t, gold, pale)
 	if not a.caught:
 		return
 	if coach(): _coach(gold, pale)
@@ -174,21 +200,10 @@ func _draw() -> void:
 	draw_arc(c, 15.0, PI, TAU, 24, Color(RevampTheme.color("ink"), .75), 7.0, true)
 	draw_arc(c, 15.0, PI, PI + PI * a.struggle.arms, 24, red if a.struggle.spent else pale, 4.0, true)
 
-# A small arrow for the way to push and SPACE for the moment to grip. Both turn gold when he does it.
+# SPACE at the moment to grip. It turns gold when he does it.
 func _coach(gold: Color, pale: Color) -> void:
 	var k: Struggle = a.struggle
 	if k.phase == "calm": return
-	var ink := RevampTheme.color("ink")
 	var mid := _screen(Vector3((a.b.x - 420) * .02, 1.0, (a.b.y - 245) * .02))
-	if k.lesson != 2:
-		var way := BroadcastCam.world_to_screen(k.way).normalized()
-		# Up: beside the arcs, not behind them. Always inside the picture.
-		var tip := mid + way * (245.0 if way.y > -.7 else 170.0) + Vector2(120.0 if way.y < -.7 else 0.0, 0)
-		tip = tip.clamp(Vector2(60, 80), size - Vector2(60, 80))
-		var wing := way.orthogonal() * 15.0
-		var shape := PackedVector2Array([tip, tip - way * 24.0 + wing, tip - way * 24.0 + wing * .35, tip - way * 48.0 + wing * .35, tip - way * 48.0 - wing * .35, tip - way * 24.0 - wing * .35, tip - way * 24.0 - wing])
-		draw_colored_polygon(shape, gold if k.good else pale)
-		shape.append(tip)
-		draw_polyline(shape, ink, 3.0, true)
-	if k.lesson != 1 and (k.phase == "move" or k.seg.has("tell") and k.seg_t > k.seg.len - .25):
+	if (k.phase == "move" or k.seg.has("tell") and k.seg_t > k.seg.len - .25):
 		_text(mid + Vector2(0, 190), "SPACE", 28, gold if k.clamp_w > .5 else pale)

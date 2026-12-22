@@ -23,6 +23,8 @@ const CUT_HEIGHT=4.2
 # It looks down over the bull's back: the man stays visible on both flanks. No shake, anywhere (Vi, 22 Dec 2026).
 const BOOM=Vector3(6.4,10.0,0.0)
 const BOOM_FOV=46.0
+# The duel: the same side, lower and further back, so that ten metres between the two still fit.
+const DUEL_BOOM=Vector3(10.6,8.6,0.0)
 const BOOM_RATE=6.0        # 1/s, critically damped
 var wide=1.0
 var boom=0.0               # 0 tower, 1 boom
@@ -41,7 +43,9 @@ func ride(dt:float,s:Dictionary):
 	var goal:Vector3=s.b.lerp(s.p,.5)
 	goal.y=.8
 	goal.x+=.45          # the near half of the picture is shorter
-	wide=lerpf(wide,1.0+clampf(apart-2.5,0.0,6.0)*.09,1.0-exp(-dt*1.8))
+	wide=lerpf(wide,1.0+clampf(apart-2.5,0.0,9.0)*.075,1.0-exp(-dt*1.8))
+	duel=move_toward(duel,1.0 if s.get("duel",false) else 0.0,dt/1.6)
+	var arm=BOOM.lerp(DUEL_BOOM,smoothstep(0.0,1.0,duel))
 	if on and boom<=0.0:
 		boom_at=goal
 		boom_v=Vector3.ZERO
@@ -50,14 +54,15 @@ func ride(dt:float,s:Dictionary):
 	boom_v+=((goal-boom_at)*BOOM_RATE*BOOM_RATE-boom_v*2.0*BOOM_RATE)*dt
 	boom_at+=boom_v*dt
 	var w=smoothstep(0.0,1.0,boom)
-	var at=boom_at+BOOM*wide
+	var at=boom_at+arm*wide
 	var from=cam.global_transform
 	cam.position=from.origin.lerp(at,w)
-	var target=Basis.looking_at(-BOOM.normalized(),Vector3.UP)
+	var target=Basis.looking_at(-arm.normalized(),Vector3.UP)
 	cam.basis=Basis(from.basis.get_rotation_quaternion().slerp(target.get_rotation_quaternion(),w))
 	cam.fov=lerpf(cam.fov,BOOM_FOV,w)
 	if w>.5:shot="hold"
 
+var duel=0.0             # 0 the hold, 1 the duel
 var cam:Camera3D
 var look=Vector3(0,.8,0)
 var fov=FOV_WIDE

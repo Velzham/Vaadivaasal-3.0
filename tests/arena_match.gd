@@ -52,7 +52,7 @@ func arena_case(c:String):
 	var profile:={"id":77,"name":"SECRETNAME","udal":60,"iyal":60,"arivu":60,"uravu":40}
 	var m:=ArenaMatch.begin(profile,"village_open",c!="left_zone")
 	m.finished.connect(func(r):got.append(r))
-	var a=load("res://arena.tscn").instantiate();root.add_child(a)
+	var a=load("res://arena.tscn").instantiate();a.use_duel=false;root.add_child(a)
 	await process_frame
 	a.ready_to_start=false;a.ai.rng.seed=5
 	var want:String="left_zone" if c.begins_with("left_zone") else ("grip_metres" if c=="let_go" else {"last_hold_win":"grip_metres","last_hold_break":"grip_broken","last_hold_let_go":"time_up"}.get(c,c))
@@ -142,7 +142,7 @@ func pinned_case():
 		got.clear()
 		var m:=ArenaMatch.begin({"id":sd,"udal":60,"iyal":75,"arivu":50,"uravu":20},"village_open",false)
 		m.finished.connect(func(r):got.append(r))
-		var a=load("res://arena.tscn").instantiate();root.add_child(a)
+		var a=load("res://arena.tscn").instantiate();a.use_duel=false;root.add_child(a)
 		await process_frame
 		a.ready_to_start=false;a.ai.rng.seed=sd
 		var t:=0.0;var placed:=false;var room:=0.0;var falls_after:=0;var falls_at:=0;var backed:=false
@@ -171,7 +171,7 @@ func ranked_case():
 			var profile:={"id":5,"udal":60}
 			var m:=ArenaMatch.begin(profile,"village_open",ranked)
 			m.finished.connect(func(r):got.append(r))
-			var a=load("res://arena.tscn").instantiate();root.add_child(a);current_scene=a
+			var a=load("res://arena.tscn").instantiate();a.use_duel=false;root.add_child(a);current_scene=a
 			await process_frame
 			a.ready_to_start=false
 			for i in 240:await physics_frame
@@ -209,7 +209,7 @@ func balance(n:int):
 			var r0:=RandomNumberGenerator.new();r0.seed=sd*77+5
 			var m:=ArenaMatch.begin({"id":k,"temperament":temper,"udal":r0.randi_range(35,80),"iyal":r0.randi_range(35,80),"arivu":r0.randi_range(35,80)},"village_open",false)
 			m.finished.connect(func(r):got.append(r))
-			var a=load("res://arena.tscn").instantiate();root.add_child(a)
+			var a=load("res://arena.tscn").instantiate();a.use_duel=false;root.add_child(a)
 			await process_frame
 			a.ready_to_start=false;a.ai.rng.seed=sd+1
 			var bot=load("res://revamp/arena/bout_modes.gd").new();bot.setup(a,"catcher","");bot.skill=skill;bot.rng.seed=sd*7+3

@@ -4,6 +4,7 @@ config/name="Vaadi Vaasal • Jallikattu"
 config/icon="res://icon.svg"
 run/main_scene="res://revamp/main.tscn"
 run/main_scene.hold_test="res://hold_test.tscn"
+run/main_scene.duel_test="res://duel_test.tscn"
 [autoload]
 Audio="*res://scripts/audio_manager.gd"
 GameState="*res://game_state.gd"

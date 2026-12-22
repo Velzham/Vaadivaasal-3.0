@@ -7,7 +7,7 @@ var breaths=0
 var captures=OS.get_environment("CAPTURE_DIR")
 
 func _initialize():
- a=load("res://arena.tscn").instantiate()
+ a=load("res://arena.tscn").instantiate();a.use_duel=false
  root.add_child(a)
  run.call_deferred()
 
@@ -70,7 +70,7 @@ func run():
   a.struggle.only="burst" if i<120 else "trot"
   a.struggle.bull_tick(br,1.0/120.0)
   a.b=br.b
-  a.struggle.man_tick(1.0/120.0,br.b,br.h,Vector2.ZERO,false)
+  a.struggle.man_tick(1.0/120.0,br.b,br.h,false)
   a.draw_game(Vector2.ZERO)
   await process_frame
   var clip=a.hold_pose.clip!=null

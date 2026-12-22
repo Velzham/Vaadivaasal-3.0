@@ -62,6 +62,7 @@ const ACT=.55           # OPEN
 const LEAD=.35          # s: the head shows the move before the body starts it
 const HOLD_MOVES=["buck","rear","spin"]   # the only moves against a rider: brace, brace, lean into the turn
 const THROW_END={"throw_spin":.9,"throw_scoop":.95}
+var duel:Duel            # the fight before the catch. Without it (brain tests) the older hunt below runs.
 var struggle:Struggle    # the hold in the arena. Without it (brain tests) the older hold moves run.
 var only_move=""        # a lesson asks for one move
 var braced=false        # the rider pressed brace in time. Set by the arena.
@@ -565,6 +566,9 @@ func prepare_kick(dt:float,p:Vector2):
 			go("stalk")
 
 func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.ZERO):
+	if duel!=null and st not in Duel.LEAVE:
+		duel.tick(self,dt,p,knocked)
+		return
 	t-=dt
 	var work=.009+.045*absf(spd)/400.0
 	if st=="carry":work+=.052
@@ -671,8 +675,8 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 			b.x+=spd*dt
 			set_clip("dash",spd*.02/7.4,.12)
 			# Begin braking early enough to stop at the approved mark: d = v2 / (2 a).
-			if b.x>=(GATE_X if entrance=="run" else maxf(40.0,STOP_X-spd*spd/(2.0*tune.brake))):
-				if entrance=="run":return begin_escape()
+			if b.x>=(GATE_X if entrance=="run" and duel==null else maxf(40.0,STOP_X-spd*spd/(2.0*tune.brake))):
+				if entrance=="run" and duel==null:return begin_escape()
 				go("brake",spd/tune.brake)
 				events.append("skid")
 		"brake":

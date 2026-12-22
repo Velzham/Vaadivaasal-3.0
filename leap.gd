@@ -5,7 +5,7 @@ const CROUCH := .08                        # s. Short, so the button feels insta
 const REACH := Vector2(78.0, 140.0)        # px he can cover: standing, at full sprint
 const EARLY := .35                         # s a press is remembered while the hump comes into range
 const SHORT := 1.5                         # up to this many reaches he still jumps, and falls short
-const ASSIST := 38.0                       # px the flight may bend after launch to follow the hump
+var assist := 38.0                       # px the flight may bend after launch to follow the hump
 const CONTACT := 24.0                      # px. Further off than this at arrival is a miss.
 const SIDE_OUT := 32.0                     # px from the bull's spine to his place in the hold
 const FLY_OUT := 50.0                      # px: the flight ends here, so his chest does not pass into the flank
@@ -25,6 +25,35 @@ var kind := ""                             # clean, weak, horn: judged at launch
 var age := -1.0                            # s since a remembered press
 var u := 0.0
 var pace := 0.0                            # px/s, average over the flight
+
+## A leap with no opening: he goes where he runs and lands on the sand. Shown at once, never a catch.
+func hop(p: Vector2, man_v: Vector2, way: Vector2) -> void:
+	phase = "crouch"
+	kind = "hop"
+	t = 0.0
+	u = 0.0
+	age = -1.0
+	v0 = man_v
+	from = p
+	at = p
+	vel = man_v
+	fixed = p + way * reach(man_v.length()) * .9
+
+var fixed := Vector2.ZERO
+
+## The leap in a real opening. The arena checked that he can reach the hump.
+func commit(p: Vector2, man_v: Vector2, b: Vector2, hv: Vector2) -> void:
+	phase = "crouch"
+	kind = "clean"
+	t = 0.0
+	u = 0.0
+	age = -1.0
+	side = signf((p - b).dot(left_of(hv)))
+	if side == 0.0: side = 1.0
+	v0 = man_v
+	from = p
+	at = p
+	vel = man_v
 
 func active() -> bool:
 	return phase != ""
@@ -98,6 +127,9 @@ static func judge(p: Vector2, man_v: Vector2, b: Vector2, hv: Vector2, bull_v: V
 func step(dt: float, p: Vector2, b: Vector2, hv: Vector2, bull_v: Vector2) -> String:
 	t += dt
 	var goal := b + (hv * 88.0 if kind == "horn" else left_of(hv) * side * FLY_OUT)
+	if kind == "hop":
+		goal = fixed
+		bull_v = Vector2.ZERO
 	if phase == "crouch":
 		# The last step: he plants and keeps most of his speed.
 		at = p + v0 * dt * .7
@@ -118,7 +150,7 @@ func step(dt: float, p: Vector2, b: Vector2, hv: Vector2, bull_v: Vector2) -> St
 		return ""
 	u = clampf(t / dur, 0.0, 1.0)
 	var want := goal + bull_v * (dur - t)
-	var end := guess + (want - guess).limit_length(ASSIST)
+	var end := guess + (want - guess).limit_length(assist)
 	# Curved path: it leaves along his run and arrives with the bull.
 	var m0 := v0 * dur
 	var m1 := bull_v * dur + (end - from) * .25
@@ -134,4 +166,4 @@ func step(dt: float, p: Vector2, b: Vector2, hv: Vector2, bull_v: Vector2) -> St
 		return ""
 	phase = ""
 	height = 0.0
-	return "miss" if kind == "horn" or at.distance_to(goal) > CONTACT else kind
+	return "miss" if kind in ["horn", "hop"] or at.distance_to(goal) > CONTACT else kind

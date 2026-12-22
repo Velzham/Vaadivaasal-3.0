@@ -11,7 +11,7 @@ var hoof=0.0
 var rig_frames=0
 var low:=[]
 func _initialize():
-	a=load("res://arena.tscn").instantiate()
+	a=load("res://arena.tscn").instantiate();a.use_duel=false
 	root.add_child(a)
 func sample():
 	var X=sk.global_transform

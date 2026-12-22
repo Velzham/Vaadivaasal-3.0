@@ -35,7 +35,7 @@ var charge_d=0.0
 var charge_dodged=false
 
 func _initialize():
-	a=load("res://arena.tscn").instantiate()
+	a=load("res://arena.tscn").instantiate();a.use_duel=false
 	root.add_child(a)
 	rng.seed=int(OS.get_environment("SEED")) if OS.get_environment("SEED")!="" else 3
 

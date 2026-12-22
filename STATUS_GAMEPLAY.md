@@ -2,6 +2,17 @@
 
 Design law: `docs/GAMEPLAY_SPEC.md`. `STATUS.md` belongs to the arena session.
 
+## The duel (`veeran/stage4-duel`, 23 Dec 2026)
+- `duel.gd` owns the bull from the gate to the catch, and again after a throw. Tuning: `data/duel.json`. `bull_brain.gd` keeps gate, exit and calm.
+- Acts: watch, show (paw, root, stomp, toss), tell, launch, charge, brake, whip, hook, kick, swing, prowl.
+- The hump opens for 1.15 s after a charge dodged less than 0.6 s before it passed, and 0.7 s after a dodged hook. Any other leap fails.
+- `bull/duel_clips.res`: pawing, rooting, stomp_right from 2.0 (`tools/bake_duel_clips.gd`). Left out: grounding, the head folds under the chest. Rooting plays only its first part, for the same reason.
+- Hold: Space only since this stage. The text below on push and arrow is replaced.
+- The older hunt in `bull_brain.gd` runs only in tests (`use_duel=false`) and the sprint and care drills. Remove it after approval.
+- Test: `tests/duel.gd` (bots with key events). App: preset "macOS duel test". `-- --keytest` checks every key inside the app.
+- A bout that Veeran never catches now ends by the 180 s clock, because the bull no longer leaves by itself.
+- Next: Vi judges the feeling.
+
 ## The hold (`veeran/stage3-struggle`, 22 Dec 2026)
 - `struggle.gd` owns the hold. Rhythm: tell 0.5 s, move 1 s, calm 1 s. Two linked moves only after move 4. Tuning: `data/struggle.json`.
 - One rule: push the way the bull goes (`way`, fixed for the whole move). It drives balance. Balance drives his body and the grip. Space saves grip and burns his arms.

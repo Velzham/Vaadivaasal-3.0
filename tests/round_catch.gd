@@ -29,7 +29,7 @@ func _initialize():
  if OS.get_environment("UYIR")!="":
   var u=OS.get_environment("UYIR").split(",")
   for i in 4:bull[["udal","iyal","arivu","uravu"][i]]=int(u[i])
- a=load("res://arena.tscn").instantiate()
+ a=load("res://arena.tscn").instantiate();a.use_duel=false
  root.add_child(a)
 func _process(dt):
  n+=1

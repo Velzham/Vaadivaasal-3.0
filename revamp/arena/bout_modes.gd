@@ -75,6 +75,8 @@ func pilot(dt: float) -> Dictionary:
 	if absf(lat) > 14.0:
 		side = signf(lat)
 	var goal := p
+	if br.duel != null and br.duel.on(br):
+		return _duel_pilot(out, br, p, hv, n, rel)
 	match br.st:
 		"charge", "short_rush", "hook", "horn_lift", "shoulder_check", "windup":
 			# Leave the line. A skilled catcher rolls late, a poor one often does not roll at all.
@@ -106,6 +108,27 @@ func pilot(dt: float) -> Dictionary:
 	out.grip = br.catchable(p) and _react <= 0.0
 	if out.grip and rng.randf() > 0.02 + 0.10 * skill:
 		out.grip = false   # reaction time: skill sets how soon he takes the chance
+	return out
+
+## The AI catcher in the duel: he stands off, dodges a charge late, and leaps on the open hump. Skill sets how well he times it.
+func _duel_pilot(out: Dictionary, br: BullBrain, p: Vector2, hv: Vector2, n: Vector2, rel: Vector2) -> Dictionary:
+	var du: Duel = br.duel
+	var d := rel.length()
+	var middle := Vector2(420, 245) - p
+	if a.leap_ready():
+		out.grip = rng.randf() < .06 + .2 * skill
+	if du.is_open():
+		out.move = (br.b + du.ahead(.4) + n * side * 40.0 - p).normalized()
+	elif du.act in ["launch", "charge", "hook", "kick"] and d < 215.0:
+		if not Rect2(60, 30, 740, 430).has_point(p + n * side * 110.0): side = -side
+		out.move = n * side
+		if _react <= 0.0:
+			_react = .9
+			out.dodge = rng.randf() < .4 + .55 * skill
+	elif d < 230.0:
+		out.move = (rel.normalized() + middle.normalized() * .8).normalized()
+	elif middle.length() > 150.0:
+		out.move = middle.normalized()
 	return out
 
 ## Owner keys. SPACE: the bull shakes. E: it breaks for the open side.

@@ -7,7 +7,9 @@ append-only log. Do not treat it as current.
 - SOUND: only a soft, low, rounded thud for impacts and quiet, soft hoofbeats. Nothing sharp, distorted or sudden.
   Peaks never above -12 dB, limiter on the master bus, M mutes. No other sound without Vi's approval. Code: `scripts/audio_manager.gd`.
 - CAMERA: no shake. In the hold one calm, wide view that never turns with the bull.
-- HOLD: one rule, "Push the way the bull goes", and Space to grip.
+- DUEL: the bull does not let him near. The hump opens only after a late dodge. The ring shows only then.
+- HOLD: Space only. The bull explodes: hold. It eases: release.
+- KEYS: arrows or WASD move, Shift dodges, Space leaps and then grips. No other game keys.
 
 ## Goal
 Finish the complete Mac game in one session (Vi, 22 Dec 2026). Track: 3D, Godot 4.8.

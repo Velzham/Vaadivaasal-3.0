@@ -16,7 +16,7 @@ func check(name:String,ok:bool,info:String=""):
 	print(("PASS " if ok else "FAIL ")+name+" "+info)
 	if not ok:fails.append(name)
 func _initialize():
-	a=load("res://arena.tscn").instantiate()
+	a=load("res://arena.tscn").instantiate();a.use_duel=false
 	root.add_child(a)
 var tail=float(OS.get_environment("TAIL") if OS.get_environment("TAIL")!="" else "0")
 var ending=-1.0

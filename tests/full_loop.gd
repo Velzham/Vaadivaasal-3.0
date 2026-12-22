@@ -189,7 +189,7 @@ func catch_run(want_win: bool) -> void:
 		await press("Open the Gate")
 		check("bout opens %d" % turn, await reach_arena())
 		check("the arena does not know the name", current_scene.bout != null and not foe.name in current_scene.hud.text and not foe.name in current_scene.banner_lbl.text and foe.name != current_scene.card.name)
-		check("bout returns %d" % turn, await play_arena(170) and at("victory"), str(gs.last_reward.get("contract", {}).get("reason", "no result")))
+		check("bout returns %d" % turn, await play_arena(190) and at("victory"), str(gs.last_reward.get("contract", {}).get("reason", "no result")))
 		if not at("victory"):
 			return
 		check("bout pays once %d" % turn, gs.coins > coins and gs.rounds == rounds + 1, "%d > %d" % [gs.coins, coins])

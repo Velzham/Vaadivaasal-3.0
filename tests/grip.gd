@@ -17,7 +17,7 @@ var grip_f=0
 const MOVES=["buck","burst","whip","hook","spin","scoop"]
 
 func _initialize():
- a=load("res://arena.tscn").instantiate()
+ a=load("res://arena.tscn").instantiate();a.use_duel=false
  root.add_child(a)
 
 func _process(_dt):
