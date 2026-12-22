@@ -77,6 +77,9 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - `veeran_v3_turn.glb` is for the three-quarter still only (head turned). Do not rig it.
 - Review sheets: `art/veeran_v3/review/`. Tool: `tools/capture_candidate.gd`.
 - Cut-outs: front and three-quarter are repaired from the originals. Side and back still have a straight cut or seam at the scarf: PENDING. Review sheets use the originals.
+- Head round 2: `art/veeran_v3/round2/` (new files; round 1 is kept). Sheet: `contact_r2.png`. 41,310 triangles.
+- Round 2 verdict: eyes and brows PASS. Hair: crown bump removed, curl still looser than the reference. Face: front reads as the reference; side view FAIL (chin rounded and lumpy, lower lip pushed out, jaw line not clean). Step 2 is NOT started. WAITING for Vi.
+- Eyes need `metallic_specular` 0 in the game loader (replaces .3).
 - Step 2 (only after approval): vest, shorts, wristband, scarf tails, 65 bones, rig checks, extreme poses, open hand, fist, hump grip. Then update the Art Bible.
 
 ## Tests after step 2

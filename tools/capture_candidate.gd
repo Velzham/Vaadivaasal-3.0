@@ -1,5 +1,6 @@
 extends SceneTree
 # Review stills of a player candidate in the real arena light. It does not change the game.
+# SUN=1: head stills in direct sun only.
 # GLB=/abs/file.glb [GLB_TURN=/abs/head_turned.glb] VV_OUT=/abs/dir VV_NO_SAVE=1 godot --path . --resolution 1280x960 --fixed-fps 30 -s tools/capture_candidate.gd
 var a
 var out:=OS.get_environment("VV_OUT")
@@ -14,7 +15,7 @@ func glb(path:String)->Node3D:
 	for q in n.find_children("*","MeshInstance3D",true,false):
 		for i in q.mesh.get_surface_count():
 			var k:StandardMaterial3D=q.mesh.surface_get_material(i)
-			k.metallic_specular={"Hair":.05,"Skin":.15,"SkinHead":.15,"Cloth":.05}.get(k.resource_name,.3)
+			k.metallic_specular={"Hair":.05,"Skin":.15,"SkinHead":.15,"Cloth":.05,"Eye":0.0}.get(k.resource_name,.3)
 			if OS.has_environment("PLAIN"):k.metallic_specular=.5
 	return n
 func run():
@@ -31,6 +32,15 @@ func run():
 	var cam:=Camera3D.new();root.add_child(cam);cam.fov=26;cam.current=true;var o:=m.global_position
 	var sun:DirectionalLight3D=a.find_children("*","DirectionalLight3D",true,false)[0];var l:=sun.global_basis.z;l.y=0;m.global_rotation=Vector3(0,atan2(l.x,l.z)-.5,0)
 	var f:=m.global_basis.z.normalized();var r:=m.global_basis.x.normalized();var s:=m.global_basis.y.length()
+	if OS.has_environment("SUN"): # head stills, every view in direct sun: the camera stays, the model turns
+		var c:=Vector3(l.x,0,l.z).normalized().rotated(Vector3.UP,.55)
+		for v in [["sun_front",0.0],["sun_side",PI/2],["sun_three_quarter",-.42],["sun_back",PI]]:
+			var n:Node3D=turned if v[0]=="sun_three_quarter" and turned else m
+			if n==turned:a.add_child(turned)
+			m.visible=n==m
+			n.global_position=o;n.global_rotation=Vector3(0,atan2(c.x,c.z)+v[1],0)
+			cam.global_position=o+Vector3(0,1.67*s,0)+c*1.25*s;cam.look_at(o+Vector3(0,1.665*s,0));await save(v[0])
+		print("done");quit();return
 	for v in [["front",f],["side",-r],["back",-f],["three_quarter",(f+r*.45).normalized() if turned else (f-r*.75).normalized()]]:
 		if v[0]=="three_quarter" and turned:
 			a.add_child(turned);turned.global_transform=m.global_transform;m.visible=false
