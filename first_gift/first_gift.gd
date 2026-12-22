@@ -1,5 +1,7 @@
 extends Node3D
 
+signal first_gift_chosen(animal_id: String, name: String, is_adult: bool)
+
 const TAMARIND := Vector3(26.0, 0, 15.0)
 var camera := Camera3D.new()
 var eyelids := ColorRect.new()
@@ -17,6 +19,9 @@ var stroke := 0.0
 var chosen := -1
 var hand := Node3D.new()
 var meter := ProgressBar.new()
+var name_entry := LineEdit.new()
+var confirm := Button.new()
+var confirmed := false
 var speed := 0.0
 
 func _ready() -> void:
@@ -93,6 +98,8 @@ func tree_at(base: Vector3, banyan: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and name_entry.has_focus():
+			name_entry.release_focus()
 		pointer_down = event.pressed
 		reach(pointer_down)
 	elif event is InputEventKey and event.keycode in [KEY_E, KEY_SPACE] and not event.echo:
@@ -121,9 +128,12 @@ func _process(delta: float) -> void:
 	age += delta
 	var sit := smoothstep(0.9, 3.0, age)
 	eyelids.color.a = 1.0 - smoothstep(0.18, 1.15, age)
-	look(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") * delta * 380)
+	if not name_entry.has_focus():
+		look(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") * delta * 380)
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))).normalized()
+	if name_entry.has_focus():
+		axes = Vector2.ZERO
 	speed = axes.length() * 1.4 if age >= 3.0 else 0.0
 	if speed > 0:
 		rise = minf(1.0, rise + delta * 1.5)
@@ -170,6 +180,14 @@ func move_calf(i: int, delta: float) -> void:
 		body.rotation.y = 0.16
 		return
 	var offset := camera.position.slide(Vector3.UP) - body.position
+	if chosen >= 0:
+		if chosen == i:
+			follow(body, offset, delta)
+			head.rotation.z = 0
+		else:
+			head.position.y = move_toward(head.position.y, 0.22 + sin(age * 2) * 0.025, delta * 0.52)
+			head.rotation.x = move_toward(head.rotation.x, 0.58, delta)
+		return
 	if offset.length() > 0.1:
 		body.rotation.y = lerp_angle(body.rotation.y, atan2(offset.x, offset.z), delta * 3)
 	head.position.y = 0.79 + sin(age * (2 if i == 0 else 4)) * 0.025
@@ -216,9 +234,47 @@ func update_touch(delta: float) -> void:
 	if stroke >= 3:
 		chosen = reaching
 		reach(false)
+		show_naming()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		pointer_down = false
 		finger = -1
 		reach(false)
+
+func follow(body: Node3D, offset: Vector3, delta: float) -> void:
+	body.rotation.y = lerp_angle(body.rotation.y, atan2(offset.x, offset.z), delta * 4)
+	var distance := 1.7 if chosen < 2 else 2.85
+	body.position += offset.normalized() * minf(maxf(offset.length() - distance, 0), delta * 2.5)
+
+func show_naming() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var row := HBoxContainer.new()
+	add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	row.position.y -= 88
+	row.add_child(name_entry)
+	name_entry.placeholder_text = "Name"
+	name_entry.max_length = 32
+	name_entry.custom_minimum_size = Vector2(245, 46)
+	row.add_child(confirm)
+	confirm.text = "Confirm"
+	confirm.disabled = true
+	name_entry.text_changed.connect(func(value: String): confirm.disabled = value.strip_edges().is_empty())
+	name_entry.text_submitted.connect(func(_value: String): submit())
+	confirm.pressed.connect(submit)
+
+func submit() -> void:
+	if confirmed:
+		get_tree().change_scene_to_file("res://revamp/main.tscn")
+		return
+	var value := name_entry.text.strip_edges()
+	if value.is_empty():
+		return
+	confirmed = true
+	name_entry.text = value
+	name_entry.editable = false
+	name_entry.release_focus()
+	confirm.text = "Continue"
+	first_gift_chosen.emit(str(animals[chosen].name), value, chosen == 2)
