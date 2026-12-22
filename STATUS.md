@@ -36,9 +36,16 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 | 15 | Next day | Not reachable. Energy could never refill | OPEN |
 | 16 | How to Play | Baked button in splash art, no screen | OPEN |
 | 17 | Export | No macOS preset | OPEN |
+| 18 | Background music | MISSING SOUND. Placeholder drone buzzed (147/220/294 Hz, 4 s loop). Silenced | OPEN |
 
 ## Test baseline (22 Dec 2026, before changes)
 22 pass. 2 known failures: `moves` MODE=toss "bull attacks again", `grip` side-lock gate.
+
+## Tools (checked 22 Dec 2026)
+- Godot 4.8.stable.official.6b1d9928d: opens.
+- Blender 5.3.0 headless with Python: opens, glTF export present.
+- Velzham Toolkit (no version number): `health` passes all checks.
+- Never run Blender and Godot at the same time. Work on copies of .blend and .glb files.
 
 ## Decisions in this session
 - `GameState` is the only save. `revamp_journey.cfg` is retired (read once for old players).

@@ -26,7 +26,6 @@ func _ready():
 		_sfx_players.append(sp)
 	if not _headless:
 		_build_clips()
-		_start_ambient_music()
 
 func _ensure_buses():
 	for bus_name in [BUS_MUSIC, BUS_SFX]:
@@ -84,10 +83,8 @@ func play_defeat():
 func play_achievement():
 	play("achievement")
 
-func _start_ambient_music():
-	var stream := _make_ambient_loop(4.0)
-	_music_player.stream = stream
-	_music_player.play()
+# MISSING SOUND: background music. The synthesised drone that stood in for it was heard as a
+# constant buzz, so nothing plays here until a real track exists. Set _music_player.stream to it.
 
 func arena_sound(parent:Node3D, bell:bool):
 	if _headless:return
@@ -164,31 +161,5 @@ func _synth_notes(notes: Array, amp: float) -> AudioStreamWAV:
 	st.format = AudioStreamWAV.FORMAT_16_BITS
 	st.mix_rate = SAMPLE_RATE
 	st.stereo = false
-	st.data = data
-	return st
-
-func _make_ambient_loop(dur: float) -> AudioStreamWAV:
-	# Gentle warm tanpura-like drone (Sa-Pa-Sa: D3 146.83 Hz, A3 220 Hz, D4 293.66 Hz) + soft rhythmic pulse
-	var n := int(dur * SAMPLE_RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var t := float(i) / SAMPLE_RATE
-		var drone := sin(TAU * 146.83 * t) * 0.35 + sin(TAU * 220.0 * t) * 0.24 + sin(TAU * 293.66 * t) * 0.14
-		var swell := 0.7 + 0.3 * sin(TAU * t / dur)
-		# Soft 1-beat per second thavil pulse
-		var beat_t := fmod(t, 1.0)
-		var pulse := sin(TAU * 98.0 * beat_t) * exp(-beat_t * 14.0) * 0.18
-		var s := (drone * swell * 0.14 + pulse)
-		var v := clampi(int(s * 32767.0), -32767, 32767)
-		data[i * 2] = v & 0xFF
-		data[i * 2 + 1] = (v >> 8) & 0xFF
-	var st := AudioStreamWAV.new()
-	st.format = AudioStreamWAV.FORMAT_16_BITS
-	st.mix_rate = SAMPLE_RATE
-	st.stereo = false
-	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	st.loop_begin = 0
-	st.loop_end = n
 	st.data = data
 	return st
