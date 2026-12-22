@@ -587,6 +587,7 @@ var recovering_step=false
 var release_offset=Vector3.ZERO
 var rider_roll=0.0
 var hump_follow=Vector3.ZERO
+var solved_hump=Vector3.ZERO
 
 func setup_bull_locomotion():
  bull_rig=BullRig.new()
@@ -970,7 +971,9 @@ func make_ik():
  hump_bone=bull_skel.find_bone("hump")
  hand_ik=ArmIK.new()
  sk.add_child(hand_ik)
- bull_skel.skeleton_updated.connect(place_grip)
+ bull_skel.skeleton_updated.connect(func():
+  place_grip()
+  solved_hump=hand_ik.hump.origin)
  for i in 2:
   var side=["_l","_r"][i]
   var mk=Node3D.new()
@@ -1773,7 +1776,7 @@ func draw_game(move):
   veeran.position=bull.position+hvw*(.02+slip*.45)+nw*side*.65+Vector3(0,.072+rise,0)
   var crest_pos=bull_skel.global_transform*bull_skel.get_bone_global_pose(hump_bone).origin
   # Only the solved pose knows how high the rear lifts the hump.
-  if brain.ev_kind=="rear":crest_pos=hand_ik.hump.origin
+  if brain.ev_kind=="rear":crest_pos=solved_hump
   var travel=crest_pos-bull.position-hvw*.14
   var pull=Vector3(travel.x,clampf(travel.y-1.55,-.07,.60 if brain.ev_kind=="rear" else .15),travel.z).limit_length(.62)
   hump_follow=hump_follow.lerp(pull,.63)

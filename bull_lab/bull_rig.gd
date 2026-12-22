@@ -121,8 +121,6 @@ var _tail_t:=0.0
 var _flick_t:=9.0
 var _flick_next:=4.0
 var _flick_side:=1.0
-var _dew:=Vector3.ZERO
-var _dewv:=Vector3.ZERO
 var _flank:=0.0
 var _flank_v:=0.0
 var _sink:=0.0
@@ -1436,6 +1434,8 @@ func _ears(sk:Skeleton3D,X:Transform3D,dt:float):
 	if gaze_target!=Vector3.INF and attention>0.2:
 		var t=X.affine_inverse()*gaze_target-head.origin
 		tgt_side=clampf(atan2(t.x,t.z),-1.5,1.5)
+	# Loose ears: they drop when the head rises and sweep back when it drives forward.
+	var acc:=_shaken("head",X*head.origin,X.basis.orthonormalized(),dt) if dt>0.0 else Vector3.ZERO
 	for e in 2:
 		var name="ear_L" if e==0 else "ear_R"
 		var sgn=1.0 if e==0 else -1.0
@@ -1450,28 +1450,56 @@ func _ears(sk:Skeleton3D,X:Transform3D,dt:float):
 		if _strike=="shoulder_check" and sgn==_strike_side:fwd-=.62*_strike_load
 		var goal=Vector2(fwd-0.6*fl,0.25*arousal-0.25*threat+0.5*fl-0.15*fatigue)
 		_ear[e]=_ear[e].lerp(goal,1.0-exp(-14.0*dt))
+		_ear_flop[e]=_spring(_ear_flop[e].x,_ear_flop[e].y,clampf(-acc.y*0.013-acc.x*sgn*0.008,-0.26,0.26),3.6,0.28,dt)
+		_ear_sweep[e]=_spring(_ear_sweep[e].x,_ear_sweep[e].y,clampf(-acc.z*0.010,-0.24,0.24),3.4,0.30,dt)
 		var pose=sk.get_bone_global_pose(_id[name])
 		var hb=(head.basis*_rest["head"].basis.inverse()).orthonormalized()
-		pose.basis=Basis(hb*ZF,_ear[e].y*sgn)*Basis(hb*Vector3.UP,-_ear[e].x*sgn)*pose.basis
+		pose.basis=Basis(hb*ZF,(_ear[e].y+_ear_flop[e].x)*sgn)*Basis(hb*Vector3.UP,-(_ear[e].x+_ear_sweep[e].x)*sgn)*pose.basis
 		sk.set_bone_global_pose(_id[name],pose)
 
+# Acceleration of a point on the solved body, in skeleton directions. The gait shakes the neck and head
+# even at a steady speed, so the soft parts follow every stride.
+var _shake:={}
+func _shaken(key:String,at:Vector3,basis:Basis,dt:float)->Vector3:
+	var s:Dictionary=_shake.get(key,{})
+	if s.is_empty() or at.distance_to(s.at)>0.6:
+		_shake[key]={"at":at,"v":velocity,"a":Vector3.ZERO}
+		return Vector3.ZERO
+	var v:Vector3=s.v.lerp((at-s.at)/dt,1.0-exp(-45.0*dt))
+	s.a=s.a.lerp(((v-s.v)/dt).limit_length(30.0),1.0-exp(-30.0*dt))
+	s.v=v
+	s.at=at
+	return basis.inverse()*s.a
+
+var _dews:=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]     # x: sideways, y: fore and aft
+var _dewvs:=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
 func _dewlap(sk:Skeleton3D,basis:Basis,dt:float):
 	if dt<=0.0:return
-	var head=sk.get_bone_global_pose(_id["neck1"])
-	var acc=basis.inverse()*((velocity-_prev_vel)/dt)
-	var goal=Vector3(-acc.x*0.015,0,-acc.z*0.012)*P.dewlap_swing+Vector3(_gzv.x*0.05,0,0)
-	var w=TAU*2.2
-	_dewv+=(w*w*(goal-_dew)-2.0*0.35*w*_dewv)*dt
-	_dew+=_dewv*dt
-	_dew=_dew.limit_length(0.35)
-	for b in ["dew1","dew2"]:
-		_rot_bone(sk,b,ZF,_dew.x)
-		_rot_bone(sk,b,Vector3.RIGHT,_dew.z)
-	var vy=(velocity.y-_prev_vel.y)/dt
-	var hr=_spring(_hump,_humpv,clampf(-vy*0.004,-0.08,0.08)+0.01*sin(_breath),3.0,0.3,dt)
+	var X:=sk.global_transform
+	var acc:=_shaken("neck",X*sk.get_bone_global_pose(_id["neck1"]).origin,basis,dt)
+	# The skin fold trails the throat. Vertical bounce swings it because it hangs in front of the brisket.
+	var goal:=Vector2(-acc.x*0.022+_gzv.x*0.05,-acc.z*0.016+acc.y*0.010)*P.dewlap_swing
+	for i in 3:
+		# Each lower fold is slower and swings further, so the wave runs down the dewlap.
+		var push:Vector2=goal*(1.0+0.35*i) if i==0 else goal*0.4+_dews[i-1]*0.9
+		var f:=2.6-0.45*i
+		var a:=_spring(_dews[i].x,_dewvs[i].x,push.x,f,0.26,dt)
+		var b:=_spring(_dews[i].y,_dewvs[i].y,push.y,f,0.26,dt)
+		_dews[i]=Vector2(a.x,b.x).limit_length(0.30)
+		_dewvs[i]=Vector2(a.y,b.y)
+		_rot_bone(sk,"dew%d"%(i+1),ZF,_dews[i].x*(0.75 if i<2 else 0.6))
+		_rot_bone(sk,"dew%d"%(i+1),Vector3.RIGHT,_dews[i].y*(0.75 if i<2 else 0.6))
+	var hump_a:=_shaken("hump",X*sk.get_bone_global_pose(_id["hump"]).origin,basis,dt)
+	var hr=_spring(_hump,_humpv,clampf(-hump_a.y*0.006-hump_a.z*0.004,-0.09,0.09)+0.01*sin(_breath),3.0,0.24,dt)
 	_hump=hr.x
 	_humpv=hr.y
 	_rot_bone(sk,"hump",Vector3.RIGHT,_hump)
+	_hump_side=_spring(_hump_side.x,_hump_side.y,clampf(-hump_a.x*0.008,-0.08,0.08),2.7,0.24,dt)
+	_rot_bone(sk,"hump",ZF,_hump_side.x)
+
+var _hump_side:=Vector2.ZERO
+var _ear_flop:=[Vector2.ZERO,Vector2.ZERO]
+var _ear_sweep:=[Vector2.ZERO,Vector2.ZERO]
 
 func _breathe(dt:float,speed:float):
 	var bounce=_spring(_flank,_flank_v,0.0,2.5,0.42,dt)
