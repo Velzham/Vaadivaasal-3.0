@@ -300,6 +300,7 @@ static func apply_bull(root: Node3D) -> void:
 			continue
 		mesh_i.material_override = mat
 	_add_garland(root, skel, pal)
+	_add_soft_parts(skel)
 	_add_bull_catchlights(skel, pal)
 
 
@@ -412,6 +413,16 @@ static func _marigold_mesh() -> ArrayMesh:
 	_flower_mesh = ArrayMesh.new()
 	_flower_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return _flower_mesh
+
+
+# The tail and the loose skin under the neck swing: soft_parts.gd.
+static func _add_soft_parts(skel: Skeleton3D) -> void:
+	if skel == null or skel.has_node("SoftParts"):
+		return
+	var soft := SoftParts.new()
+	soft.name = "SoftParts"
+	soft.setup(skel)
+	skel.add_child(soft)
 
 
 static func _add_garland(root: Node3D, skel: Skeleton3D, pal: VVPaletteTokens) -> void:

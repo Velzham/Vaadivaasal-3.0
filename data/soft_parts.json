@@ -1,0 +1,5 @@
+{
+  "notes": "The bull's tail and the loose skin under his neck (revamp/skin/soft_parts.gd). hold: spring in Hz toward the animated pose, at the root and at the tip. damping: share of the swing that goes each second. air: drag of the still air. gravity m/s2. most: largest turn away from the animated pose, in degrees, at the root and at the tip.",
+  "tail": {"hold": [2.4, 0.85], "damping": 3.4, "air": 1.1, "gravity": 7.0, "most": [40, 85]},
+  "dewlap": {"hold": [2.7, 1.9], "damping": 3.6, "air": 0.5, "gravity": 4.0, "most": [15, 26]}
+}

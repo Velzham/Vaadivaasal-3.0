@@ -1,7 +1,7 @@
 {
   "notes": "flower_size: share of the old size, the count grows so that the string stays full. The bull's flower garland (revamp/skin/garland.gd). gravity m/s2. damping: share of the swing against the neck that goes each second. air: drag of the still air each second, it makes the garland trail. weight: mass of the lowest point, the upper ones have 1. stiffness 0 to 1: how firmly the string keeps its length and resists a kink.",
   "gravity": 13.0,
-  "damping": 3.4,
+  "damping": 4.2,
   "air": 0.7,
   "weight": 1.6,
   "stiffness": 1.0,

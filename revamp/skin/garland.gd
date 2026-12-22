@@ -31,7 +31,7 @@ const CAPS := [
 	[Vector3(0, 1.03, .26), "chestb", "neck1", .7, Vector3(0, .97, .50), "neck2", "neck1", .6, .125],
 	[Vector3(0, .86, .40), "chestb", "neck1", .7, Vector3(0, .67, .49), "dew1", "chestb", .7, .115],
 	[Vector3(.10, .70, .36), "fN_hum", "chestb", .8, Vector3(-.10, .70, .36), "fF_hum", "chestb", .8, .165],
-	[Vector3(0, .74, .62), "head", "dew1", .7, Vector3(0, .51, .49), "dew2", "dew1", .7, .070],
+	[Vector3(0, .74, .62), "head", "dew1", .7, Vector3(0, .46, .48), "dew2", "dew3", .6, .080],
 	[Vector3(.17, .62, .32), "fN_hum", "fN_hum", 1.0, Vector3(.145, .33, .32), "fN_rad", "fN_rad", 1.0, .125],
 	[Vector3(-.17, .62, .32), "fF_hum", "fF_hum", 1.0, Vector3(-.145, .33, .32), "fF_rad", "fF_rad", 1.0, .125],
 	[Vector3(.05, .50, .34), "brisket", "brisket", 1.0, Vector3(-.05, .50, .34), "brisket", "brisket", 1.0, .125],
