@@ -1,49 +1,50 @@
 extends RevampScreen
-## Player Profile (north star 08): Veeran level/stars/XP, skills, career,
-## badges, bulls owned, achievements.
+## The player: skills, career record, champion badges and achievements.
 
 func _init() -> void:
-	northstar = "08-player-profile"
-	northstar_dim = 0.26
+	shot = "man"
 
 func build_screen() -> void:
-	var p := RevampData.player_profile()
-	var calf: Dictionary = params.get("calf", RevampData.calves(1)[0])
-	content.add_child(RevampUI.header("👤 %s — Bull Tamer" % p.name, "%s · Level %d · ★ %d · Badges %d · 🪙 %d" % [p.village, p.level, p.stars, p.badges, p.coins], back))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var skills := RevampUI.glass_card()
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 10)
-	sv.add_child(RevampUI.label("🏋 SKILLS", 26, "crimson", true))
-	sv.add_child(RevampUI.stat_bar("✊ Grip Strength", int(p.grip)))
-	sv.add_child(RevampUI.stat_bar("💨 Speed", int(p.dodge)))
-	sv.add_child(RevampUI.stat_bar("🔥 Courage", int(p.stamina)))
-	sv.add_child(RevampUI.stat_bar("⏱ Timing", int(p.reading)))
-	sv.add_child(RevampUI.stat_bar("XP %d / %d" % [p.xp, p.xp_next], int(100.0 * float(p.xp) / float(maxi(int(p.xp_next), 1)))))
-	skills.add_child(sv)
-	row.add_child(skills)
-	var career := RevampUI.glass_card()
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 10)
-	cv.add_child(RevampUI.label("🏆 CAREER", 26, "crimson", true))
-	cv.add_child(RevampUI.label("Catches 0 · Escapes 0\nTournaments 0 · Wins 0", 22, "text"))
-	cv.add_child(RevampUI.label("🏅 Badges %d / 20" % int(p.badges), 22, "gold", true))
-	cv.add_child(RevampUI.label("🐂 Bulls owned: %s (%s)" % [calf.name, calf.temperament], 22, "warm", true))
-	cv.add_child(RevampUI.label("Achievements: First Catch · Bull Master · Legend of Madurai 🔒", 19, "muted"))
-	career.add_child(cv)
-	row.add_child(career)
-	content.add_child(row)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 14)
-	var train := RevampUI.nav_button("🏋 TRAIN", false, 64)
-	train.pressed.connect(func() -> void: nav("training", {"calf": calf}))
-	actions.add_child(train)
-	var arena := RevampUI.nav_button("🐂 ENTER ARENA", true, 64)
-	arena.pressed.connect(func() -> void: nav("arena_select", {"mode": "catcher", "calf": calf}))
-	actions.add_child(arena)
-	var settings := RevampUI.nav_button("⚙ SETTINGS", false, 64)
-	settings.pressed.connect(func() -> void: nav("settings"))
-	actions.add_child(settings)
-	content.add_child(actions)
+	var g := gs()
+	content.add_child(RevampUI.header(str(g.profile.get("name", "Veeran")), RevampUI.t("%s · Day %d") % [g.profile.get("village", "Alanganallur"), g.day], back,
+		RevampUI.chip(RevampUI.t("LEVEL %d") % g.level(), "warm", "star")))
+	var col := scroll_column(side_body(640, true), 12)
+	var two := RevampUI.row(12)
+	col.add_child(two)
+	var c1 := RevampUI.glass_card()
+	var v := RevampUI.column(8)
+	v.add_child(RevampUI.line("Skills", 21, "crimson", true))
+	for s in [["Grip", "grip", "grip"], ["Speed", "speed", "speed"], ["Courage", "courage", "fire"], ["Timing", "timing", "time"]]:
+		v.add_child(RevampUI.stat_bar(s[0], Career.skill(s[1]), s[2]))
+	c1.add_child(v)
+	two.add_child(c1)
+	var c2 := RevampUI.glass_card()
+	var r := RevampUI.column(5)
+	r.add_child(RevampUI.line("Career", 21, "crimson", true))
+	for p in [["Bouts", g.rounds], ["Bouts won", g.wins], ["Bull escapes", g.career.escapes], ["Stars", g.career.stars], ["Tournaments", g.career.tournaments], ["Bulls owned", g.bulls.size()], ["Best hold", "%.1fs" % float(g.stats.get("best_hold_secs", 0.0))]]:
+		var line := RevampUI.row(8)
+		var k := RevampUI.line(p[0], 18)
+		k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(k)
+		line.add_child(RevampUI.line(str(p[1]), 18, "text", true))
+		r.add_child(line)
+	c2.add_child(r)
+	two.add_child(c2)
+	var c3 := RevampUI.glass_card()
+	var bv := RevampUI.column(6)
+	bv.add_child(RevampUI.line(RevampUI.t("Champion badges %d / %d") % [g.career.champions.size(), Career.LADDER.size()], 21, "crimson", true))
+	for a in Career.LADDER:
+		var got: bool = a.id in g.career.champions
+		var l := RevampUI.icon_line("trophy" if got else "lock", a.badge, 19, "text" if got else "muted", got, "gold" if got else "muted")
+		bv.add_child(l)
+	c3.add_child(bv)
+	col.add_child(c3)
+	var c4 := RevampUI.glass_card()
+	var av := RevampUI.column(8)
+	av.add_child(RevampUI.line(RevampUI.t("Achievements %d / %d") % [g.achievements_unlocked.size(), g.achievement_defs.size()], 21, "crimson", true))
+	for d in g.achievement_defs:
+		var have: int = mini(g.get_stat_value(d.stat_key), d.target_value)
+		var done: bool = g.achievements_unlocked.has(d.id)
+		av.add_child(RevampUI.stat_bar(d.title, have, "star" if done else "lock", "text", d.target_value, "Done" if done else "%d / %d" % [have, d.target_value]))
+	c4.add_child(av)
+	col.add_child(c4)

@@ -1,75 +1,68 @@
 class_name RevampScreen
 extends Control
-## Base for revamp screens: full-bleed dawn background from theme tokens,
-## optional key-art poster, safe margins, navigation signals for the router.
+## Base for revamp screens. The live 3D arena (ArenaStage) stands behind the UI.
+## A screen can use a poster instead. refresh() rebuilds the UI from GameState.
 
 signal navigate(screen_name: String, params: Dictionary)
 signal go_back
 signal launch_arena(mode: String)
 
-const KEY_ART := preload("res://revamp/art/key_art_sunrise.webp")
-
 var params: Dictionary = {}
 var content: VBoxContainer
-var use_key_art: bool = false
-var key_art_dim: float = 0.10
-## North-star concept background (docs/NORTH_STAR.md), e.g. "03-home".
-var northstar: String = ""
-var northstar_dim: float = 0.16
+var stage: Node3D          # ArenaStage, set by the router
+var shot: String = "wide"  # ArenaStage.SHOTS key
+var shown_bull: Dictionary = {}
+var poster: String = ""
+var _margin: MarginContainer
+var _toast: PanelContainer
+
+func gs() -> Node:
+	return Career.gs()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = RevampTheme.build_theme()
-	if northstar != "":
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if poster != "":
 		var art := TextureRect.new()
-		art.texture = load("res://revamp/art/northstar/%s.webp" % northstar)
+		art.texture = load("res://revamp/art/northstar/%s.webp" % poster)
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(art)
-		var ndim := ColorRect.new()
-		ndim.color = Color(RevampTheme.color("base"), northstar_dim)
-		ndim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_child(ndim)
-	elif use_key_art:
-		var art := TextureRect.new()
-		art.texture = KEY_ART
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_child(art)
-		var dim := ColorRect.new()
-		dim.color = Color(RevampTheme.color("base"), key_art_dim)
-		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_child(dim)
-	else:
-		var bg := ColorRect.new()
-		bg.color = RevampTheme.color("base")
-		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_child(bg)
-		var glow := ColorRect.new()
-		glow.color = Color(RevampTheme.color("secondary"), 0.16)
-		glow.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-		glow.offset_bottom = 240
-		add_child(glow)
-		var dawn := ColorRect.new()
-		dawn.color = Color(RevampTheme.color("warm"), 0.14)
-		dawn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		dawn.offset_top = -220
-		add_child(dawn)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 56)
-	margin.add_theme_constant_override("margin_right", 56)
-	margin.add_theme_constant_override("margin_top", 40)
-	margin.add_theme_constant_override("margin_bottom", 40)
-	add_child(margin)
-	content = VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 18)
-	margin.add_child(content)
+	_margin = MarginContainer.new()
+	_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right"]:
+		_margin.add_theme_constant_override("margin_" + side, 36)
+	for side in ["top", "bottom"]:
+		_margin.add_theme_constant_override("margin_" + side, 24)
+	add_child(_margin)
+	refresh()
+
+func refresh() -> void:
+	if content:
+		_margin.remove_child(content)
+		content.queue_free()
+	content = RevampUI.column(14)
+	_margin.add_child(content)
+	shown_bull = {}
 	build_screen()
+	if stage:
+		stage.visible = poster == ""
+		stage.dress(shown_bull if not shown_bull.is_empty() else gs().bull())
+		stage.show_shot(shot)
+	_focus_first.call_deferred()
+
+## Keyboard and gamepad users always have a starting point.
+func _focus_first() -> void:
+	if not is_inside_tree() or not content:
+		return
+	for n in content.find_children("*", "Button", true, false):
+		if n.has_meta("primary") and not n.disabled and n.is_visible_in_tree():
+			n.grab_focus()
+			return
 
 func build_screen() -> void:
 	pass
@@ -80,14 +73,59 @@ func nav(screen_name: String, p: Dictionary = {}) -> void:
 func back() -> void:
 	go_back.emit()
 
-func scroll_column() -> VBoxContainer:
+func primary(text: String, height: int = 64, icon_id: String = "") -> Button:
+	var b := RevampUI.button(text, true, height, icon_id)
+	b.set_meta("primary", true)
+	return b
+
+func purse() -> PanelContainer:
+	var p := RevampUI.card()
+	p.size_flags_horizontal = Control.SIZE_SHRINK_END
+	p.add_child(RevampUI.coins(gs().coins, 24))
+	return p
+
+func purse_line() -> HBoxContainer:
+	return RevampUI.coins(gs().coins, 26)
+
+func toast(text: String, good: bool = true) -> void:
+	if _toast:
+		_toast.queue_free()
+	RevampUI.sound("confirm" if good else "error")
+	_toast = RevampUI.chip(text, "ink" if good else "danger")
+	add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_toast.offset_bottom = -110
+	var mine := _toast
+	var tw := mine.create_tween()
+	tw.tween_interval(2.2)
+	tw.tween_property(mine, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(mine.queue_free)
+
+func scroll_column(parent: Control = null, gap: int = 12) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	content.add_child(scroll)
-	var col := VBoxContainer.new()
+	scroll.follow_focus = true
+	(parent if parent else content).add_child(scroll)
+	var col := RevampUI.column(gap)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 16)
 	scroll.add_child(col)
 	return col
+
+## Two-column body: UI on one side, the live bull or player stays visible on the other.
+func side_body(width: int, on_left: bool = true) -> VBoxContainer:
+	var r := RevampUI.row(0)
+	r.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(r)
+	var holder := RevampUI.column(0)
+	holder.custom_minimum_size.x = width
+	if on_left:
+		r.add_child(holder)
+		r.add_child(RevampUI.fill())
+	else:
+		r.add_child(RevampUI.fill())
+		r.add_child(holder)
+	return holder

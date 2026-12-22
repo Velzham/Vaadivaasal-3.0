@@ -9,8 +9,9 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 
 ## Steps
 - [x] 1 Placeholder list
-- [ ] 2 Full loop
-- [ ] 3 Natural movement
+- [x] 2 Full loop
+- [ ] 2b RIGS FIRST (Vi, 22 Dec 2026): repair bull, then player. Then STOP for Vi approval
+- [ ] 3 Natural movement: PAUSED until Vi approves the rigs
 - [ ] 4 Sandai prices
 - [ ] 5 Remaining placeholders
 - [ ] 6 Mac build
@@ -19,26 +20,37 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 ## Placeholders, stubs and dead buttons (audit at `1b693e0`)
 | # | Where | Problem | State |
 |---|-------|---------|-------|
-| 1 | All revamp screens | Read `RevampData` dummy data. Real `GameState` save, coins, XP and bulls are not used | OPEN |
-| 2 | All revamp screens | Concept art behind the UI has painted fake UI (12,480 coins, LVL 27) | OPEN |
-| 3 | Choose Calf | Emoji cards, not calves. Choice saves a seed only, in a second save file | OPEN |
-| 4 | Home | Fixed profile, gems with no use, fixed daily quest 3/8 | OPEN |
-| 5 | Training | Four drills open the same normal bout. No drill, no result, "Best —" | OPEN |
-| 6 | Arena Select | Locks are fixed. Fee and reward are not applied. Owner mode does nothing | OPEN |
-| 7 | Gameplay screen | Fake HUD: fixed timer, score, stamina, combo | OPEN |
-| 8 | Arena | Win and loss both open an old teal overlay, then a fixed victory screen | OPEN |
-| 9 | Victory | Fixed 3 stars, 00:47, 12,450, +850, +1,200. Shown after a loss too | OPEN |
-| 10 | Pause | Router pause screen has fixed numbers. Arena pause is the old teal overlay | OPEN |
-| 11 | Sandai | BUY and SELL disabled. Random price. Accessories cannot be bought | OPEN |
-| 12 | Bull Profile | Splash art in place of the bull. Fixed badges, history, accessories | OPEN |
-| 13 | Player Profile | Career zeros, "Badges 0 / 20", fixed achievements | OPEN |
-| 14 | Settings | Music, sound, haptics, quality and language are text only. Palette is not saved | OPEN |
-| 15 | Next day | Not reachable. Energy could never refill | OPEN |
-| 16 | How to Play | Baked button in splash art, no screen | OPEN |
+| 1 | All revamp screens | Read `RevampData` dummy data. Real `GameState` save, coins, XP and bulls are not used | DONE |
+| 2 | All revamp screens | Concept art behind the UI has painted fake UI (12,480 coins, LVL 27) | DONE |
+| 3 | Choose Calf | Emoji cards, not calves. Choice saves a seed only, in a second save file | DONE |
+| 4 | Home | Fixed profile, gems with no use, fixed daily quest 3/8 | DONE |
+| 5 | Training | Four drills open the same normal bout. No drill, no result, "Best —" | DONE |
+| 6 | Arena Select | Locks are fixed. Fee and reward are not applied. Owner mode does nothing | DONE |
+| 7 | Gameplay screen | Fake HUD: fixed timer, score, stamina, combo | DONE |
+| 8 | Arena | Win and loss both open an old teal overlay, then a fixed victory screen | DONE |
+| 9 | Victory | Fixed 3 stars, 00:47, 12,450, +850, +1,200. Shown after a loss too | DONE |
+| 10 | Pause | Router pause screen has fixed numbers. Arena pause is the old teal overlay | DONE |
+| 11 | Sandai | BUY and SELL disabled. Random price. Accessories cannot be bought | DONE |
+| 12 | Bull Profile | Splash art in place of the bull. Fixed badges, history, accessories | DONE |
+| 13 | Player Profile | Career zeros, "Badges 0 / 20", fixed achievements | DONE |
+| 14 | Settings | Music, sound, haptics, quality and language are text only. Palette is not saved | DONE |
+| 15 | Next day | Not reachable. Energy could never refill | DONE |
+| 16 | How to Play | Baked button in splash art, no screen | DONE |
 | 17 | Export | No macOS preset | OPEN |
 | 18 | Background music | MISSING SOUND. Placeholder drone buzzed (147/220/294 Hz, 4 s loop). Silenced | OPEN |
 
+## Where movement work stopped (22 Dec 2026)
+Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `arm_ik.gd` cleans the pose before slerp
+(it logged an error every frame near the hump). Next action after rig approval: measure hoof slide and gait speed, bull first.
+
+## Tests after step 2
+- `tests/full_loop.gd`: PASS (drills, catcher bout, market, owner bout, relaunch). `STAGE` picks one part.
+- The runner counted 3 test files that do not parse as passes: `bull_pacing`, `fresh_bull`, `character_skin`. Runner and files are fixed.
+- FAIL: `moves` toss, `grip` side-lock (known). `bull_pacing` ran for the first time and fails. Cause not investigated.
+- Tamil text for the new screens: PENDING (step 5).
+
 ## Test baseline (22 Dec 2026, before changes)
+True result was 19 pass, 2 fail, 3 not run (see above). Original note:
 22 pass. 2 known failures: `moves` MODE=toss "bull attacks again", `grip` side-lock gate.
 
 ## Tools (checked 22 Dec 2026)
@@ -48,7 +60,12 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Never run Blender and Godot at the same time. Work on copies of .blend and .glb files.
 
 ## Decisions in this session
-- `GameState` is the only save. `revamp_journey.cfg` is retired (read once for old players).
+- `GameState` is the only save. `revamp_journey.cfg` is retired and not read, so an existing player chooses a calf once.
+- Village arena entry is free. This prevents a dead end with no coins. Gems are removed.
+- A tournament run is saved between bouts. Leaving a bout keeps the run at that bout.
+- Owner bout: an AI catcher plays Veeran. SPACE shakes, E breaks for the exit. See `revamp/arena/bout_modes.gd`.
+- Menus show the live 3D arena (`revamp/stage/arena_stage.gd`). Concept art remains on the splash only.
+- `revamp/screens/pause_screen.gd` and `revamp/data/` are unused and kept.
 
 ## How to run
 - Play: `godot --path .` (main scene `revamp/main.tscn`).

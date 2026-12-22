@@ -32,8 +32,9 @@ func add_arm(root:String,mid:String,tip:String,target:Node3D,pole:Vector3):
 func _swing(sk:Skeleton3D,bone:int,from_dir:Vector3,to_dir:Vector3,w:float):
 	var g=sk.get_bone_global_pose(bone)
 	var q=Quaternion(from_dir.normalized(),to_dir.normalized())
-	var nb=Basis(q)*g.basis
-	g.basis=g.basis.slerp(nb,w)
+	# Other modifiers leave small rounding errors in the pose. slerp needs a clean rotation.
+	g.basis=g.basis.orthonormalized()
+	g.basis=g.basis.slerp(Basis(q)*g.basis,w)
 	sk.set_bone_global_pose(bone,g)
 
 var lift=0.0

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="EventDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/event_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "ladder_alanganallur"
+title = "Alanganallur"
+location = "Alanganallur"
+tier = 3
+category = "ladder"
+difficulty_mult = 1.12
+sort_order = 14

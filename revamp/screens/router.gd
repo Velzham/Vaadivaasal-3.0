@@ -1,6 +1,5 @@
 extends Control
-## Revamp navigation router: screen stack, back handling, theme rebuild,
-## arena launch into the existing arena scene (pillar 2 owns the engine).
+## Navigation: screen stack, back, palette rebuild, the shared live stage and the arena launch.
 
 const SCREEN_SCRIPTS := {
 	"splash": preload("res://revamp/screens/splash_screen.gd"),
@@ -14,70 +13,116 @@ const SCREEN_SCRIPTS := {
 	"settings": preload("res://revamp/screens/settings_screen.gd"),
 	"gameplay": preload("res://revamp/screens/gameplay_screen.gd"),
 	"victory": preload("res://revamp/screens/victory_screen.gd"),
-	"pause": preload("res://revamp/screens/pause_screen.gd"),
+	"how_to_play": preload("res://revamp/screens/how_to_play_screen.gd"),
 }
+## Screens that need a bull. Until the calf is chosen they lead to the grazing field.
+const OPEN_EARLY := ["splash", "choose_calf", "settings", "how_to_play"]
 
 var _stack: Array[Dictionary] = []
 var _current: Control
+var _stage: Node3D
+var _fade: ColorRect
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var saved: String = str(GameState.career.get("palette", ""))
+	if saved != "" and saved != RevampTheme.tokens.theme_name:
+		RevampTheme.set_theme_by_name(saved)
 	RevampTheme.theme_changed.connect(_on_theme_changed)
-	# Arena returns here via Engine meta (never old home/pre-match).
+	_fade = ColorRect.new()
+	_fade.color = RevampTheme.color("ink")
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.z_index = 50
+	_fade.modulate.a = 0.0
+	add_child(_fade)
+	# The arena returns here through this Engine meta.
 	var start := "splash"
 	if Engine.has_meta("revamp_start"):
 		start = str(Engine.get_meta("revamp_start"))
 		Engine.remove_meta("revamp_start")
 		if not SCREEN_SCRIPTS.has(start):
 			start = "home"
-	show_screen(start, {}, false)
+	if start not in ["splash", "home"]:
+		_stack.append({"name": "home", "params": {}})
+		show_screen(start)
+	else:
+		show_screen(start, {}, false)
 
 func show_screen(screen_name: String, params: Dictionary = {}, push: bool = true) -> void:
+	if not SCREEN_SCRIPTS.has(screen_name):
+		push_warning("Unknown revamp screen: " + screen_name)
+		return
+	if Career.is_first_run() and screen_name not in OPEN_EARLY:
+		screen_name = "choose_calf"
+	if screen_name == "gameplay" and Career.run().is_empty():
+		screen_name = "arena_select"
+	if screen_name == "victory" and GameState.last_reward.is_empty():
+		screen_name = "home"
 	if params.get("_replace", false):
 		params = params.duplicate()
 		params.erase("_replace")
 		push = false
-	if not SCREEN_SCRIPTS.has(screen_name):
-		push_warning("Unknown revamp screen: " + screen_name)
-		return
-	if push and not _stack.is_empty():
-		pass  # current entry already on stack
-	if push:
-		_stack.append({"name": screen_name, "params": params})
-	elif _stack.is_empty():
-		_stack.append({"name": screen_name, "params": params})
+	if screen_name == "home":
+		_stack.clear()
+	var entry := {"name": screen_name, "params": params}
+	if push or _stack.is_empty():
+		_stack.append(entry)
 	else:
-		_stack[_stack.size() - 1] = {"name": screen_name, "params": params}
+		_stack[_stack.size() - 1] = entry
 	_instantiate(screen_name, params)
 
 func _instantiate(screen_name: String, params: Dictionary) -> void:
 	if _current:
 		_current.queue_free()
+	if _stage == null and screen_name not in ["splash", "choose_calf"]:
+		_stage = ArenaStage.new()
+		add_child(_stage)
+	if _stage:
+		_stage.visible = screen_name not in ["splash", "choose_calf"]
+		if _stage.visible:
+			_stage.camera.current = true
 	var screen: Control = SCREEN_SCRIPTS[screen_name].new()
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.params = params
+	screen.stage = _stage
 	screen.navigate.connect(show_screen)
 	screen.go_back.connect(go_back)
 	screen.launch_arena.connect(_launch_arena)
 	_current = screen
 	add_child(screen)
+	move_child(_fade, -1)
 
 func go_back() -> void:
 	if _stack.size() > 1:
 		_stack.pop_back()
 		var top: Dictionary = _stack[_stack.size() - 1]
 		_instantiate(top.name, top.params)
-	elif _stack.size() == 1 and _stack[0].name != "home":
-		show_screen("home", {}, false)
+	elif _stack.size() == 1 and _stack[0].name not in ["home", "splash", "choose_calf"]:
+		show_screen("home")
 
 func current_screen_name() -> String:
 	return _stack[_stack.size() - 1].name if not _stack.is_empty() else ""
 
-func _launch_arena(_mode: String) -> void:
-	# Existing arena stays reachable; mode wiring is pillar 2/3.
-	get_tree().change_scene_to_file("res://arena.tscn")
+func current_screen() -> Control:
+	return _current
 
-func _on_theme_changed(_theme_name: String) -> void:
+## mode is "bout" or a drill id from Career.DRILLS.
+func _launch_arena(mode: String) -> void:
+	ArenaPractice.drill = "" if mode == "bout" else mode
+	_fade.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tw := create_tween()
+	tw.tween_property(_fade, "modulate:a", 1.0, 0.22)
+	tw.tween_callback(func() -> void: get_tree().change_scene_to_file("res://arena.tscn"))
+
+func _on_theme_changed(theme_name: String) -> void:
+	GameState.career["palette"] = theme_name
+	GameState.save()
+	_fade.color = RevampTheme.color("ink")
+	if _stage:
+		_stage.free()
+		_stage = null
 	if not _stack.is_empty():
 		var top: Dictionary = _stack[_stack.size() - 1]
 		_instantiate(top.name, top.params)

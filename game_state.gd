@@ -99,6 +99,7 @@ var career_history: Array = []
 var event_records: Dictionary = {}
 var settings: Dictionary = {}
 var notifications: Array = []
+var career: Dictionary = {}    # skills, tournament run, champions, daily quest, gear, palette. See scripts/career.gd
 
 # Runtime / session state
 var has_save: bool = false
@@ -111,6 +112,8 @@ var nav_context: Dictionary = {}
 var current_scene_path: String = ""
 var last_care_feedback: Dictionary = {}
 var last_train_feedback: Dictionary = {}
+var match_bull: Dictionary = {}   # the bull in the next bout. Empty = legacy rotation
+var match_mode: String = "catcher" # catcher | owner
 
 func _ready():
 	_load_translations_csv()
@@ -143,6 +146,7 @@ func _load_events():
 	dir.list_dir_begin()
 	var fn := dir.get_next()
 	while fn != "":
+		fn = fn.trim_suffix(".remap")   # exported builds list converted resources as .tres.remap
 		if not dir.current_is_dir() and fn.ends_with(".tres"):
 			files.append(fn)
 		fn = dir.get_next()
@@ -163,6 +167,7 @@ func _load_achievements():
 	dir.list_dir_begin()
 	var fn := dir.get_next()
 	while fn != "":
+		fn = fn.trim_suffix(".remap")   # exported builds list converted resources as .tres.remap
 		if not dir.current_is_dir() and fn.ends_with(".tres"):
 			files.append(fn)
 		fn = dir.get_next()
@@ -220,6 +225,7 @@ func _default_profile(onboarding_done: bool = false) -> Dictionary:
 		"player_name": "Veeran",
 		"village": "Alanganallur",
 		"onboarding_done": onboarding_done,
+		"calf_chosen": false,
 		"tutorial_done": onboarding_done
 	}
 
@@ -258,6 +264,9 @@ func _init_default_state(save_immediately: bool = true):
 	career_history = []
 	event_records = {}
 	notifications = []
+	career = Career.fresh()
+	match_bull = {}
+	match_mode = "catcher"
 	active_event_id = "village_open"
 	last_reward = {}
 	var starter := make_bull(config.starter_bull_name, config.starter_bull_uyir)
@@ -328,21 +337,12 @@ func roll_market():
 	for i in config.market_slots:
 		if pool.is_empty():
 			break
-		var base := config.market_base_offset + level() * config.market_level_step
-		var pick := rng.randi() % pool.size()
-		var nm: String = str(pool.pop_at(pick))
-		var raw := {
-			"id": 9000 + day * 10 + i,
-			"name": nm,
-			"udal": clampi(base + rng.randi_range(-10, 25), 10, 100),
-			"iyal": clampi(base + rng.randi_range(-15, 30), 10, 100),
-			"arivu": clampi(base + rng.randi_range(-15, 25), 10, 100),
-			"uravu": clampi(15 + rng.randi_range(0, 25), 5, 100),
-			"health": clampi(82 + rng.randi_range(0, 18), 70, 100),
-			"hunger": clampi(65 + rng.randi_range(0, 25), 50, 100),
-			"mood": clampi(60 + rng.randi_range(0, 25), 40, 100)
-		}
-		market.append(BullData.normalize_bull(raw, raw.id, rng))
+		# Stock improves with the player's level. One slot is always a cheap young bull.
+		var base := config.market_base_offset + level() * config.market_level_step + (-10 if i == 0 else rng.randi_range(-4, 16))
+		var nm: String = str(pool.pop_at(rng.randi() % pool.size()))
+		var m := BullData.from_seed(rng.randi_range(10000, 99999), clampi(base, 18, 88), nm, rng.randi_range(3, 7))
+		m["id"] = 9000 + day * 10 + i
+		market.append(m)
 
 func level() -> int:
 	return 1 + int(xp / maxi(1, config.xp_per_level))
@@ -388,7 +388,7 @@ func uyir(id: int = -1) -> Dictionary:
 	return {"udal": int(b.udal), "iyal": int(b.iyal), "arivu": int(b.arivu), "uravu": int(b.uravu)}
 
 func price(b: Dictionary) -> int:
-	return int((int(b.get("udal", 40)) + int(b.get("iyal", 40)) + int(b.get("arivu", 40)) + int(b.get("uravu", 40))) * config.price_uyir_mult) + config.price_base
+	return BullData.price(b)
 
 func sell_price(b: Dictionary) -> int:
 	return int(price(b) * config.sell_refund_ratio)
@@ -419,6 +419,8 @@ func get_active_event() -> EventDef:
 # Roster browsing must never reroll the opponent. Only a completed match
 # advances the rotation. Stable IDs break ties across saves.
 func assigned_bull() -> Dictionary:
+	if not match_bull.is_empty():
+		return match_bull
 	var pick: Dictionary = {}
 	for candidate in bulls:
 		if pick.is_empty() or candidate.matches < pick.matches or (candidate.matches == pick.matches and candidate.id < pick.id):
@@ -601,14 +603,8 @@ func buy_market_bull(index: int) -> Dictionary:
 	if coins < cost:
 		return {"ok": false, "message": "Not enough coins (%d required)." % cost}
 	coins -= cost
-	var nb := make_bull(m.name, {"udal": m.udal, "iyal": m.iyal, "arivu": m.arivu, "uravu": m.uravu}, {
-		"breed": m.get("breed", "Kangayam"),
-		"age_years": m.get("age_years", 4),
-		"appearance": m.get("appearance", {}).duplicate(),
-		"health": int(m.get("health", 100)),
-		"hunger": int(m.get("hunger", 70)),
-		"mood": int(m.get("mood", 60))
-	})
+	var nb := make_bull(m.name, {}, m.duplicate(true))
+	nb["id"] = next_id - 1
 	BullData.append_history(nb, "Day %d · Bought at Sandhai for %d coins" % [day, cost])
 	bulls.append(nb)
 	market.remove_at(index)
@@ -630,6 +626,7 @@ func sell_bull(bull_id: int) -> Dictionary:
 		return {"ok": false, "message": "Bull not found."}
 	var worth := sell_price(target)
 	coins += worth
+	Career.return_gear(target)
 	bulls.erase(target)
 	if selected == bull_id:
 		selected = int(bulls[0].id)
@@ -687,6 +684,8 @@ func record_match_result(m: Dictionary) -> Dictionary:
 	match_reward_claimed = true
 
 	var won := bool(m.get("won", false))
+	var owner_bout := match_mode == "owner"
+	var bull_won := won if owner_bout else not won
 	var grips := int(m.get("grips", 0))
 	var passes := int(m.get("passes", 1))
 	var best_events := int(m.get("best_events", 0))
@@ -728,15 +727,18 @@ func record_match_result(m: Dictionary) -> Dictionary:
 		wins += 1
 
 	# Update persistent lifetime stats (strictly real gameplay metrics)
-	stats["total_grabs"] = int(stats.get("total_grabs", 0)) + grips
-	stats["total_horn_counters"] = int(stats.get("total_horn_counters", 0)) + counters_hit
-	stats["total_dodges"] = int(stats.get("total_dodges", 0)) + dodges
-	stats["total_knockdowns"] = int(stats.get("total_knockdowns", 0)) + knockdowns
-	stats["total_moves_survived"] = int(stats.get("total_moves_survived", 0)) + moves_total
-	stats["best_hold_secs"] = maxf(float(stats.get("best_hold_secs", 0.0)), best_hold_secs)
-	stats["best_hold_pct"] = maxi(int(stats.get("best_hold_pct", 0)), hold_pct)
-	stats["best_moves_survived"] = maxi(int(stats.get("best_moves_survived", 0)), best_events)
-	if won and knockdowns == 0 and int(m.get("horn_counters_missed", 0)) == 0 and best_events >= target_events and thrown_count == 0:
+	if not owner_bout:
+		stats["total_grabs"] = int(stats.get("total_grabs", 0)) + grips
+		stats["total_horn_counters"] = int(stats.get("total_horn_counters", 0)) + counters_hit
+		stats["total_dodges"] = int(stats.get("total_dodges", 0)) + dodges
+		stats["total_knockdowns"] = int(stats.get("total_knockdowns", 0)) + knockdowns
+		stats["total_moves_survived"] = int(stats.get("total_moves_survived", 0)) + moves_total
+		stats["best_hold_secs"] = maxf(float(stats.get("best_hold_secs", 0.0)), best_hold_secs)
+		stats["best_hold_pct"] = maxi(int(stats.get("best_hold_pct", 0)), hold_pct)
+		stats["best_moves_survived"] = maxi(int(stats.get("best_moves_survived", 0)), best_events)
+	if owner_bout:
+		pass   # the hold belongs to the rival catcher
+	elif won and knockdowns == 0 and int(m.get("horn_counters_missed", 0)) == 0 and best_events >= target_events and thrown_count == 0:
 		stats["perfect_holds"] = int(stats.get("perfect_holds", 0)) + 1
 	elif won and best_events >= target_events and thrown_count == 0:
 		# Also count clean single-grab undefeated hold as unbroken clench
@@ -751,16 +753,16 @@ func record_match_result(m: Dictionary) -> Dictionary:
 		bull_id = int(b.id)
 		b.hunger = maxi(0, int(b.hunger) - config.round_hunger_cost)
 		b.health = maxi(10, int(b.health) - config.round_health_cost)
-		b.mood = clampi(int(b.mood) + (config.round_win_mood_delta if won else config.round_loss_mood_delta), 0, 100)
+		b.mood = clampi(int(b.mood) + (config.round_loss_mood_delta if bull_won else config.round_win_mood_delta), 0, 100)
 		b["matches"] = int(b.get("matches", 0)) + 1
-		if won:
+		if not bull_won:
 			b["wins"] = int(b.get("wins", 0)) + 1
 		else:
 			b["bull_victories"] = int(b.get("bull_victories", 0)) + 1
-		b["arena_rep"] = int(b.get("arena_rep", 0)) + (1 if won else 3)
+		b["arena_rep"] = int(b.get("arena_rep", 0)) + (3 if bull_won else 1)
 		b["best_hold_pct"] = maxi(int(b.get("best_hold_pct", 0)), hold_pct)
 		var ev_title := ev.title if ev != null else "Arena"
-		BullData.append_history(b, "Day %d · %s — %s (%d%% hold)" % [day, ev_title, "Veeran won" if won else "Bull won", hold_pct])
+		BullData.append_history(b, "Day %d · %s — %s (%d%% hold)" % [day, ev_title, "escaped" if bull_won else "held", hold_pct])
 
 	# Track per-event records
 	if ev != null:
@@ -774,7 +776,9 @@ func record_match_result(m: Dictionary) -> Dictionary:
 
 	# Performance label
 	var perf := "Outmatched"
-	if won:
+	if owner_bout:
+		perf = "Untouched" if won and grips == 0 else ("Broke Free" if won else "Held at the Hump")
+	elif won:
 		if counters_hit > 0 and thrown_count == 0:
 			perf = "Gold Vaagai"
 		elif grips == 1:
@@ -882,6 +886,14 @@ func get_stat_value(stat_key: String) -> int:
 			for b in bulls:
 				m = maxi(m, int(b.get("uravu", 0)))
 			return m
+		"ladder_rank":
+			return career.get("champions", []).size()
+		"total_escapes":
+			return int(career.get("escapes", 0))
+		"stars":
+			return int(career.get("stars", 0))
+		"best_hold_int":
+			return int(float(stats.get("best_hold_secs", 0.0)))
 		_:
 			return int(stats.get(stat_key, 0))
 
@@ -1041,6 +1053,7 @@ func to_dict() -> Dictionary:
 		"career_history": career_history,
 		"event_records": event_records,
 		"settings": settings,
+		"career": career,
 		"notifications": notifications,
 		"active_event_id": active_event_id
 	}
@@ -1186,6 +1199,11 @@ func load_game() -> bool:
 				settings[k] = cfg_in[k]
 		notifications = d.get("notifications", []) if typeof(d.get("notifications", [])) == TYPE_ARRAY else []
 
+	career = Career.fresh()
+	var c_in = d.get("career", {})
+	if typeof(c_in) == TYPE_DICTIONARY:
+		career.merge(c_in, true)
+	career = Career.clean(career)
 	active_event_id = str(d.get("active_event_id", "village_open"))
 	if get_event_by_id(active_event_id) == null and not events.is_empty():
 		active_event_id = events[0].id

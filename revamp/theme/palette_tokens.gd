@@ -35,6 +35,18 @@ extends Resource
 @export var player_cloth: Color = Color("#0e0c0a")    # black tank + shorts
 @export var player_hair: Color = Color("#17120e")     # curly hair / moustache
 @export var dust: Color = Color("#c99a63")            # arena dust on skin/cloth/legs
+@export var ink: Color = Color("#1a0505")             # broadcast panels, same dark in every theme
+# Bull coats (BullData.COATS). A coat tints the painted hide, it never replaces it.
+@export var coat_black: Color = Color("#2b2a35")
+@export var coat_brown: Color = Color("#5a3a22")
+@export var coat_ash: Color = Color("#8f9197")
+@export var coat_red: Color = Color("#8a4426")
+@export var coat_cream: Color = Color("#e6d8bd")
+# Field and timber (arena props, grazing field)
+@export var timber: Color = Color("#744629")
+@export var bamboo: Color = Color("#b97946")
+@export var leaf: Color = Color("#527c3d")
+@export var grass: Color = Color("#7f9a3c")
 @export var marigold: Color = Color("#f59b1d")        # garland flowers
 
 func color(token: String) -> Color:
@@ -66,6 +78,16 @@ func color(token: String) -> Color:
 		"player_hair": return player_hair
 		"dust": return dust
 		"marigold": return marigold
+		"ink": return ink
+		"Dark navy-black": return coat_black
+		"Deep brown": return coat_brown
+		"Ash grey": return coat_ash
+		"Red-brown": return coat_red
+		"Cream white": return coat_cream
+		"timber": return timber
+		"bamboo": return bamboo
+		"leaf": return leaf
+		"grass": return grass
 		_: return text
 
 static func sunrise_crimson() -> VVPaletteTokens:

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "champion_town"
+title = "Town Champion"
+description = "Win the Town Arena tournament."
+stat_key = "ladder_rank"
+target_value = 2
+reward_coins = 200
+reward_xp = 60
+reward_rep = 5
+badge_label = "TOWN"
+sort_order = 13

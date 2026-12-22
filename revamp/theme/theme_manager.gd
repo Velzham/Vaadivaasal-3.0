@@ -27,6 +27,20 @@ func toggle_theme() -> void:
 	var idx := THEME_ORDER.find(tokens.theme_name)
 	set_theme_by_name(THEME_ORDER[(idx + 1) % THEME_ORDER.size()])
 
+var _bold: FontVariation
+
+func bold_font() -> Font:
+	if _bold == null:
+		_bold = FontVariation.new()
+		_bold.base_font = _system_font()
+		_bold.variation_embolden = 0.55
+	return _bold
+
+func _system_font() -> SystemFont:
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Futura", "Avenir Next", "Helvetica Neue", "Tamil Sangam MN", "Noto Sans Tamil", "Nirmala UI"])
+	return font
+
 func panel_style(bg_token: String, border_token: String, radius: int = 16, border_w: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = color(bg_token)
@@ -41,8 +55,7 @@ func panel_style(bg_token: String, border_token: String, radius: int = 16, borde
 
 func build_theme() -> Theme:
 	var th := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Futura", "Avenir Next", "Helvetica Neue", "Tamil Sangam MN", "Noto Sans Tamil", "Nirmala UI"])
+	var font := _system_font()
 	th.default_font = font
 	th.default_font_size = 22
 	th.set_color("font_color", "Label", color("text"))

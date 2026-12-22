@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AchievementDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/achievement_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "star_ten"
+title = "Ten Stars"
+description = "Earn 10 stars in the arena."
+stat_key = "stars"
+target_value = 10
+reward_coins = 120
+reward_xp = 30
+reward_rep = 5
+badge_label = "STARS"
+sort_order = 16

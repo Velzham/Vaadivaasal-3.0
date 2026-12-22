@@ -267,7 +267,7 @@ func field():
  sand.set_shader_parameter("gold",pal.color("gold"))
  sand.set_shader_parameter("crimson",pal.color("crimson"))
  ground.material_override=sand
- lane=box(Vector3.ZERO,Vector3(17.6,.004,1.4),RED)
+ lane=box(Vector3.ZERO,Vector3(17.6,.004,1.4),tok("accent"))
  var mat=StandardMaterial3D.new()
  mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  lane.material_override=mat
@@ -277,8 +277,8 @@ func field():
  make_sunrise_backdrop()
  if practice_mode:
   ground.material_override=StandardMaterial3D.new()
-  ground.material_override.albedo_color=Color("42652f")
-  var practice_turf=box(Vector3(0,-.215,0),Vector3(50,.025,50),"527c3d")
+  ground.material_override.albedo_color=pal.color("leaf")
+  var practice_turf=box(Vector3(0,-.215,0),Vector3(50,.025,50),tok("leaf"))
   practice_turf.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   lane.visible=false
   for child in get_children():
@@ -304,14 +304,14 @@ func make_sunrise_backdrop():
  add_child(disc)
  for spot in [[-16,-13],[-13,13.5],[-4,-14.5],[6,14.5],[14,-14],[17,13]]:
   var px=float(spot[0]);var pz=float(spot[1])
-  var trunk=box(Vector3(px,2.6,pz),Vector3(.34,5.4,.34),"744629")
+  var trunk=box(Vector3(px,2.6,pz),Vector3(.34,5.4,.34),tok("timber"))
   trunk.rotation.z=.1*signf(pz)
   for k in 6:
-   var frond=box(Vector3(px,5.6,pz),Vector3(3.4,.09,.5),"527c3d")
+   var frond=box(Vector3(px,5.6,pz),Vector3(3.4,.09,.5),tok("leaf"))
    frond.rotation.y=k*PI/3.0
    frond.rotation.z=.42
  for j in [-1,1]:
-  box(Vector3(12.9,1.7,j*7.4),Vector3(.3,3.4,.3),"744629")
+  box(Vector3(12.9,1.7,j*7.4),Vector3(.3,3.4,.3),tok("timber"))
   box(Vector3(12.9,3.55,j*7.4),Vector3(.42,.3,.42),tok("gold"))
   var eflag=box(Vector3(12.35,3.05,j*7.4),Vector3(1.1,.62,.05),tok("accent"))
   eflag.rotation.y=j*.15
@@ -360,13 +360,13 @@ func make_gate():
  var crimson=tok("crimson");var accent=tok("accent");var ice=tok("ice")
  for j in [-1,1]:
   # Timber refuge posts, rope bindings and outer pen.
-  box(Vector3(x+.68,1.32,j*2.9),Vector3(.31,2.64,.31),"744629")
+  box(Vector3(x+.68,1.32,j*2.9),Vector3(.31,2.64,.31),tok("timber"))
   for y in [.62,.73,1.72,1.83,2.42]:
    box(Vector3(x+.68,y,j*2.9),Vector3(.35,.074,.35),gold)
   for k in 5:
-   box(Vector3(x-k,.76,j*4.6),Vector3(.16,1.52,.16),"744629")
+   box(Vector3(x-k,.76,j*4.6),Vector3(.16,1.52,.16),tok("timber"))
   for y in [.46,1.22]:
-   box(Vector3(x-2,y,j*4.6),Vector3(4.15,.13,.13),"b97946")
+   box(Vector3(x-2,y,j*4.6),Vector3(4.15,.13,.13),tok("bamboo"))
   # Flanking walls and gate pillars.
   box(Vector3(x,.85,j*5.6),Vector3(.4,1.7,3.4),crimson)
   box(Vector3(x,1.78,j*5.6),Vector3(.52,.14,3.4),gold)
@@ -378,9 +378,9 @@ func make_gate():
   # Hanging banner on each pillar (bone / ice, gold trim).
   box(Vector3(x+.58,3.1,j*3.15),Vector3(.06,2.5,.78),bone if j<0 else ice)
   box(Vector3(x+.58,4.42,j*3.15),Vector3(.08,.18,.9),gold)
-  box(Vector3(x-2.0,.95,j*2.9),Vector3(4.2,1.9,.3),"744629")
+  box(Vector3(x-2.0,.95,j*2.9),Vector3(4.2,1.9,.3),tok("timber"))
   box(Vector3(x-2.0,1.95,j*2.9),Vector3(4.3,.12,.42),gold)
- box(Vector3(x-4.1,.95,0),Vector3(.3,1.9,6.0),"744629")
+ box(Vector3(x-4.1,.95,0),Vector3(.3,1.9,6.0),tok("timber"))
  # Name board + stepped gopuram tiers rising behind the gate.
  box(Vector3(x,5.25,0),Vector3(1.05,.95,7.6),crimson)
  box(Vector3(x,5.82,0),Vector3(1.15,.16,7.8),gold)
@@ -430,11 +430,11 @@ func make_doors():
  add_child(d)
  doors[-1]=d
  for z in [-1.4,-.47,.47,1.4]:
-  var plank=box(Vector3(-9.95,DOOR_Y,z),Vector3(.1,3.5,.12),"43210f")
+  var plank=box(Vector3(-9.95,DOOR_Y,z),Vector3(.1,3.5,.12),tok("timber"))
   plank.reparent(d)
   plank.position=Vector3(.14,0,z)
  for h in [-1.1,1.1]:
-  var band=box(Vector3(-9.95,DOOR_Y+h,0),Vector3(.12,.16,3.8),GOLD)
+  var band=box(Vector3(-9.95,DOOR_Y+h,0),Vector3(.12,.16,3.8),tok("gold"))
   band.reparent(d)
   band.position=Vector3(.14,h,0)
 
@@ -867,13 +867,26 @@ func _ready():
  morph_tracks(bull,master,morph.idle)
  morph_tracks(bull,"charge",morph.charge)
  morph_tracks(bull,"run",morph.run)
- bull_uyir=GameState.uyir(GameState.assigned_bull().id)
- speed_mult=GameState.charge_speed_mult(bull_uyir)
+ var card=GameState.assigned_bull()
+ bull_uyir={"udal":int(card.udal),"iyal":int(card.iyal),"arivu":int(card.arivu),"uravu":int(card.uravu)}
+ speed_mult=GameState.charge_speed_mult(bull_uyir)*(.92+.16*float(card.get("speed",50))/100.0)
+ # Trained skills and worn gear. An untrained player with no gear plays at exactly 1.0.
+ run_mult=1.0+.10*Career.edge("speed")
+ grip_mult=(1.0-.35*Career.edge("grip"))*(.90 if Career.player_wears("wraps") else 1.0)
+ dodge_cd=DODGE_CD*(1.0-.30*Career.edge("timing"))*(.85 if Career.player_wears("towel") else 1.0)
+ horn_window=HORN_WINDOW+Vector2(-.04,.05)*Career.edge("timing")
+ rise_time=.7*(1.0-.30*Career.edge("courage"))
+ modes=BoutModes.new()
+ modes.setup(self,GameState.match_mode if not Career.run().is_empty() and ArenaPractice.drill=="" else "catcher",ArenaPractice.drill)
+ if modes.owner_mode():
+  # The rival has his own skills, not yours.
+  run_mult=1.0;grip_mult=1.0;dodge_cd=DODGE_CD;horn_window=HORN_WINDOW;rise_time=.7
  lane_mult=GameState.lane_track_mult(bull_uyir)
  if not practice_mode:GameState.start_arena_round()
  active_bull_name=str(GameState.assigned_bull().get("name","Kaalai"))
  var ev_def=GameState.get_active_event()
  active_event_title=ev_def.title if ev_def!=null else "Vaadi Vaasal"
+ if modes.drill!="":active_event_title=str(Career.drill(modes.drill).name)
  ai=BullAI.new(bull_uyir)
  build_bull_tree(master)
  veeran=load_scene_guarded("res://Veeran.glb")
@@ -896,14 +909,14 @@ func _ready():
  add_child(overlay)
  overlay.add_child(alert_lbl)
  alert_lbl.add_theme_font_size_override("font_size",54)
- alert_lbl.add_theme_color_override("font_outline_color",VVTheme.DEEP)
+ alert_lbl.add_theme_color_override("font_outline_color",pal.color("ink"))
  alert_lbl.add_theme_constant_override("outline_size",10)
  alert_lbl.size=Vector2(80,70)
  alert_lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  alert_lbl.visible=false
  for y in [0,670]:
   var bar=ColorRect.new()
-  bar.color=Color(pal.color("text"),.82)
+  bar.color=pal.color("ink");bar.color.a=.86
   bar.size=Vector2(1280,50)
   bar.position.y=y
   overlay.add_child(bar)
@@ -918,21 +931,22 @@ func _ready():
   label.size.x=1280
   label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   label.add_theme_font_size_override("font_size",VVTheme.FS_SMALL)
-  label.modulate=Color(IVORY)
+  label.modulate=pal.color("on_accent")
  make_broadcast_ui()
+ overlay.add_child(modes)
  overlay.add_child(meter)
  overlay.add_child(stam)
  overlay.add_child(prompt)
  prompt.text="HOLD"
  prompt.add_theme_font_size_override("font_size",VVTheme.FS_PROMPT)
- prompt.add_theme_color_override("font_color",Color(GOLD))
- prompt.add_theme_color_override("font_outline_color",VVTheme.DEEP)
+ prompt.add_theme_color_override("font_color",pal.color("gold"))
+ prompt.add_theme_color_override("font_outline_color",pal.color("ink"))
  prompt.add_theme_constant_override("outline_size",10)
  prompt.size=Vector2(200,60)
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  prompt.visible=false
  stam.position.y=652
- meter.color=Color(GOLD)
+ meter.color=pal.color("gold")
  meter.position.y=665
  touch=TouchUI.new()
  touch.grab_pressed.connect(grip_press)
@@ -943,8 +957,7 @@ func _ready():
  pause_overlay.setup(func():_toggle_pause(),func():
   get_tree().paused=false
   get_tree().reload_current_scene(),func():
-  get_tree().paused=false
-  Engine.set_meta("revamp_start","home");get_tree().change_scene_to_file("res://revamp/main.tscn"))
+  leave_arena("home" if modes.drill=="" else "training"))
  overlay.add_child(pause_overlay)
  draw_game(Vector2.ZERO)
 
@@ -1018,7 +1031,7 @@ func place_grip():
  hand_mark[1-hand_pick].global_position=front.lerp(horn,horn_weight)+hand_ik.shift+Vector3.UP*.095*sin(PI*horn_weight)
 
 func horn_open()->bool:
- return caught and not horn_tried and brain.ev_kind!="" and brain.ev_t>=HORN_WINDOW.x and brain.ev_t<HORN_WINDOW.y and taps>=taps_per_move and brain.lean_ok>=.18
+ return caught and not horn_tried and brain.ev_kind!="" and brain.ev_t>=horn_window.x and brain.ev_t<horn_window.y and taps>=taps_per_move and brain.lean_ok>=.18
 
 func horn_tick(dt:float,move:Vector2,pressed:bool):
  horn_left=maxf(0,horn_left-dt)
@@ -1047,8 +1060,8 @@ func skin_fix():
  # Stylised animated-film reskin (docs/ART_BIBLE.md, docs/RIG_AUDIT.md):
  # procedural vertex-colour repaint + wrap/rim shader, garland/bandana.
  # Rig, Bull Engine and blend shapes untouched.
- CharacterSkin.apply_bull(bull)
- CharacterSkin.apply_player(veeran)
+ Wardrobe.dress_bull(bull,GameState.assigned_bull())
+ Wardrobe.dress_player(veeran,[] if modes!=null and modes.owner_mode() else GameState.career.get("player_worn",[]))
 
 func dust_node(amount:int,life:float,size:float,vel:Vector2,alpha:float,one_shot:bool=false,tint:Color=Color(.93,.66,.38)):
  var d=GPUParticles3D.new()
@@ -1180,10 +1193,14 @@ func _toggle_pause():
 func _input(event):
  if pause_overlay and pause_overlay.visible:return
  if event is InputEventKey and event.pressed and not event.echo:
-  if event.keycode==KEY_SPACE:
-   ready_to_start=false
-   grip_press()
-  if event.keycode==KEY_E:dodge_buf=.15
+  if modes.owner_mode():
+   ready_to_start=false if event.keycode==KEY_SPACE else ready_to_start
+   modes.owner_key(event.keycode)
+  else:
+   if event.keycode==KEY_SPACE:
+    ready_to_start=false
+    grip_press()
+   if event.keycode==KEY_E:dodge_buf=.15
   if event.keycode==KEY_R and not result_shown: get_tree().reload_current_scene()
   if event.keycode==KEY_P or event.keycode==KEY_ESCAPE:_toggle_pause()
 
@@ -1206,6 +1223,7 @@ func _physics_body(dt):
  if round_done():
   over_t+=dt
   if over_t>1.5 and not result_shown:show_result()
+  if not is_inside_tree():return
   if brain!=null and brain.st=="escape":brain.tick(dt,p,true);b=brain.b
   draw_game(Vector2.ZERO)
   return
@@ -1215,14 +1233,21 @@ func _physics_body(dt):
  var grip=Input.is_key_pressed(KEY_SPACE) or touch.grip
  dodge_buf=maxf(0.0,dodge_buf-dt)
  var dodge_edge=touch.take_dash() or dodge_buf>0
+ if modes.owner_mode():
+  # The AI plays Veeran. The person at the keys helps the bull (bout_modes.gd).
+  var ai_in=modes.pilot(dt)
+  move=ai_in.move
+  grip=ai_in.grip
+  dodge_edge=ai_in.dodge
  horn_tick(dt,move,dodge_edge)
  if caught:dodge_buf=0
- var dash_pressed=dodge_edge or Input.is_key_pressed(KEY_E)
+ var dash_pressed=dodge_edge or (Input.is_key_pressed(KEY_E) and not modes.owner_mode())
  var sprint=Input.is_key_pressed(KEY_SHIFT) or touch.sprint
+ if modes.owner_mode():sprint=brain!=null and brain.st in ["escape","recover","brake"]
  sneaking=Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL) or touch.sneak or (touch.move.length()>0 and touch.move.length()<.44 and not sprint)
 
  if ready_to_start:
-  if grip or move.length()>0:
+  if grip or move.length()>0 or Input.is_key_pressed(KEY_SPACE):
    ready_to_start=false
   else:
    draw_game(move)
@@ -1244,7 +1269,7 @@ func _physics_body(dt):
  if dash_pressed and cooldown<=0 and dash<=0 and not caught and fall_t<=0 and getup_t<=0:
   dash=DODGE_T
   dodges_performed+=1
-  cooldown=DODGE_T+DODGE_CD
+  cooldown=DODGE_T+dodge_cd
   dodge_buf=0.0
   # Direction: the stick, else a sidestep away from the bull's line, else straight ahead.
   if move.length()>.1:dodge_dir=move.normalized()
@@ -1264,7 +1289,7 @@ func _physics_body(dt):
  if down or dash>0:
   cut_t=0
   if down:catch_buffer=0
- elif not caught and (catch_buffer>0 or (grip and brain.st=="charge")) and cut_t<=0 and cooldown<=0 and not brain.catchable(p) and brain.st not in ["emerge","brake","calm"] and b.distance_to(p)<=BullBrain.GRAB_RADIUS:
+ elif not caught and modes.drill not in ["sprint","care"] and (catch_buffer>0 or (grip and brain.st=="charge")) and cut_t<=0 and cooldown<=0 and not brain.catchable(p) and brain.st not in ["emerge","brake","calm"] and b.distance_to(p)<=BullBrain.GRAB_RADIUS:
   # Cut across the charge line. A stick direction chooses either shoulder.
   var normal=brain.hv().orthogonal()
   var choice=move.dot(normal)
@@ -1294,7 +1319,7 @@ func _physics_body(dt):
    var k=clampf(1.0-el/DODGE_T,0,1)
    vel=dodge_dir*DODGE_V*(.15+.85*k*k)
   else:
-   var tv=move*(SNEAK_V if sneaking else (SPRINT_V if sprint else RUN_V))
+   var tv=move*(SNEAK_V if sneaking else (SPRINT_V if sprint else RUN_V)*run_mult)
    var rate=ACC if tv.length()>.1 else DEC
    if recovering_step:
     rate=315.0
@@ -1314,7 +1339,9 @@ func _physics_body(dt):
  # The bull reads the player's action through its reaction delay (bull_tactics.gd).
  brain.player_action=BullMoveset.classify(brain,p,move,vel,dash>0,dodge_dir,grip and not caught,caught)
  var pt=BullPerf.t0()
- brain.tick(dt,p,down,noise_r,move)
+ if modes.leads():modes.lead_bull(dt,p)
+ else:brain.tick(dt,p,down,noise_r,move)
+ modes.after_tick(dt)
  BullPerf.add("brain.tick",pt)
  if ai_debug.visible:
   ai_debug.note_action(brain.player_action)
@@ -1332,7 +1359,7 @@ func _physics_body(dt):
   # Resolve the final beat before awarding a win. The player can re-hold
   # after the last upstroke without dropping between events.
   if taps<taps_per_move:
-   stamina-=missed_tap_drain
+   stamina-=missed_tap_drain*grip_mult
    shake=.07
   taps=0
   grip_grace=.32
@@ -1345,7 +1372,7 @@ func _physics_body(dt):
    kick(puff,bull.position+Vector3(0,.15,0))
    power.release(bull.position)
   elif ev=="grip_fail":
-   stamina-=FAIL_DRAIN
+   stamina-=FAIL_DRAIN*grip_mult
    shake=.07
   elif ev=="counter_ok":kick(puff,bull.position+Vector3(0,.2,0))
   else:move_fx(ev)
@@ -1369,7 +1396,7 @@ func _physics_body(dt):
     moves_survived_total+=brain.survived-prev_brain_survived
     prev_brain_survived=brain.survived
    grip_slip=move_toward(grip_slip,imbalance,dt*(1.25 if imbalance>grip_slip else .65))
-   stamina-=(GRIP_DRAIN+.034*grip_slip)*dt
+   stamina-=(GRIP_DRAIN+.034*grip_slip)*grip_mult*dt
    if brain.survived>=HOLD_EVENTS and stamina>0:
     caught=false
     p=b+Vector2(-hvp.y,hvp.x)*side_lock*40
@@ -1417,7 +1444,7 @@ func _physics_body(dt):
  else:
   prev_brain_survived=0
   in_zone=brain.catchable(p) and not down
-  if (grip or catch_buffer>0) and in_zone and dash<.12:
+  if (grip or catch_buffer>0) and in_zone and dash<.12 and modes.drill not in ["sprint","care"]:
    recovering_step=false
    caught=true
    horn_tried=false
@@ -1504,6 +1531,12 @@ var brushed=false
 var imbalance=0.0
 var grip_slip=0.0
 var practice_mode=false
+var modes:BoutModes
+var run_mult=1.0
+var grip_mult=1.0
+var dodge_cd=DODGE_CD
+var horn_window=HORN_WINDOW
+var rise_time=.7
 var startup_delay=-1.0
 
 func begin_emerge():
@@ -1524,6 +1557,10 @@ func show_result():
   score=0
   return
  result_shown=true
+ if modes.drill!="":
+  Career.finish_drill(modes.drill,modes.amount)
+  leave_arena("training")
+  return
  var won=score>=1
  var defeat_reason=""
  if won:
@@ -1536,12 +1573,16 @@ func show_result():
   defeat_reason="Lost grip on the hump and the bull broke away."
  else:
   defeat_reason="Bull escaped without charging." if passes==0 else "Bull escaped after %d charges without a catch." % passes
- var rw=GameState.last_reward
+ if modes.owner_mode():
+  # The player owns the bull: an escape is his win.
+  won=outcome=="escaped"
+  defeat_reason=("No one laid a hand on %s." if grips==0 else "%s broke free and reached the open side.") if won else "The catcher held %s through every move."
+  defeat_reason=defeat_reason%active_bull_name
  if not result_recorded:
   result_recorded=true
   # Fold what the bull learned in this bout into its persistent profile before the save.
   if brain!=null:BullProfile.store(GameState.assigned_bull(),brain,outcome)
-  rw=GameState.record_match_result({
+  Career.finish_bout({
    "won":won,
    "reason":defeat_reason,
    "grips":grips,
@@ -1562,9 +1603,14 @@ func show_result():
   if audio:
    if won and audio.has_method("play_victory"):audio.play_victory()
    elif not won and audio.has_method("play_defeat"):audio.play_defeat()
- var res=MatchResultOverlay.new()
- res.setup(rw,func():Engine.set_meta("revamp_start","victory");get_tree().change_scene_to_file("res://revamp/main.tscn"),func():Engine.set_meta("revamp_start","home");get_tree().change_scene_to_file("res://revamp/main.tscn"))
- overlay.add_child(res)
+ leave_arena("victory")
+
+func leave_arena(screen:String):
+ if screen!="training" and pause_overlay.visible:pause_overlay.visible=false
+ get_tree().paused=false
+ ArenaPractice.drill=""
+ Engine.set_meta("revamp_start",screen)
+ if get_tree().current_scene==self:get_tree().change_scene_to_file("res://revamp/main.tscn")
 
 func world(pos):
  return Vector3((pos.x-420)*.02,0,(pos.y-245)*.02)
@@ -1715,7 +1761,9 @@ func draw_game(move):
   if fall_t>1.0 and launch_t<=0 and vel.length()>10:aim=-vel.normalized()
   action="fall"
   if launch_t>0 or not thrown:aim=Vector2(-hvw.x,-hvw.z)
-  if fall_t<=0:getup_t=.7
+  if fall_t<=0:
+   getup_t=rise_time
+   man_tree.set("parameters/getup/speed/scale",2.4*.7/rise_time)
  elif getup_t>0:
   getup_t-=1.0/120.0
   action="getup"
@@ -1797,16 +1845,16 @@ func draw_game(move):
   cone_mesh.position=bull.position+Vector3(0,.04,0)
   cone_mesh.rotation.y=PI/2-h
   var al=brain.alert
-  cone_mat.albedo_color=Color(VVTheme.IVORY,.16).lerp(Color(VVTheme.RED,.28),clampf(al*1.4-.2,0,1))
+  cone_mat.albedo_color=Color(pal.color("base"),.16).lerp(Color(pal.color("accent"),.28),clampf(al*1.4-.2,0,1))
  alert_lbl.visible=hunting and st in ["stalk","search","display","windup","assess","pivot","counter"] and brain.alert>.12
  if alert_lbl.visible:
   var ap=camera.unproject_position(bull.position+Vector3(0,3.0,0))*Vector2(1280.0/get_viewport().get_visible_rect().size.x,720.0/get_viewport().get_visible_rect().size.y)
   alert_lbl.position=ap-Vector2(40,35)
   alert_lbl.text="!" if brain.alert>=.5 else "?"
-  alert_lbl.add_theme_color_override("font_color",VVTheme.RED if brain.alert>=.5 else VVTheme.GOLD)
+  alert_lbl.add_theme_color_override("font_color",pal.color("accent") if brain.alert>=.5 else pal.color("gold"))
  meter.size=Vector2(1280*clampf(float(brain.survived if brain!=null else 0)/HOLD_EVENTS,0,1),5)
  stam.size=Vector2(1280*clampf(stamina,0,1),9) if caught else Vector2.ZERO
- stam.color=Color(GOLD).lerp(Color(RED),1.0-clampf(stamina,0,1))
+ stam.color=pal.color("gold").lerp(pal.color("accent"),1.0-clampf(stamina,0,1))
  prompt.visible=false
  # Fade unavailable controls during flight, retaining multi-touch ownership.
  touch.modulate.a=move_toward(touch.modulate.a,0.0 if launch_t>0 else 1.0,.08)
@@ -1815,7 +1863,7 @@ func draw_game(move):
  touch.horn_mode=caught
  touch.dodge_ready=horn_open() if caught else cooldown<=0
  touch.queue_redraw()
- hud.text="● LIVE   %s  •  %s    |    HOLD THE BULL    |    %02d:%02d" % [active_event_title,active_bull_name,int(match_time)/60,int(match_time)%60]
+ hud.text="● LIVE   %s  •  %s    |    %s    |    %02d:%02d" % [active_event_title,active_bull_name,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),int(match_time)/60,int(match_time)%60]
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
@@ -1831,12 +1879,14 @@ func draw_game(move):
   hint="Missed horn   •   −12 grip   •   Keep holding"
  elif horn_open():
   hint="HORN NOW!   "+("Tap HORN" if touch.visible else "Press E")+"   •   Keep leaning "+lean_word(brain.threat_vec)
- elif touch.tapping and not horn_tried and brain.ev_t<HORN_WINDOW.x:
-  hint+="   •   HORN in %.1f" % (HORN_WINDOW.x-brain.ev_t)
+ elif touch.tapping and not horn_tried and brain.ev_t<horn_window.x:
+  hint+="   •   HORN in %.1f" % (horn_window.x-brain.ev_t)
  if fall_t>0:hint="Knocked down!" if not thrown else "Thrown!"
  if round_done():hint="VAAGAI!    Bull held" if outcome=="won" else "The bull escaped"
- if ready_to_start:hint="SPACE   Start round" if not touch.visible else "Touch a control to start"
- cue.text=hint if touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+ if ready_to_start:hint=("SPACE   Open the gate" if modes.drill=="" else "SPACE   Start the drill") if not touch.visible else "Touch a control to start"
+ var special=modes.hint() if modes.special() and not ready_to_start else ""
+ if special!="":hint=special
+ cue.text=hint if special!="" or touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
 
 func lean_word(v:Vector2)->String:
  v=BroadcastCam.world_to_screen(v)
@@ -1924,21 +1974,21 @@ func make_broadcast_ui():
  flash.color=Color(1,.7,.25,0)
  overlay.add_child(flash)
  banner_bar=ColorRect.new()
- banner_bar.color=Color(VVTheme.DEEP,.86)
+ banner_bar.color=Color(pal.color("ink"),.86)
  banner_bar.size=Vector2(470,84)
  banner_bar.position=Vector2(0,566)
  banner_bar.modulate.a=0.0
  banner_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
  overlay.add_child(banner_bar)
  var strip=ColorRect.new()
- strip.color=Color(GOLD)
+ strip.color=pal.color("gold")
  strip.size=Vector2(9,84)
  banner_bar.add_child(strip)
  banner_lbl=Label.new()
  banner_lbl.position=Vector2(24,4)
  banner_lbl.size=Vector2(440,76)
  banner_lbl.add_theme_font_size_override("font_size",25)
- banner_lbl.add_theme_color_override("font_color",Color(GOLD))
+ banner_lbl.add_theme_color_override("font_color",pal.color("gold"))
  banner_bar.add_child(banner_lbl)
 func announce(title:String,detail:String):
  banner_lbl.text=title+"\n"+detail

@@ -1,109 +1,92 @@
 extends RevampScreen
-## Home hub (Vi concept, 21 Dec 2026): Veeran level/stars/XP/coins top,
-## bull card left, bull+player hero centre in sunrise arena (key art),
-## bottom menu Train / Arena / Sandai Market / Profile, daily quest card.
-## Returning players land here from splash; no Choose Calf here (one-time
-## first-login cutscene only).
-
-const Journey = preload("res://revamp/data/journey_state.gd")
+## Home: level, XP, stars and coins, the selected bull, energy, daily quest and the four main places.
 
 func _init() -> void:
-	northstar = "03-home"
-	use_key_art = true
-	northstar_dim = 0.10
+	shot = "home"
 
 func build_screen() -> void:
-	var profile := RevampData.player_profile()
-	var calf: Dictionary = params.get("calf", {})
-	if calf.is_empty():
-		calf = Journey.chosen_calf()
-	if calf.is_empty():
-		calf = RevampData.calves(1)[0]
-	content.add_theme_constant_override("separation", 12)
-	content.add_child(_top_bar(profile))
-	var middle := HBoxContainer.new()
-	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	middle.add_theme_constant_override("separation", 16)
-	middle.add_child(_bull_card(calf))
-	var hero_space := Control.new()
-	hero_space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	middle.add_child(hero_space)  # hero bull+player from key art shows centre
-	content.add_child(middle)
-	content.add_child(_bottom_bar(calf))
+	var g := gs()
+	var b: Dictionary = g.bull()
+	var top := RevampUI.row(14)
+	content.add_child(top)
+	var me := RevampUI.glass_card()
+	me.custom_minimum_size.x = 400
+	me.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var mv := RevampUI.column(4)
+	var r1 := RevampUI.row(12)
+	r1.add_child(RevampUI.line(str(g.profile.get("name", "Veeran")).to_upper(), 26, "crimson", true))
+	r1.add_child(RevampUI.chip(RevampUI.t("LEVEL %d") % g.level(), "warm"))
+	r1.add_child(RevampUI.icon_line("star", str(g.career.stars), 22, "text", true, "gold"))
+	mv.add_child(r1)
+	mv.add_child(RevampUI.stat_bar("XP", g.xp_in_level(), "", "text", g.config.xp_per_level, "%d / %d" % [g.xp_in_level(), g.config.xp_per_level]))
+	me.add_child(mv)
+	top.add_child(me)
+	top.add_child(RevampUI.fill())
+	top.add_child(purse())
+	var gear_b := RevampUI.icon_button("gear", 64)
+	gear_b.tooltip_text = "Settings"
+	gear_b.pressed.connect(func() -> void: nav("settings"))
+	top.add_child(gear_b)
 
-func _top_bar(profile: Dictionary) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	var player := RevampUI.glass_card()
-	player.custom_minimum_size = Vector2(420, 0)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 2)
-	pv.add_child(RevampUI.label("👑 %s   LVL %d   %s" % [str(profile.name).to_upper(), profile.level, "★".repeat(maxi(int(profile.stars), 1))], 28, "crimson", true))
-	pv.add_child(RevampUI.stat_bar("XP %d / %d" % [profile.xp, profile.xp_next], int(100.0 * float(profile.xp) / float(maxi(int(profile.xp_next), 1)))))
-	player.add_child(pv)
-	row.add_child(player)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-	var coins := RevampUI.glass_card()
-	coins.add_child(RevampUI.label("🪙 %d    💎 %d" % [profile.coins, profile.gems], 26, "crimson", true))
-	row.add_child(coins)
-	var settings := RevampUI.button("⚙", false, 64)
-	settings.custom_minimum_size = Vector2(72, 64)
-	settings.size_flags_horizontal = Control.SIZE_SHRINK_END
-	settings.pressed.connect(func() -> void: nav("settings"))
-	row.add_child(settings)
-	return row
+	var mid := RevampUI.row(0)
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(mid)
+	var bc := RevampUI.glass_card()
+	bc.custom_minimum_size.x = 330
+	bc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var bv := RevampUI.column(8)
+	bv.add_child(RevampUI.line(b.name, 34, "crimson", true))
+	var chips := RevampUI.row(8)
+	chips.add_child(RevampUI.chip(b.temperament, "crimson"))
+	chips.add_child(RevampUI.chip(RevampUI.t("LEVEL %d") % BullData.bull_level(b), "card_alt"))
+	bv.add_child(chips)
+	bv.add_child(RevampUI.bull_stats(b))
+	bv.add_child(RevampUI.stat_bar("Food", b.hunger, "feed"))
+	bv.add_child(RevampUI.stat_bar("Health", b.health, "bond"))
+	var more := RevampUI.button("Bull Details", false, 46, "next")
+	more.pressed.connect(func() -> void: nav("bull_profile"))
+	bv.add_child(more)
+	bc.add_child(bv)
+	mid.add_child(bc)
+	mid.add_child(RevampUI.fill())
+	var right := RevampUI.column(12)
+	right.custom_minimum_size.x = 310
+	mid.add_child(right)
+	right.add_child(_quest_card())
+	right.add_child(_day_card())
 
-func _bull_card(calf: Dictionary) -> PanelContainer:
-	var card := RevampUI.glass_card()
-	card.custom_minimum_size = Vector2(350, 0)
-	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	var name_l := RevampUI.label(str(calf.name).to_upper(), 40, "crimson", true)
-	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(name_l)
-	var chip_row := HBoxContainer.new()
-	chip_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	chip_row.add_child(RevampUI.chip("🔥 TEMPERAMENT: %s" % str(calf.temperament).to_upper(), "crimson"))
-	v.add_child(chip_row)
-	v.add_child(RevampUI.stat_bar("❤ Stamina", int(calf.stamina)))
-	v.add_child(RevampUI.stat_bar("💨 Speed", int(calf.speed)))
-	v.add_child(RevampUI.stat_bar("🐂 Strength", int(calf.strength)))
-	var breed := RevampUI.label("%s · AGE %d · SEED %d" % [str(calf.get("breed", "Kangayam Bull")).to_upper(), int(calf.get("age", 3)), int(calf.seed)], 18, "muted", true)
-	breed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(breed)
-	var details := RevampUI.button("View Details  ›", false, 48)
-	details.pressed.connect(func() -> void: nav("bull_profile", {"calf": calf}))
-	v.add_child(details)
-	card.add_child(v)
-	return card
+	var menu := RevampUI.row(14)
+	content.add_child(menu)
+	for item in [["Train", "training", "train"], ["Arena", "arena_select", "horns"], ["Sandai Market", "sandai", "market"], ["Profile", "profile", "person"]]:
+		var btn: Button = primary(item[0], 78, item[2]) if item[1] == "arena_select" else RevampUI.button(item[0], false, 78, item[2])
+		btn.pressed.connect(func() -> void: nav(item[1]))
+		menu.add_child(btn)
 
-func _bottom_bar(calf: Dictionary) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	var menu := [
-		["🏋\nTRAIN\nLevel Up", "training", {"calf": calf}, true],
-		["⚔\nARENA\nJallikattu Live", "arena_select", {"mode": "owner", "calf": calf}, false],
-		["🏺\nSANDAI MARKET\nBuy & Sell", "sandai", {"calf": calf}, false],
-		["👤\nPROFILE\nVeeran", "profile", {"calf": calf}, false],
-	]
-	for item in menu:
-		var b := RevampUI.button(item[0], item[3], 84)
-		b.custom_minimum_size = Vector2(190, 84)
-		var target: String = item[1]
-		var p: Dictionary = item[2]
-		b.pressed.connect(func() -> void: nav(target, p))
-		row.add_child(b)
-	var quest := RevampData.daily_quest()
-	var qcard := RevampUI.glass_card()
-	qcard.custom_minimum_size = Vector2(260, 84)
-	var qv := VBoxContainer.new()
-	qv.add_theme_constant_override("separation", 4)
-	qv.add_child(RevampUI.label("📜 DAILY QUEST", 20, "crimson", true))
-	qv.add_child(RevampUI.label("%s  ·  🪙 x%d" % [quest.title, quest.reward], 19, "text"))
-	qv.add_child(RevampUI.stat_bar("%d / %d" % [quest.progress, quest.goal], int(100.0 * float(quest.progress) / float(maxi(int(quest.goal), 1)))))
-	qcard.add_child(qv)
-	row.add_child(qcard)
-	return row
+func _quest_card() -> PanelContainer:
+	var q := Career.quest()
+	var c := RevampUI.glass_card()
+	var v := RevampUI.column(6)
+	v.add_child(RevampUI.icon_line("scroll", "Daily Quest", 20, "crimson", true))
+	v.add_child(RevampUI.label(q.title, 19))
+	v.add_child(RevampUI.stat_bar("Done" if q.done else "Progress", q.progress, "", "text", q.goal, "%d / %d" % [q.progress, q.goal]))
+	v.add_child(RevampUI.coins(q.reward, 19, "+"))
+	c.add_child(v)
+	return c
+
+func _day_card() -> PanelContainer:
+	var g := gs()
+	var c := RevampUI.glass_card()
+	var v := RevampUI.column(6)
+	v.add_child(RevampUI.icon_line("sun", RevampUI.t("Day %d") % g.day, 20, "crimson", true))
+	v.add_child(RevampUI.stat_bar("Training energy", g.train_points, "", "text", g.config.daily_train_points, "%d / %d" % [g.train_points, g.config.daily_train_points]))
+	if not g.notifications.is_empty():
+		v.add_child(RevampUI.label(str(g.notifications[0].text), 16, "muted"))
+	var rest := RevampUI.button("Rest until Tomorrow", false, 48)
+	rest.pressed.connect(func() -> void:
+		g.next_day()
+		refresh()
+		toast(RevampUI.t("Day %d. Energy is full. New bulls are in the market.") % g.day))
+	v.add_child(rest)
+	c.add_child(v)
+	return c

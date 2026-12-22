@@ -25,22 +25,30 @@ func run_all() -> void:
 	await process_frame
 	check("starts on splash", router.current_screen_name() == "splash", router.current_screen_name())
 	check("default palette Sunrise Crimson", root.get_node("RevampTheme").tokens.theme_name == "Sunrise Crimson")
-	var Journey = load("res://revamp/data/journey_state.gd")
-	Journey.reset_for_dev()
-	check("first run before choosing", Journey.is_first_run())
-	Journey.choose_calf(RevampData.calves(2)[1])
-	check("returning after choosing", not Journey.is_first_run())
-	check("chosen calf persisted in memory", int(Journey.chosen_calf().seed) == int(RevampData.calves(2)[1].seed))
-	Journey.reset_for_dev()
-	check("dev reset restores first run", Journey.is_first_run())
-	for screen_name in ["home", "choose_calf", "bull_profile", "training", "arena_select", "sandai", "profile", "settings", "gameplay", "victory", "pause"]:
-		router.show_screen(screen_name, {"calf": RevampData.calves(1)[0], "mode": "owner"})
+	var gs := root.get_node("GameState")
+	gs.reset_progress_to_fresh()
+	check("fresh career is a first run", Career.is_first_run())
+	router.show_screen("home")
+	await process_frame
+	check("no home before a calf is chosen", router.current_screen_name() == "choose_calf")
+	var pair := Career.calf_pair()
+	check("two calves, never alike", pair.size() == 2 and pair[0].name != pair[1].name and pair[0].coat != pair[1].coat)
+	check("restart cannot reroll the calves", Career.calf_pair()[0].name == pair[0].name)
+	Career.choose_calf(pair[1])
+	check("chosen calf is the only bull", gs.bulls.size() == 1 and gs.bull().name == pair[1].name and not Career.is_first_run())
+	Career.enter(0, "owner")
+	Career.finish_bout({"won": true, "reason": "Test", "grips": 0, "event_id": gs.active_event_id})
+	check("bout moves the run on", int(Career.run().bout) == 2)
+	for screen_name in ["home", "bull_profile", "training", "arena_select", "sandai", "profile", "settings", "how_to_play", "gameplay", "victory"]:
+		router.show_screen(screen_name)
 		await process_frame
 		await process_frame
-		check("screen loads: " + screen_name, router.current_screen_name() == screen_name and router.get_child_count() > 0)
+		check("screen loads: " + screen_name, router.current_screen_name() == screen_name and router.current_screen().content.get_child_count() > 0)
+		var tall: float = router.current_screen().content.get_combined_minimum_size().y + 48.0
+		check("screen fits 720: " + screen_name, tall <= 720.5, str(tall))
 	router.go_back()
 	await process_frame
-	check("back navigation", router.current_screen_name() == "victory", router.current_screen_name())
+	check("back navigation", router.current_screen_name() == "gameplay", router.current_screen_name())
 	root.get_node("RevampTheme").toggle_theme()
 	await process_frame
 	await process_frame
@@ -51,7 +59,9 @@ func run_all() -> void:
 	root.get_node("RevampTheme").toggle_theme()
 	await process_frame
 	check("palette switch back to Sunrise Crimson", root.get_node("RevampTheme").tokens.theme_name == "Sunrise Crimson")
-	check("seeded calves deterministic", RevampData.calves(3)[0].seed == RevampData.calves(3)[0].seed)
+	for path in DirAccess.get_files_at("res://revamp/screens"):
+		if path.ends_with(".gd") and path != "pause_screen.gd":
+			check("no dummy data in " + path, not FileAccess.get_file_as_string("res://revamp/screens/" + path).contains("RevampData"))
 	# Navigation audit: no revamp/arena code may route to old screens/home.
 	for path in ["res://revamp/screens/router.gd", "res://arena.gd"]:
 		var src := FileAccess.get_file_as_string(path)

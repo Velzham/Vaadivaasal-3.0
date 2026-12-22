@@ -20,6 +20,5 @@ func _process(_dt: float) -> bool:
 		check("defensive clip " + c, anims.has(c))
 	check("arena loads fresh clips", FileAccess.get_file_as_string("res://arena.gd").contains("kangayam_bull_fresh.glb"))
 	print("fresh_bull: ", "ALL PASS" if fails.is_empty() else str(fails.size()) + " FAIL")
-	OS.exit_code = 0 if fails.is_empty() else 1
-	quit()
+	quit(0 if fails.is_empty() else 1)
 	return true

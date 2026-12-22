@@ -1,6 +1,6 @@
 class_name PauseMenuOverlay
 extends Control
-## Arena Pause Menu overlay (Screen L): Resume, Controls, Settings (inline), Restart (confirm), Return Home (confirm).
+## Arena pause: resume, controls, settings, restart and leave. Palette tokens only.
 
 var on_resume: Callable
 var on_restart: Callable
@@ -13,142 +13,120 @@ func setup(resume_cb: Callable, restart_cb: Callable, home_cb: Callable):
 	on_home = home_cb
 
 func _ready():
-	theme = VVTheme.shared()
+	theme = RevampTheme.build_theme()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rebuild()
 
+func _drill() -> bool:
+	return ArenaPractice.drill != ""
+
 func _input(ev: InputEvent):
 	if not visible:
 		return
-	if ev is InputEventKey and ev.pressed and not ev.echo:
-		if ev.keycode in [KEY_ESCAPE, KEY_P]:
-			get_viewport().set_input_as_handled()
-			if _subview != "main":
-				_subview = "main"
-				_rebuild()
-			else:
-				on_resume.call()
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode in [KEY_ESCAPE, KEY_P]:
+		get_viewport().set_input_as_handled()
+		if _subview != "main":
+			_open("main")
+		else:
+			on_resume.call()
+
+func _open(view: String):
+	_subview = view
+	_rebuild()
 
 func _rebuild():
 	for c in get_children():
 		c.queue_free()
-
 	var dim := ColorRect.new()
-	dim.color = Color(0.03, 0.09, 0.08, 0.80)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(RevampTheme.color("ink"), 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-
-	var card := VVUI.panel("CardPanel")
-	card.custom_minimum_size = Vector2(560 if _subview == "main" else 740, 420)
+	var card := RevampUI.glass_card(0.97)
+	card.custom_minimum_size = Vector2(460 if _subview == "main" else 720, 0)
 	center.add_child(card)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	var v := RevampUI.column(12)
 	card.add_child(v)
-
 	match _subview:
-		"main": _build_main(v)
-		"controls": _build_controls(v)
-		"settings": _build_settings(v)
-		"confirm_restart": _build_confirm(v, "Restart Match?", "Restart this bout from the Vaadivaasal gate? Current round progress is discarded.", "Restart", true, func(): on_restart.call())
-		"confirm_home": _build_confirm(v, "Return Home?", "Leave the arena and return to Home? No rewards will be earned for this incomplete bout.", "Return Home", true, func(): on_home.call())
+		"main": _main(v)
+		"controls": _controls(v)
+		"settings": _settings(v)
+		"confirm_restart": _confirm(v, "Start again?", "This attempt is lost. The bout begins again at the gate.", "Restart", on_restart)
+		"confirm_home": _confirm(v, "Leave the arena?", "This attempt does not count. A tournament waits for you at the same bout.", "Leave", on_home)
 
-func _build_main(v: VBoxContainer):
-	v.add_child(VVUI.label(TranslationServer.translate("PAUSE_TITLE"), 36, VVTheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	var res_btn := VVUI.button(TranslationServer.translate("BTN_RESUME"), func(): on_resume.call(), "AccentButton", Vector2(0, 54))
-	v.add_child(res_btn)
-	v.add_child(VVUI.button(TranslationServer.translate("BTN_CONTROLS"), func():
-		_subview = "controls"; _rebuild(), "", Vector2(0, 48)))
-	v.add_child(VVUI.button(TranslationServer.translate("BTN_SETTINGS"), func():
-		_subview = "settings"; _rebuild(), "", Vector2(0, 48)))
-	v.add_child(VVUI.button(TranslationServer.translate("BTN_RESTART"), func():
-		_subview = "confirm_restart"; _rebuild(), "", Vector2(0, 48)))
-	v.add_child(VVUI.button(TranslationServer.translate("BTN_RETURN_HOME"), func():
-		_subview = "confirm_home"; _rebuild(), "DangerButton", Vector2(0, 48)))
-	res_btn.call_deferred("grab_focus")
+func _title(v: VBoxContainer, text: String):
+	var l := RevampUI.line(text, 34, "crimson", true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	v.add_child(RevampUI.zari_strip())
 
-func _build_controls(v: VBoxContainer):
-	v.add_child(VVUI.label("ARENA CONTROLS & TIPS", 28, VVTheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 20)
-	grid.add_theme_constant_override("v_separation", 8)
-	v.add_child(grid)
-	for row in [
-		["WASD / Arrows", "Move Veeran & Lean into resistance cues"],
-		["SHIFT", "Sprint (loud; alerts the bull quickly)"],
-		["C / CTRL", "Sneak quietly behind the bull's sight cone"],
-		["E", "Dodge roll away from charges  /  Press during HORN NOW"],
-		["SPACE", "Hold to catch the hump  /  Tap 2× during resistance moves"],
-		["P  /  ESC", "Pause / Resume match"],
-		["R", "Quick restart round"],
-		["Touch Controls", "Coming later (desktop keyboard & mouse active)"]
-	]:
-		grid.add_child(VVUI.label(row[0], 18, VVTheme.GOLD))
-		grid.add_child(VVUI.label(row[1], 18, VVTheme.IVORY, HORIZONTAL_ALIGNMENT_LEFT, true))
-	var back_btn := VVUI.button(TranslationServer.translate("BTN_BACK"), func(): _subview = "main"; _rebuild(), "AccentButton", Vector2(180, 48))
-	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(back_btn)
-	back_btn.call_deferred("grab_focus")
-
-func _build_settings(v: VBoxContainer):
-	var gs = get_node_or_null("/root/GameState")
-	v.add_child(VVUI.label(TranslationServer.translate("SETTINGS_TITLE"), 28, VVTheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	if gs:
-		v.add_child(_slider_row("Music Volume", float(gs.settings.get("music_volume", 0.65)), 0.0, 1.0, func(val: float): gs.update_setting("music_volume", val)))
-		v.add_child(_slider_row("SFX Volume", float(gs.settings.get("sfx_volume", 0.85)), 0.0, 1.0, func(val: float): gs.update_setting("sfx_volume", val)))
-		v.add_child(_slider_row("Camera Shake", float(gs.settings.get("camera_shake", 1.0)), 0.0, 1.5, func(val: float): gs.update_setting("camera_shake", val)))
-		var rf_chk := CheckButton.new()
-		rf_chk.text = "Reduced Arena Screen Flash"
-		rf_chk.button_pressed = bool(gs.settings.get("reduced_flash", false))
-		rf_chk.toggled.connect(func(on: bool): gs.update_setting("reduced_flash", on))
-		v.add_child(rf_chk)
-		var lang_btn := VVUI.button("Language: " + ("English" if str(gs.settings.get("language", "en")) == "en" else "தமிழ்"), func():
-			var nl := "ta" if str(gs.settings.get("language", "en")) == "en" else "en"
-			gs.update_setting("language", nl)
-			_rebuild(), "", Vector2(0, 44))
-		v.add_child(lang_btn)
-	var back_btn := VVUI.button(TranslationServer.translate("BTN_BACK"), func(): _subview = "main"; _rebuild(), "AccentButton", Vector2(180, 48))
-	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(back_btn)
-	back_btn.call_deferred("grab_focus")
-
-func _slider_row(title_txt: String, cur: float, min_v: float, max_v: float, cb: Callable) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
-	var l := VVUI.label(title_txt, 19, VVTheme.IVORY)
-	l.custom_minimum_size = Vector2(200, 0)
-	h.add_child(l)
-	var sl := HSlider.new()
-	sl.min_value = min_v
-	sl.max_value = max_v
-	sl.step = 0.05
-	sl.value = cur
-	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var pct := VVUI.label("%d%%" % int(round(cur * 100.0)), 18, VVTheme.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	pct.custom_minimum_size = Vector2(65, 0)
-	sl.value_changed.connect(func(nv: float):
-		pct.text = "%d%%" % int(round(nv * 100.0))
-		cb.call(nv))
-	h.add_child(sl)
-	h.add_child(pct)
-	return h
-
-func _build_confirm(v: VBoxContainer, title_txt: String, body_txt: String, ok_txt: String, danger: bool, cb: Callable):
-	v.add_child(VVUI.label(title_txt, 28, VVTheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	var b := VVUI.label(body_txt, 20, VVTheme.IVORY, HORIZONTAL_ALIGNMENT_CENTER, true)
-	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+func _add(v: Control, text: String, cb: Callable, main: bool = false, icon_id: String = "") -> Button:
+	var b := RevampUI.button(text, main, 56, icon_id)
+	b.pressed.connect(cb)
 	v.add_child(b)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	v.add_child(row)
-	row.add_child(VVUI.button(TranslationServer.translate("BTN_CANCEL"), func(): _subview = "main"; _rebuild(), "SubtleButton", Vector2(180, 48)))
-	var ok_b := VVUI.button(ok_txt, cb, "DangerButton" if danger else "AccentButton", Vector2(180, 48))
-	row.add_child(ok_b)
-	ok_b.call_deferred("grab_focus")
+	if main:
+		b.grab_focus.call_deferred()
+	return b
+
+func _main(v: VBoxContainer):
+	_title(v, "Paused")
+	_add(v, "Resume", func(): on_resume.call(), true, "play")
+	_add(v, "Controls", func(): _open("controls"), false, "help")
+	_add(v, "Settings", func(): _open("settings"), false, "gear")
+	_add(v, "Restart", func(): _open("confirm_restart"), false, "restart")
+	_add(v, "Back to Training" if _drill() else "Home", func(): _open("confirm_home"), false, "train" if _drill() else "home")
+
+func _controls(v: VBoxContainer):
+	_title(v, "Controls")
+	var owner_mode: bool = not _drill() and GameState.match_mode == "owner" and not Career.run().is_empty()
+	for k in RevampGameplayRows.rows(owner_mode):
+		var r := RevampUI.row(14)
+		var chip := RevampUI.chip(k[0], "card_alt")
+		chip.custom_minimum_size.x = 110
+		r.add_child(chip)
+		var l := RevampUI.label(k[1], 20)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(l)
+		v.add_child(r)
+	_add(v, "Back", func(): _open("main"), true, "back")
+
+func _settings(v: VBoxContainer):
+	_title(v, "Settings")
+	for s in [["Sound effects", "sfx_volume", 1.0], ["Camera shake", "camera_shake", 1.5]]:
+		var r := RevampUI.row(14)
+		var l := RevampUI.line(s[0], 20, "text", true)
+		l.custom_minimum_size.x = 180
+		r.add_child(l)
+		var sl := HSlider.new()
+		sl.max_value = s[2]
+		sl.step = 0.05
+		sl.value = float(GameState.settings.get(s[1], 1.0))
+		sl.custom_minimum_size.y = 40
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.value_changed.connect(func(x: float): GameState.update_setting(s[1], x))
+		r.add_child(sl)
+		v.add_child(r)
+	var f := RevampUI.row(14)
+	var fl := RevampUI.line("Arena flashes", 20, "text", true)
+	fl.custom_minimum_size.x = 180
+	f.add_child(fl)
+	var seg := RevampUI.segments([["Full", false], ["Reduced", true]], bool(GameState.settings.get("reduced_flash", false)), func(x):
+		GameState.update_setting("reduced_flash", x)
+		_rebuild())
+	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	f.add_child(seg)
+	v.add_child(f)
+	_add(v, "Back", func(): _open("main"), true, "back")
+
+func _confirm(v: VBoxContainer, title: String, body: String, ok: String, cb: Callable):
+	_title(v, title)
+	var l := RevampUI.label(body, 21)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	var r := RevampUI.row(14)
+	v.add_child(r)
+	_add(r, "Cancel", func(): _open("main"))
+	_add(r, ok, func(): cb.call(), true)

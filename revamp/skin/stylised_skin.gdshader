@@ -48,6 +48,10 @@ uniform vec4 ambient_color : source_color = vec4(0.96, 0.94, 0.88, 1.0);
 uniform float ambient_amount = 0.30;
 uniform float painterly_amount = 0.45;
 uniform float saturation_amount = 1.0;
+// Bull coat (Wardrobe): recolours the hide, keeps painted light and dark. Pale horn
+// and muzzle tones stay as painted.
+uniform vec4 coat_color : source_color = vec4(0.35, 0.23, 0.13, 1.0);
+uniform float coat_amount = 0.0;
 
 void fragment() {
 	vec3 base;
@@ -73,6 +77,12 @@ void fragment() {
 	} else {
 		base = COLOR.rgb * albedo_tint.rgb;
 		rough = COLOR.a;
+	}
+	if (coat_amount > 0.0) {
+		float cl = dot(base, vec3(0.299, 0.587, 0.114));
+		float pale = smoothstep(0.30, 0.55, cl);
+		vec3 coat = coat_color.rgb * (0.55 + 3.4 * cl);
+		base = mix(base, coat, coat_amount * (1.0 - pale));
 	}
 	if (roughness_override >= 0.0) {
 		rough = roughness_override;
