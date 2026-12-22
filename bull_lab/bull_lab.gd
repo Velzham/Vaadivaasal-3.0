@@ -152,7 +152,7 @@ void fragment(){
 	camera.current=true
 
 func _spawn_bull():
-	bull=load("res://Stride03.glb").instantiate()
+	bull=load("res://rigs/bull_rig.glb").instantiate()
 	add_child(bull)
 	CharacterSkin.apply_bull(bull)
 	bull.scale=Vector3.ONE*SCALE

@@ -20,7 +20,7 @@ func check(cond: bool, label: String, detail: String = "") -> void:
 		push_error("FAIL %s%s" % [label, (" — " + detail if detail != "" else "")])
 
 func run_all() -> bool:
-	var bull_scene := load("res://Stride03.glb") as PackedScene
+	var bull_scene := load("res://rigs/bull_rig.glb") as PackedScene
 	var bull := bull_scene.instantiate()
 	bull.scale = Vector3.ONE * 1.49
 	root.add_child(bull)

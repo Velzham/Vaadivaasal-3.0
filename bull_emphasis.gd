@@ -174,6 +174,26 @@ var anchors=[Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 var goals=anchors.duplicate()
 var swinging=[false,false,false,false]
 
+# Rig limit. A hock folds one way only, but some authored clips push it past straight. Mirror the bend: the
+# leg keeps its length. Then swing the leg from the hip so the hoof stays where the clip put it.
+func limit_hock(sk:Skeleton3D,ids:Array,hoof:Vector3):
+	var u=sk.get_bone_global_pose(ids[2]).origin-sk.get_bone_global_pose(ids[1]).origin
+	var cannon=sk.get_bone_global_pose(ids[2])
+	var v=sk.get_bone_global_pose(ids[3]).origin-cannon.origin
+	var over=atan2(u.y*v.z-u.z*v.y,u.y*v.y+u.z*v.z)
+	if over<=0.0:return
+	cannon.basis=Basis(Vector3.RIGHT,-2.0*over)*cannon.basis
+	sk.set_bone_global_pose(ids[2],cannon)
+	var hip=sk.get_bone_global_pose(ids[0])
+	# Set the stifle so the hip to hoof distance matches the target again.
+	var knee=sk.get_bone_global_pose(ids[1])
+	var up=hip.origin-knee.origin
+	var low=sk.get_bone_global_pose(ids[4]).origin-knee.origin
+	var want=acos(clampf((up.length_squared()+low.length_squared()-hip.origin.distance_squared_to(hoof))/(2.0*up.length()*low.length()),-1,1))
+	knee.basis=Basis(Vector3.RIGHT,up.angle_to(low)-want)*knee.basis
+	sk.set_bone_global_pose(ids[1],knee)
+	orient(sk,ids[0],hip,sk.get_bone_global_pose(ids[4]).origin-hip.origin,hoof-hip.origin)
+
 func update_legs(sk:Skeleton3D):
 	if legs.is_empty():build_legs(sk)
 	var dt=minf(get_process_delta_time(),.05)
@@ -202,6 +222,7 @@ func update_legs(sk:Skeleton3D):
 			if shift.length_squared()>.0000001:
 				var hip=sk.get_bone_global_pose(ids[0])
 				orient(sk,ids[0],hip,target-hip.origin,target+shift-hip.origin)
+			limit_hock(sk,ids,target+shift)
 			continue
 		target+=shift
 		if plant_weight>0:

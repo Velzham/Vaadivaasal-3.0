@@ -1242,6 +1242,7 @@ func _head_world()->Vector3:
 
 # ---------------------------------------------------------------- legs
 
+const HOCK_MIN:=0.03   # rad of fold kept in the hock at full push-off
 func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 	var g=_legs[j]
 	var ids=g.ids
@@ -1339,15 +1340,25 @@ func _solve_leg(sk:Skeleton3D,X:Transform3D,j:int):
 		var can=_rot(rad,n,g.kappa0-flex)
 		p3=p2+can*L[2]
 	else:
-		c=clampf(c,absf(a1-L[1])+0.001,a1+L[1]-0.0005)
-		var alpha=acos(clampf((a1*a1+c*c-L[1]*L[1])/(2.0*a1*c),-1,1))
-		var wdir=_rot(d,n,alpha)
-		var u=_rot(wdir,n,eps)
-		p1=top+u*L[0]
-		var wend=top+wdir*a1
-		var tib=((top+d*c)-wend).normalized()
-		p2=p1+tib*L[1]
-		var m=_rot(u,n,delta)
+		# A full push-off can open the hock past straight. Give the linkage more fold until it stays short of
+		# straight. The hoof target does not change.
+		var m:Vector3
+		var reach_c:float=c
+		for pass_i in 5:
+			c=clampf(reach_c,absf(a1-L[1])+0.001,a1+L[1]-0.0005)
+			var alpha=acos(clampf((a1*a1+c*c-L[1]*L[1])/(2.0*a1*c),-1,1))
+			var wdir=_rot(d,n,alpha)
+			var u=_rot(wdir,n,eps)
+			p1=top+u*L[0]
+			var tib=((top+d*c)-(top+wdir*a1)).normalized()
+			p2=p1+tib*L[1]
+			m=_rot(u,n,delta)
+			var over=HOCK_MIN-atan2(n.dot(tib.cross(m)),tib.dot(m))
+			if over<=0.001 or bucking:break
+			delta+=over
+			var w3=Vector2(L[0]+L[2]*cos(delta),L[2]*sin(delta))
+			a1=w3.length()
+			eps=-atan2(w3.y,w3.x)
 		p3=p2+m*L[2]
 	_aim(sk,ids[k],top,p1)
 	_aim(sk,ids[k+1],p1,p2)

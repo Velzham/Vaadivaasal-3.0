@@ -859,7 +859,7 @@ func _ready():
  ease_curve.add_point(Vector2(1,1),2.0,0)
  field()
  make_doors()
- bull=load_scene_guarded("res://Stride03.glb")
+ bull=load_scene_guarded("res://rigs/bull_rig.glb")
  add_child(bull)
  bull.scale=Vector3.ONE*1.49
  var master="Delhi • Rig | Walk 1–48  Idle 61–138"

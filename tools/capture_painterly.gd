@@ -46,7 +46,7 @@ func run_all() -> void:
 	plane.material = gm
 	ground.mesh = plane
 	root.add_child(ground)
-	var bull = load_glb("res://Stride03.glb")
+	var bull = load_glb("res://rigs/bull_rig.glb")
 	root.add_child(bull)
 	CharacterSkin.apply_bull(bull)
 	var veeran = load_glb("res://Veeran.glb")

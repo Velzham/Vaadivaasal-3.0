@@ -169,7 +169,7 @@ void fragment(){
 	add_child(gizmos)
 
 func _spawn_bull() -> void:
-	bull_root = load("res://Stride03.glb").instantiate()
+	bull_root = load("res://rigs/bull_rig.glb").instantiate()
 	add_child(bull_root)
 	bull_root.scale = Vector3.ONE * SCALE
 	sk = bull_root.find_child("Skeleton3D", true, false) as Skeleton3D

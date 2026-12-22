@@ -107,8 +107,8 @@ func _build_viewport():
 	pivot.rotation.y = yaw
 	vp.add_child(pivot)
 
-	if ResourceLoader.exists("res://Stride03.glb"):
-		bull_node = load("res://Stride03.glb").instantiate()
+	if ResourceLoader.exists("res://rigs/bull_rig.glb"):
+		bull_node = load("res://rigs/bull_rig.glb").instantiate()
 		bull_node.scale = Vector3.ONE * 1.12
 		pivot.add_child(bull_node)
 		CharacterSkin.apply_bull(bull_node)

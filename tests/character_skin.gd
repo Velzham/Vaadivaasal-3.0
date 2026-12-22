@@ -25,7 +25,7 @@ func run_all() -> void:
 			"dust", "marigold"]:
 		check("token " + tok, pal.color(tok) != pal.color("text") or tok == "player_hair")
 
-	var bull = load("res://Stride03.glb").instantiate()
+	var bull = load("res://rigs/bull_rig.glb").instantiate()
 	root.add_child(bull)
 	var bsk: Skeleton3D = bull.find_child("Skeleton3D", true, false)
 	check("bull skeleton 62 bones", bsk.get_bone_count() == 62, str(bsk.get_bone_count()))

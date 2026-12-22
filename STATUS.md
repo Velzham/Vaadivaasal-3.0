@@ -43,6 +43,14 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `arm_ik.gd` cleans the pose before slerp
 (it logged an error every frame near the hump). Next action after rig approval: measure hoof slide and gait speed, bull first.
 
+## Rig repair (22 Dec 2026)
+- Runtime bull is `rigs/bull_rig.glb`. `Stride03.glb` is the untouched source. Only JOINTS_0 and WEIGHTS_0 differ: bones, rest pose, morphs and clips are byte-identical. Scripts and order: `rigs/src/` (bull_fix, iso2, put, horn; clipq measures).
+- Repaired: left horn tip followed the neck, right ear followed the shoulder, flank, armpit, brisket, hump and dewlap weights. Over 50 clips the over-stretched or collapsed triangles fell from 47,010 to 9,192.
+- Joint limit: the hock can no longer pass straight, in `bull_rig.gd` (ground) and `bull_emphasis.gd` (catch clips).
+- Gate: `tests/rig_bull.gd` PASS. Stills: `docs/rig_review/`.
+- Known clip faults (movement step, not rig): `gate_leap` folds the pelvis inside out, `kick_hind` pushes the far stifle through the flank. The mesh has a dent behind the right ear. The garland is a rigid ring.
+- The runner now fails a test when any game script does not compile, and stops a test after 100 s.
+
 ## Tests after step 2
 - `tests/full_loop.gd`: PASS (drills, catcher bout, market, owner bout, relaunch). `STAGE` picks one part.
 - The runner counted 3 test files that do not parse as passes: `bull_pacing`, `fresh_bull`, `character_skin`. Runner and files are fixed.

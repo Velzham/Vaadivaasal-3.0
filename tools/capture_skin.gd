@@ -47,7 +47,7 @@ func run_all() -> void:
 	ground.mesh = plane
 	root.add_child(ground)
 
-	var bull = load("res://Stride03.glb").instantiate()
+	var bull = load("res://rigs/bull_rig.glb").instantiate()
 	root.add_child(bull)
 	CharacterSkin.apply_bull(bull)
 	var bap: AnimationPlayer = bull.get_node("AnimationPlayer")

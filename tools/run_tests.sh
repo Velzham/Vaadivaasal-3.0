@@ -31,15 +31,16 @@ for name in $TESTS; do
     bull_pacing) extra_env="PROFILE=bold" ;;
     bull_ground|bull_turn_legs) extra_env="SEED=7" ;;
     moves) extra_env="MODE=${MODE:-toss}" ;;
+    rig_bull|rig_player|rig_catch) fps=60 ;;
     grip) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;
     bull_spin|bull_strikes) fps=30 ;;
     full_loop) extra_env="VV_SAVE_PATH=/tmp/vv-test-loop.json VV_NO_SAVE=" ;;
     save_persistence) extra_env="VV_SAVE_PATH=/tmp/vv-test-save.json VV_NO_SAVE=" ;;
   esac
-  env VV_NO_SAVE=1 $extra_env timeout 300 "$GODOT" --headless --fixed-fps $fps --path . --script "res://tests/$name.gd" >"$log" 2>&1
+  env VV_NO_SAVE=1 $extra_env timeout "${TEST_LIMIT:-100}" "$GODOT" --headless --fixed-fps $fps --path . --script "res://tests/$name.gd" >"$log" 2>&1
   ec=$?
-  # Godot exits 0 when the test script itself does not parse. That is not a pass.
-  if grep -qE "Failed to load script \"res://tests/" "$log"; then ec=98; fi
+  # Godot exits 0 when a script does not parse. That is not a pass, in the test or in the game code.
+  if grep -qE "Failed to load script \"res://|SCRIPT ERROR: (Parse|Compile) Error" "$log"; then ec=98; fi
   if [ $ec -eq 0 ]; then echo "PASS $name"; pass=$((pass+1));
   else echo "FAIL $name (exit $ec)"; grep -E "FAIL|SCRIPT ERROR|ERROR" "$log" | head -5; fail=$((fail+1)); failed="$failed $name"; fi
   rm -f "$log"

@@ -33,7 +33,7 @@ func _ready() -> void:
 	make_doors()
 	lane.visible = false
 	crowd_material.set_shader_parameter("cheer", 0.15)
-	bull = load_scene_guarded("res://Stride03.glb")
+	bull = load_scene_guarded("res://rigs/bull_rig.glb")
 	add_child(bull)
 	bull.scale = Vector3.ONE * 1.49
 	_bull_anim = bull.get_node("AnimationPlayer")

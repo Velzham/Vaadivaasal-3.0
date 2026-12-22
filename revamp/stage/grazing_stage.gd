@@ -138,7 +138,7 @@ func _make_grass(pal: VVPaletteTokens) -> void:
 
 func add_calves(pair: Array) -> void:
 	for i in pair.size():
-		var n: Node3D = load("res://Stride03.glb").instantiate()
+		var n: Node3D = load("res://rigs/bull_rig.glb").instantiate()
 		add_child(n)
 		n.scale = Vector3.ONE * 0.80
 		Wardrobe.dress_bull(n, pair[i])
