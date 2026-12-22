@@ -1,0 +1,1 @@
+bash all.sh | grep -E "final|OUT outline|Err|line "; /usr/bin/python3 over.py & bash prev.sh --face; wait; montage r_face.png r_faceq.png r_faces.png -tile 3x -geometry 700x700+2+2 b_.png; magick overlay.png \( b_.png -resize 1600x \) -append ../shots/z.png

@@ -80,7 +80,9 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - Head round 2: `art/veeran_v3/round2/` (new files; round 1 is kept). Sheet: `contact_r2.png`. 41,310 triangles.
 - Round 2 verdict: eyes and brows PASS. Hair: crown bump removed, curl still looser than the reference. Face: front reads as the reference; side view FAIL (chin rounded and lumpy, lower lip pushed out, jaw line not clean). Step 2 is NOT started. WAITING for Vi.
 - Eyes need `metallic_specular` 0 in the game loader (replaces .3).
-- Step 2 (only after approval): vest, shorts, wristband, scarf tails, 65 bones, rig checks, extreme poses, open hand, fist, hump grip. Then update the Art Bible.
+- Head round 3 (last): `art/veeran_v3/round3/`. Better than round 2 in all views. Vi ordered Step 2 to start without waiting. Outline check: `overlay.png`. Vertex order, faces and UV are equal to round 1. The body below the neck is equal.
+- Head polish pass (later): chin is slightly narrow from the front; cheek paint is slightly blotchy in direct sun; the neck front is a few mm forward of the side reference; the headband knot is small.
+- Step 2 (STARTED): vest, shorts, wristband, scarf tails, 65 bones, rig checks, extreme poses, open hand, fist, hump grip. Then update the Art Bible.
 
 ## Tests after step 2
 - `tests/full_loop.gd`: PASS (drills, catcher bout, market, owner bout, relaunch). `STAGE` picks one part.
