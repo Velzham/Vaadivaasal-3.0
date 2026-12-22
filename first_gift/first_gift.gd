@@ -19,9 +19,15 @@ var stroke := 0.0
 var chosen := -1
 var hand := Node3D.new()
 var meter := ProgressBar.new()
-var name_entry := LineEdit.new()
-var confirm := Button.new()
+var name_entry: LineEdit
+var confirm: Button
 var confirmed := false
+var adult := Node3D.new()
+var rig := BullRig.new()
+var retreat := 0.0
+var snort := AudioStreamPlayer3D.new()
+var next_clue := 4.2
+var ring := false
 var speed := 0.0
 
 func _ready() -> void:
@@ -53,6 +59,7 @@ func _ready() -> void:
 		shape(self, Vector3(sin(a), 0, cos(a)) * 62, Vector3(33, 6 + i % 5, 25), "829264")
 	calf("kangayam", Vector3(-0.22, 0, -1.42), "e5d9bb")
 	calf("pulikulam", Vector3(2.5, 0, -4.8), "433936")
+	add_grazer()
 	camera.add_child(hand)
 	hand.visible = false
 	shape(hand, Vector3.ZERO, Vector3(0.105, 0.066, 0.17), "965634")
@@ -98,7 +105,7 @@ func tree_at(base: Vector3, banyan: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed and name_entry.has_focus():
+		if event.pressed and (name_entry != null and name_entry.has_focus()):
 			name_entry.release_focus()
 		pointer_down = event.pressed
 		reach(pointer_down)
@@ -128,13 +135,13 @@ func _process(delta: float) -> void:
 	age += delta
 	var sit := smoothstep(0.9, 3.0, age)
 	eyelids.color.a = 1.0 - smoothstep(0.18, 1.15, age)
-	if not name_entry.has_focus():
+	if not (name_entry != null and name_entry.has_focus()):
 		look(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") * delta * 380)
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))).normalized()
-	if name_entry.has_focus():
+	if (name_entry != null and name_entry.has_focus()):
 		axes = Vector2.ZERO
-	speed = axes.length() * 1.4 if age >= 3.0 else 0.0
+	speed = axes.length() * (3.8 if Input.is_key_pressed(KEY_SHIFT) else 1.4) if age >= 3.0 else 0.0
 	if speed > 0:
 		rise = minf(1.0, rise + delta * 1.5)
 	var next := camera.position.slide(Vector3.UP) + Vector3(axes.x, 0, axes.y).rotated(Vector3.UP, yaw) * speed * delta
@@ -144,6 +151,7 @@ func _process(delta: float) -> void:
 	camera.rotation = Vector3(lerpf(0.27, -0.26, sit) + pitch, yaw, (1.0 - sit) * -0.32)
 	for i in 2:
 		move_calf(i, delta)
+	move_grazer(delta)
 	update_touch(delta)
 
 func calf(id: String, pos: Vector3, coat: String) -> void:
@@ -201,6 +209,8 @@ func move_calf(i: int, delta: float) -> void:
 			body.position -= offset.normalized() * delta * 0.7
 
 func in_reach(i: int) -> bool:
+	if i == 2 and (speed > 1.5 or retreat > 0):
+		return false
 	var offset := heads[i].global_position - camera.global_position
 	return offset.length() < 1.52 and -camera.global_basis.z.dot(offset.normalized()) > 0.932
 
@@ -249,6 +259,8 @@ func follow(body: Node3D, offset: Vector3, delta: float) -> void:
 
 func show_naming() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	name_entry = LineEdit.new()
+	confirm = Button.new()
 	var row := HBoxContainer.new()
 	add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -278,3 +290,72 @@ func submit() -> void:
 	name_entry.release_focus()
 	confirm.text = "Continue"
 	first_gift_chosen.emit(str(animals[chosen].name), value, chosen == 2)
+
+func add_grazer() -> void:
+	adult.name = "kangayam_adult"
+	add_child(adult)
+	animals.append(adult)
+	adult.position = TAMARIND.normalized() * 28.0
+	adult.rotation.y = deg_to_rad(-120)
+	var model: Node3D = preload("res://rigs/bull_rig.glb").instantiate()
+	adult.add_child(model)
+	CharacterSkin.apply_bull(model)
+	model.scale = Vector3.ONE * 1.49
+	var skeleton: Skeleton3D = model.find_child("Skeleton3D", true, false)
+	rig.P = preload("res://data/bull_m1.tres").duplicate()
+	rig.P.threat_head_low = 1.0
+	skeleton.add_child(rig)
+	var muzzle := Marker3D.new()
+	adult.add_child(muzzle)
+	muzzle.position = Vector3(0, 0.94, 1.32)
+	heads.append(muzzle)
+	adult.add_child(snort)
+	snort.bus = "SFX"
+	snort.unit_size = 15
+	snort.stream = breath_sound()
+
+func move_grazer(delta: float) -> void:
+	var offset := camera.position.slide(Vector3.UP) - adult.position
+	var before := adult.position
+	if chosen == 2:
+		follow(adult, offset, delta)
+	elif chosen < 0:
+		if age >= next_clue:
+			if ring:
+				Audio.arena_sound(adult, true)
+			else:
+				snort.play()
+			next_clue = age + (7.0 if ring else 2.4)
+			ring = not ring
+		if speed > 1.5 and offset.length() < 6:
+			retreat = 1.3
+		elif offset.length() < 7 and retreat <= 0:
+			adult.rotation.y = lerp_angle(adult.rotation.y, atan2(offset.x, offset.z), delta * 1.6)
+		if retreat > 0:
+			var away := -offset.normalized()
+			if adult.position.distance_to(TAMARIND) < 1.65 or adult.position.length() > 38:
+				away = away.rotated(Vector3.UP, PI * 0.58)
+			adult.position += away * delta * 1.55
+			retreat = maxf(0, retreat - delta)
+	rig.velocity = (adult.position - before) / maxf(delta, 0.0001)
+	var grazing := chosen != 2 and (chosen >= 0 or offset.length() > 5)
+	rig.threat = move_toward(rig.threat, 0.95 + 0.05 * sin(age * 2) if grazing else 0.16, delta)
+	heads[2].position.y = 1.2 - 0.68 * rig.threat
+
+# Short filtered noise burst for the greybox spatial cue.
+func breath_sound() -> AudioStreamWAV:
+	var clip := AudioStreamWAV.new()
+	clip.format = AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate = 22050
+	var data := PackedByteArray()
+	data.resize(24000)
+	var breath := 0.0
+	var rng := RandomNumberGenerator.new()
+	for i in 12000:
+		var t := i / 12000.0
+		breath = lerpf(breath, rng.randf_range(-1, 1), 0.23)
+		var pulse := 0.76 + 0.24 * sin(105 * t - 28 * t * t)
+		var envelope := smoothstep(0, 0.09, t) * (1 - smoothstep(0.18, 1, t))
+		data.encode_s16(2 * i, int(32000 * breath * pulse * envelope))
+	clip.data = data
+	return clip
