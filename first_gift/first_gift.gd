@@ -11,6 +11,12 @@ var finger := -1
 var pointer_down := false
 var animals: Array[Node3D] = []
 var heads: Array[Node3D] = []
+var reaching := -1
+var holding := false
+var stroke := 0.0
+var chosen := -1
+var hand := Node3D.new()
+var meter := ProgressBar.new()
 var speed := 0.0
 
 func _ready() -> void:
@@ -42,6 +48,23 @@ func _ready() -> void:
 		shape(self, Vector3(sin(a), 0, cos(a)) * 62, Vector3(33, 6 + i % 5, 25), "829264")
 	calf("kangayam", Vector3(-0.22, 0, -1.42), "e5d9bb")
 	calf("pulikulam", Vector3(2.5, 0, -4.8), "433936")
+	camera.add_child(hand)
+	hand.visible = false
+	shape(hand, Vector3.ZERO, Vector3(0.105, 0.066, 0.17), "965634")
+	shape(hand, Vector3(0.075, -0.09, 0.19), Vector3(0.089, 0.09, 0.54), "884727").rotation = Vector3(0.38, 0.32, 0)
+	var dot := ColorRect.new()
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dot)
+	dot.set_anchors_preset(Control.PRESET_CENTER)
+	dot.size = Vector2(4, 4)
+	dot.position -= dot.size / 2
+	add_child(meter)
+	meter.set_anchors_preset(Control.PRESET_CENTER)
+	meter.position += Vector2(-50, 36)
+	meter.size = Vector2(100, 8)
+	meter.show_percentage = false
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meter.visible = false
 	eyelids.color = Color.BLACK
 	eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(eyelids)
@@ -71,6 +94,9 @@ func tree_at(base: Vector3, banyan: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer_down = event.pressed
+		reach(pointer_down)
+	elif event is InputEventKey and event.keycode in [KEY_E, KEY_SPACE] and not event.echo:
+		reach(event.pressed)
 	elif event is InputEventMouseMotion and (pointer_down or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		look(event.relative)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
@@ -80,8 +106,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		if event.pressed and finger == -1:
 			finger = event.index
+			reach(true)
 		elif not event.pressed and event.index == finger:
 			finger = -1
+			reach(false)
 	elif event is InputEventScreenDrag and finger == event.index:
 		look(event.relative)
 
@@ -106,6 +134,7 @@ func _process(delta: float) -> void:
 	camera.rotation = Vector3(lerpf(0.27, -0.26, sit) + pitch, yaw, (1.0 - sit) * -0.32)
 	for i in 2:
 		move_calf(i, delta)
+	update_touch(delta)
 
 func calf(id: String, pos: Vector3, coat: String) -> void:
 	var body := Node3D.new()
@@ -149,6 +178,47 @@ func move_calf(i: int, delta: float) -> void:
 	elif i == 1:
 		head.rotation.z = sin(age * 2) * 0.19
 		if offset.length() > 3:
-			body.position.x = 2.5 + 0.32 * sin(age * 1.8)
+			body.position.x = move_toward(body.position.x, 2.5 + 0.32 * sin(age * 1.8), delta * 0.55)
 		elif offset.length() < 1.35:
 			body.position -= offset.normalized() * delta * 0.7
+
+func in_reach(i: int) -> bool:
+	var offset := heads[i].global_position - camera.global_position
+	return offset.length() < 1.52 and -camera.global_basis.z.dot(offset.normalized()) > 0.932
+
+func reach(pressed: bool) -> void:
+	if not pressed:
+		holding = false
+		reaching = -1
+		stroke = 0
+		hand.hide()
+		meter.hide()
+	elif not holding and chosen < 0 and age >= 3:
+		for i in animals.size():
+			if in_reach(i):
+				holding = true
+				reaching = i
+				break
+
+func update_touch(delta: float) -> void:
+	if reaching < 0:
+		return
+	if not in_reach(reaching):
+		reach(false)
+		return
+	stroke += delta
+	meter.show()
+	meter.value = stroke / 3.0 * 100
+	hand.show()
+	var target := camera.to_local(heads[reaching].global_position)
+	target += Vector3(0.05, 0.12, 0.19 + 0.06 * sin(7 * stroke))
+	hand.position = Vector3(0.25, -0.35, -0.45).lerp(target, smoothstep(0, 0.44, stroke))
+	if stroke >= 3:
+		chosen = reaching
+		reach(false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		pointer_down = false
+		finger = -1
+		reach(false)
