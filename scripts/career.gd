@@ -110,7 +110,8 @@ static func raise_skill(k: String, n: int) -> int:
 	return skill(k) - old
 
 # --- The bout as Veeran ----------------------------------------------------------------
-## career.run is the open ticket: {id, arena, mode, bout, seed, opp}. It survives a relaunch.
+## career.run is the open ticket: {id, arena, mode, bout, seed, opp, live}. It survives a relaunch.
+## live: the ranked bout is in progress. Only MatchContract.begin() sets it, and only a live bout can have a result.
 ## The owner mode of the arena (BoutModes) is kept but no longer used: an owner does not intervene (spec 11).
 
 static func run() -> Dictionary:
@@ -144,6 +145,21 @@ static func prepare_bout() -> void:
 	g.match_reward_claimed = false
 	g.match_bull = Opponents.masked(str(r.opp))
 
+static func bout_begins() -> void:
+	if run().is_empty():
+		return
+	run()["live"] = true
+	gs().save()
+
+## At launch: a bout that was in progress has no result, so the game ended inside it. That is one loss.
+## The loss and the closed ticket are one write, so it cannot count twice.
+static func recover_bout() -> bool:
+	if not run().get("live", false):
+		return false
+	prepare_bout()
+	finish_bout({"winner": "bull", "reason": "quit"})
+	return true
+
 static func rival_name() -> String:
 	return RIVAL_NAMES[int(run().get("seed", 0)) % RIVAL_NAMES.size()]
 
@@ -161,13 +177,14 @@ static func bout_stars(res: Dictionary) -> int:
 static func finish_bout(m: Dictionary) -> Dictionary:
 	var g := gs()
 	var r := run()
-	if r.is_empty() or g.match_reward_claimed or not Ledger.post("match:" + str(r.id), 0, "Bout"):
+	if not r.get("live", false) or g.match_reward_claimed or not Ledger.post("match:" + str(r.id), 0, "Bout"):
 		return g.last_reward
 	g.begin_batch()
 	var i := int(r.arena)
 	var before: int = g.level()
 	var res := MatchContract.result(m)
 	var won: bool = res.winner == "veeran"
+	var played: bool = res.reason != "quit"   # a quit is a loss, but it pays nothing and moves nothing else on
 	var rw: Dictionary = g.record_match_result(MatchContract.record_input(res, g.active_event_id))
 	var stars := bout_stars(res)
 	g.career.stars += stars
@@ -179,7 +196,7 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 	var opened := Arenas.add_result(g.career.rec, i, won)
 	if won and Opponents.is_strong(foe, Arenas.at(i).id):
 		g.career.strong_wins += 1
-	for x in g.bulls:   # the animals at home rest while you are away
+	for x in (g.bulls if played else []):   # the animals at home rest while you are away
 		x["fatigue"] = maxi(0, int(x.fatigue) - g.config.match_rest)
 		Animal.sync(x)
 	g.career.run = {}
@@ -187,7 +204,7 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 	if in_cup:
 		Tournament.bout_done(won)
 	rw["cup"] = in_cup
-	rw["regs"] = Registry.resolve_all()   # registered bulls get their result now
+	rw["regs"] = Registry.resolve_all() if played else []   # registered bulls get their result now
 	rw.merge({"mode": "catcher", "stars": stars, "arena": i, "contract": res, "foe": foe, "met": met, "opened": opened, "favour": 0}, true)
 	var favour := 0.0
 	for id in g.bull().get("worn", []):
@@ -197,7 +214,8 @@ static func finish_bout(m: Dictionary) -> Dictionary:
 	var h: Dictionary = g.career_history[0]
 	h.merge({"bull_name": foe.name, "opp": r.opp, "event_name": Arenas.at(i).name, "contract": res}, true)
 	rw.bull_name = foe.name
-	FirstGift.mark("arena")
+	if played:
+		FirstGift.mark("arena")
 	rw.achievements_unlocked.append_array(g.evaluate_achievements(false))
 	rw["level_up"] = g.level() > before
 	rw["level"] = g.level()

@@ -29,8 +29,12 @@ run_one() {
   # Per-test env from each file's header (defaults that make it a real gate).
   extra_env=""; fps=120; file=$name
   case "$name" in
-    bull_pacing) extra_env="PROFILE=bold" ;;
+    bull_pacing) extra_env="PROFILE=bold SEED=${SEED:-3}" ;;
+    bull_pacing:*) file=bull_pacing; extra_env="PROFILE=${name#*:} SEED=${SEED:-3}" ;;
+    grip:*|rig_catch:*) file=${name%%:*}; extra_env="SIDE=${name#*:}"; fps=30 ;;
     bull_ground|bull_turn_legs) extra_env="SEED=7" ;;
+    arena_rig) fps=60 ;;
+    bull_motion_lab) mkdir -p "$OUT/home"; extra_env="HOME=$OUT/home" ;;
     moves) extra_env="MODE=${MODE:-toss}" ;;
     rig_bull|rig_player) fps=60 ;;
     rig_catch) extra_env="SIDE=${SIDE:-1}"; fps=30 ;;

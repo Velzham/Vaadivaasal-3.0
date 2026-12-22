@@ -116,6 +116,7 @@ func run_all() -> void:
 		c = gs.coins
 		var rounds: int = gs.rounds
 		var m := {"won": won, "reason": "Test", "grips": 1, "best_hold_secs": 4.0, "event_id": gs.active_event_id}
+		Career.bout_begins()
 		var rw := Career.finish_bout(m)
 		check("result pays, won=%s" % won, gs.coins > c and gs.rounds == rounds + 1)
 		check("contract keeps gaps open", rw.contract.winner == ("veeran" if won else "bull") and rw.contract.grip_metres == null and MatchContract.shown(rw.contract, "grip_metres") == "Not recorded")
@@ -124,6 +125,7 @@ func run_all() -> void:
 		check("coins survive the relaunch", gs.coins == c)
 		gs.career.run = run_before   # the same bout again
 		gs.match_reward_claimed = false
+		Career.bout_begins()
 		Career.finish_bout(m)
 		check("the same bout never pays twice", gs.coins == c and gs.rounds == rounds + 1)
 	done()

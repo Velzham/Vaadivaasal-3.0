@@ -26,6 +26,7 @@ func bout(i: int, won: bool) -> Dictionary:
 	var r := Career.enter(i)
 	if not r.ok:
 		return r
+	Career.bout_begins()
 	return Career.finish_bout({"winner": "veeran" if won else "bull", "reason": "jumps" if won else "left_zone", "grip_seconds": 6.0, "grip_metres": 5.0, "jumps_survived": 3 if won else 0, "failed_counters": 0})
 
 func share(s: int, i: int) -> float:

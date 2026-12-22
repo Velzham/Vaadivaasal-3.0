@@ -41,6 +41,7 @@ func run_all() -> void:
 	gs.stats.total_trainings = 1
 	gs.bull().stage = "mature"
 	Career.enter(0)
+	Career.bout_begins()
 	Career.finish_bout({"won": true, "reason": "Test", "grips": 1, "event_id": gs.active_event_id})
 	check("a bout closes its ticket", Career.run().is_empty())
 	Career.enter(0)

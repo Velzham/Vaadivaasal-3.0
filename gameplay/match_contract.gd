@@ -13,12 +13,17 @@ const REASONS := {
 	"left_zone": "The bull left the ring.",
 	"grip_broken": "The bull broke the grip.",
 	"failed_counters": "Three power moves went unanswered. Veeran is down.",
+	"time_up": "Time ran out. The bull was not held long enough.",
+	"quit": "The ranked bout was left before its end. The bull wins.",
 }
 
-## Prepares the open ticket for the next arena scene. The result goes to an autoload, because the menu screen is freed.
+## The only way to start a ranked bout. The ticket is saved as "in progress" first, see Career.recover_bout().
+## The result goes to an autoload, because the menu screen is freed.
 static func begin(ranked: bool = true) -> ArenaMatch:
 	var g := Career.gs()
 	Career.prepare_bout()
+	if ranked:
+		Career.bout_begins()
 	var m := ArenaMatch.begin(g.match_bull, g.active_event_id, ranked)
 	m.return_screen = "victory"
 	m.finished.connect(g.on_match_finished)
@@ -40,7 +45,7 @@ static func record_input(res: Dictionary, event_id: String) -> Dictionary:
 	var secs := float(res.grip_seconds) if res.grip_seconds != null else 0.0
 	var jumps := int(res.jumps_survived) if res.jumps_survived != null else 0
 	var missed := int(res.failed_counters) if res.failed_counters != null else 0
-	return {"won": won, "reason": str(res.reason), "grips": int(secs > 0.0), "best_hold_secs": secs, "best_events": jumps, "hold_events_target": 3,
+	return {"won": won, "forfeit": res.reason == "quit", "reason": str(res.reason), "grips": int(secs > 0.0), "best_hold_secs": secs, "best_events": jumps, "hold_events_target": 3,
 		"moves_survived_total": jumps, "thrown_count": missed, "event_id": event_id, "clean": won and res.failed_counters != null and missed == 0}
 
 static func shown(res: Dictionary, field: String) -> String:

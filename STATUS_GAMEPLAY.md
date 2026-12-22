@@ -34,8 +34,6 @@ No visible button on the reachable screens was found without a handler (code rea
 ## Missing hooks
 | Hook | Needed from |
 |---|---|
-| `R` and pause > Restart replay a ranked bout from the start. A losing player can retry before a result exists. Needed: a `ranked` check on both, or signal `ArenaMatch.abandoned` | `arena.gd _input()`, pause menu |
-| **Defect:** a bout can go on without an end. Veeran stood still in the corner (830, 490); the bull stayed near (812, 425) and knocked him down 52 and 56 times in 155 s. Seen in 2 of 12 idle bouts. Needed: a time limit in `match_rules.json`, or the bull leaves after a number of charges | `bull_brain.gd`, `match_rules.gd` |
 | `horn_counters_hit:int`, `knockdowns:int` in `ArenaMatch.result`. Without them the Horn Counter badge cannot be won and stars use failed counters | `arena_match.gd` |
 | `BullProfile.from_record()` works out its own agility and ignores `agility:int` and `fatigue:int` of the record | `bull_profile.gd` |
 | No agility lesson in the arena. Pole Weave runs on the menu stage instead | `bout_modes.gd` |
@@ -84,6 +82,13 @@ Closed by `511293f`: contract fields, win rules of spec 4, bull name in the aren
 - Hook: ropes and paint show on the menu stage only. For the arena, `arena.gd` must call `Ornaments.dress(bull, record)` after `Wardrobe.dress_bull()`.
 - Whistle and childhood bell sounds do not exist. A call uses the menu confirm sound.
 
+## Ranked bout protection
+- Closed by `faa23be`: no restart in a ranked bout, 3 minute limit, pinned rider, `quit`.
+- `MatchContract.begin()` is the only start of a ranked bout. It saves `run.live = true` just before the arena opens. `Career.finish_bout()` accepts a result only for a live ticket.
+- `Career.recover_bout()` runs at launch. A live ticket without a result becomes one loss with reason `quit`, and the queue moves on. PLAY then opens the report.
+- A quit pays no coins and no XP, and it does not bring the results of registered bulls. Otherwise quitting would earn 40 coins each time.
+- `tests/gameplay_f.gd` kills the real game process inside a bout and starts it again.
+
 ## Commits
 | Slice | Commit |
 |---|---|
@@ -92,11 +97,13 @@ Closed by `511293f`: contract fields, win rules of spec 4, bull name in the aren
 | C | `21b589d` |
 | Merge of `511293f`, adapter | `2929000`, `91b8f6b` |
 | D | `f77ca5f` |
-| E | the commit that adds this row |
+| E | `f99f555` |
+| Merge of `faa23be` | `6583cab` |
 
-## Tests (22 Dec 2026, after slice E)
-PASS: gameplay_a, gameplay_b, gameplay_c, gameplay_d, gameplay_e, revamp_screens, save_persistence, scaffolding_checks, full_loop win, loss, drills, market, relaunch.
-One real win (`grip_metres`, 15.0 m) and one real loss (`left_zone`) went through the arena: all six fields arrived and each paid once.
-NOT RUN: the arena session's own rig and movement suites on this branch, play by a person, frame rate, a Mac export.
-The real save has the same checksum as before slice A.
+## Tests (22 Dec 2026, after the merge of `faa23be`)
+PASS: gameplay_a to gameplay_f, revamp_screens, save_persistence, scaffolding_checks, full_loop win, loss, drills, market, relaunch.
+PASS: arena_match, arena_escape, arena_rig, bull_engine, bull_ground, bull_kick_plan, bull_motion_lab, bull_moveset, bull_pacing bold and calm, bull_personality, bull_reaction, bull_spin, bull_strikes, bull_tactics, bull_turn_legs, cam, character_skin, evolution, fresh_bull, grip and rig_catch on both sides, moves toss, player_feet, rig_bull, rig_player, round_catch.
+`arena_escape` changed: it expected the older start path to record a ranked result. It now starts through `ArenaMatch.begin()`. The escape itself never failed.
+`bull_pacing` calm at seed 3 is a known failure on the arena branch. On this branch it passed 6 of 6 runs. The cause of the difference is not known, so it is not called fixed.
+NOT RUN: play by a person, frame rate, a Mac export.
 Tamil texts are written by Claude. A Tamil reader has not checked them.

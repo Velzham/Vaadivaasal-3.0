@@ -131,6 +131,7 @@ func _ready():
 	if not load_game():
 		_init_default_state(false)
 		has_save = false
+	Career.recover_bout()
 	if OS.has_environment("VV_TEST_BULLS") and bulls.size() < 4:
 		add_test_bulls()
 	apply_settings()
@@ -776,6 +777,10 @@ func record_match_result(m: Dictionary) -> Dictionary:
 		coin_gain += bonus_coins
 		rep_gain += bonus_rep
 
+	if m.get("forfeit", false):
+		xp_gain = 0
+		coin_gain = 0
+		rep_gain = 0
 	var before_lvl := level()
 	var before_tier := current_tier_index()
 	xp += xp_gain
@@ -1034,6 +1039,8 @@ func update_setting(key: String, value):
 ## Revamp north-star guard (Vi, 21 Dec 2026): old screens are unreachable.
 ## Any legacy route redirects into the revamp router instead.
 func _revamp_redirect(scene_path: String) -> bool:
+	if scene_path == "res://arena.tscn" and not ArenaPractice.practice:
+		scene_path = "res://screens/pre_match.tscn"   # a ranked bout starts only through MatchContract.begin()
 	var map := {
 		"res://home.tscn": "home",
 		"res://screens/splash.tscn": "splash",

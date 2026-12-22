@@ -69,11 +69,13 @@ func run_all() -> void:
 	await snap("06_prebout")
 	Registry.register(int(gs.bull().id), 0)
 	var win := {"winner": "veeran", "reason": "grip_metres", "grip_seconds": 11.2, "grip_metres": 15.0, "jumps_survived": 1, "failed_counters": 0}
+	Career.bout_begins()
 	Career.finish_bout(win)
 	router.show_screen("victory")
 	await snap("07_victory")
 	for k in 2:
 		Career.enter(0)
+		Career.bout_begins()
 		Career.finish_bout(win)
 	gs.bull().fatigue = 0
 	Registry.register(int(gs.bull().id), 0)
@@ -87,6 +89,7 @@ func run_all() -> void:
 	router.show_screen("arena_select")
 	await snap("05_cup_running")
 	Career.enter(0)
+	Career.bout_begins()
 	Career.finish_bout({"winner": "bull", "reason": "failed_counters", "grip_seconds": 3.4, "grip_metres": 2.1, "jumps_survived": 0, "failed_counters": 3})
 	router.show_screen("victory")
 	await snap("07_loss")
@@ -98,6 +101,7 @@ func run_all() -> void:
 	Registry.register(int(gs.bull().id), 0)
 	for k in 3:
 		Career.enter(0)
+		Career.bout_begins()
 		Career.finish_bout(win)
 	router.show_screen("victory")
 	await snap("07_champion")

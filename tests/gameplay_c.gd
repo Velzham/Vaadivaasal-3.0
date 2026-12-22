@@ -24,6 +24,7 @@ func start(pick: int) -> void:
 
 func bout(i: int, won: bool) -> Dictionary:
 	Career.enter(i)
+	Career.bout_begins()
 	return Career.finish_bout({"won": won, "reason": "Test", "grips": 1, "best_hold_secs": 5.0, "event_id": gs.active_event_id})
 
 func run_all() -> void:
