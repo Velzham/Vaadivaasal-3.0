@@ -1,0 +1,21 @@
+{
+ "upperarm-muscle-incr": 1.0,
+ "upperarm-shoulder-muscle-incr": 1.0,
+ "lowerarm-muscle-incr": 1.0,
+ "upperarm-scale-depth-incr": 0.65,
+ "upperarm-scale-horiz-incr": 0.6,
+ "lowerarm-scale-horiz-incr": 0.45,
+ "measure-neck-circ-incr": 0.4,
+ "torso-vshape-incr": 0.12,
+ "torso-muscle-dorsi-incr": 0.05,
+ "measure-waist-circ-decr": 0.12,
+ "torso-muscle-pectoral-incr": 0.6,
+ "measure-shoulder-dist-incr": 0.35,
+ "lowerarm-scale-depth-incr": 0.4,
+ "upperleg-muscle-incr": 1.0,
+ "lowerleg-muscle-incr": 1.0,
+ "upperleg-scale-depth-incr": 0.3,
+ "upperleg-scale-horiz-incr": 0.3,
+ "lowerleg-scale-horiz-incr": 0.35,
+ "lowerleg-scale-depth-incr": 0.3
+}

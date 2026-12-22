@@ -82,6 +82,10 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - Eyes need `metallic_specular` 0 in the game loader (replaces .3).
 - Head round 3 (last): `art/veeran_v3/round3/`. Better than round 2 in all views. Vi ordered Step 2 to start without waiting. Outline check: `overlay.png`. Vertex order, faces and UV are equal to round 1. The body below the neck is equal.
 - Head polish pass (later): chin is slightly narrow from the front; cheek paint is slightly blotchy in direct sun; the neck front is a few mm forward of the side reference; the headband knot is small.
+- Head polish pass, more: hair is less full than the reference; upper lids look sleepy; one nape tip shows beside the neck from the front.
+- Step 2 body shape: first pass in `art/veeran_v3/step2_wip/` (`body_sheet.png`, `body.json`). Arms and legs are stronger, rib flare is less. The thighs are now slightly heavy: lower the upperleg scales.
+- Step 2 NEXT: (1) `pose.py`: pose the mesh to the 65-bone rest pose. The forearms now bend forward and the feet are too wide. Do not move the bones. `rigw.npz` holds the MPFB weights and joints of all vertices. (2) Vest, shorts, wristband, scarf tails with own bones. (3) Bind, new finger knuckles for `player_digits.gd` and the finger tracks. (4) Rig checks, extreme poses, open hand, fist, hump grip. All NOT RUN.
+- Loader must set `metallic_specular`: Hair .05, Cloth .05, Skin and SkinHead .15, Eye 0.
 - Step 2 (STARTED): vest, shorts, wristband, scarf tails, 65 bones, rig checks, extreme poses, open hand, fist, hump grip. Then update the Art Bible.
 
 ## Tests after step 2
