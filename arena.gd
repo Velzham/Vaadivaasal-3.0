@@ -47,7 +47,7 @@ var jump_t=0.0
 var jump_from=Vector3.ZERO
 var man_prev=Vector3.ZERO
 var stam=ColorRect.new()
-# Rider movement (px/s). 50 px = 1 m. Clip native speeds: walk 1.1, jog 5.25, sprint 6.6 m/s.
+# Rider movement (px/s). 50 px = 1 m. Clip native speeds, measured at the planted foot: walk 1.0, jog 5.7, sprint 6.6 m/s.
 const RUN_V=290.0
 const SPRINT_V=420.0
 const SNEAK_V=47.0   # hold C or Ctrl: quiet. Touch: a light push on the stick walks quietly
@@ -62,8 +62,9 @@ const DODGE_CD=.5     # cooldown after the roll ends
 var dodge_dir=Vector2(1,0)
 var dodge_inv=false
 var dodge_buf=0.0   # a tap is remembered for 0.15 s so a quick press is never lost
-const ACC=1500.0     # speeding up
-const DEC=2300.0     # braking and reversing
+const ACC=950.0      # speeding up (19 m/s2: quick, but he has weight)
+const DEC=1250.0     # braking and reversing
+const TURN_MAX=15.0  # rad/s, body yaw. A half turn takes about 0.2 s
 var vel=Vector2.ZERO
 var turn_rate=0.0
 var face_prev=0.0
@@ -470,7 +471,8 @@ func motion_tree(actor:Node3D,states:Dictionary):
   var node=AnimationNodeAnimation.new()
   node.animation=states[state]
   var clip=player.get_animation(node.animation)
-  clip.loop_mode=Animation.LOOP_LINEAR
+  # One-shot moves hold their last frame. A loop would start a second roll during the fade out.
+  clip.loop_mode=Animation.LOOP_NONE if state in ["dodge","fall","getup","jump"] else Animation.LOOP_LINEAR
   if state=="breathe":
    node.use_custom_timeline=true
    node.start_offset=60.0/30.0
@@ -499,8 +501,9 @@ func motion_tree(actor:Node3D,states:Dictionary):
    var space=AnimationNodeBlendSpace1D.new()
    space.min_space=0.0
    space.max_space=6.6
-   space.sync=true
-   for pair in [["Idle",0.0],["Walk",1.1],["Jog_Fwd",5.25],["Sprint",6.6]]:
+   # One shared step cycle: the clips have equal foot phase but different lengths.
+   space.sync_mode=AnimationNodeBlendSpace1D.SYNC_MODE_CYCLIC_MUTABLE
+   for pair in [["Idle",0.0],["Walk",1.0],["Jog_Fwd",5.7],["Sprint",6.6]]:
     var an=AnimationNodeAnimation.new()
     an.animation=pair[0]
     player.get_animation(pair[0]).loop_mode=Animation.LOOP_LINEAR
@@ -584,10 +587,18 @@ var last_speed=0.0
 var last_heading=0.0
 var body_lag=0.0
 var recovering_step=false
+var stumble=0.0       # 1 almost down, 0 steady. Set by a loose release, a grazed dodge and the first steps after a fall
+var stumble_pose:StumblePose
+var body_acc=Vector2.ZERO   # smoothed, m/s2: he leans against his own push and brake
+var vel_prev=Vector2.ZERO
 var release_offset=Vector3.ZERO
 var rider_roll=0.0
 var hump_follow=Vector3.ZERO
 var solved_hump=Vector3.ZERO
+
+# He loses his balance but keeps his feet.
+func trip(amount:float):
+ stumble=maxf(stumble,amount)
 
 func setup_bull_locomotion():
  bull_rig=BullRig.new()
@@ -1285,6 +1296,7 @@ func _physics_body(dt):
   begin_emerge()
  match_time+=dt
  dash=maxf(0,dash-dt)
+ if dash<=0 and not caught:stumble=maxf(0.0,stumble-dt/.75)
  cooldown=maxf(0,cooldown-dt)
  if dash_pressed and cooldown<=0 and dash<=0 and not caught and fall_t<=0 and getup_t<=0:
   dash=DODGE_T
@@ -1299,7 +1311,6 @@ func _physics_body(dt):
    var sd=signf((p-b).dot(nn))
    dodge_dir=nn*(sd if sd!=0 else 1.0)
   elif vel.length()>10:dodge_dir=vel.normalized()
-  vel=dodge_dir*DODGE_V
   shake=maxf(shake,.02)
  var el=DODGE_T-dash
  dodge_inv=dash>0 and el>=DODGE_INV.x and el<=DODGE_INV.y
@@ -1337,7 +1348,9 @@ func _physics_body(dt):
    vel=vel.move_toward(flank*across-forward*close,4400*dt)
   elif dash>0:
    var k=clampf(1.0-el/DODGE_T,0,1)
-   vel=dodge_dir*DODGE_V*(.15+.85*k*k)
+   # He drives off the outside foot: the run turns into the roll over 0.05 s.
+   vel=vel.lerp(dodge_dir*DODGE_V*(.15+.85*k*k),clampf(.18+el/.05,0,1))
+   if dodge_inv and brain.gore_open and b.distance_to(p)<62:trip(.6)
   else:
    var tv=move*(SNEAK_V if sneaking else (SPRINT_V if sprint else RUN_V)*run_mult)
    var rate=ACC if tv.length()>.1 else DEC
@@ -1345,6 +1358,7 @@ func _physics_body(dt):
     rate=315.0
     if vel.length()<28 or move.length()>.1:recovering_step=false
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
+   rate*=1.0-.55*stumble
    vel=vel.move_toward(tv,rate*dt)
   p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
  # --- bull
@@ -1461,6 +1475,7 @@ func _physics_body(dt):
    if stride_end!=stride_end.clamp(Vector2(30,0),Vector2(830,490)):
     vel=clear*35-hvp*sqrt(630.0*88.0*brain.reach)
    recovering_step=true
+   trip(.45+.55*imbalance)
    cooldown=maxf(cooldown,.24+.3*imbalance)
    if imbalance>.65:
     recovering_step=false
@@ -1825,6 +1840,7 @@ func draw_game(move):
   if flight.recovering:
    aim=-Vector2(flight.direction.x,flight.direction.z)
    if getup_t<=0:
+    trip(.4)
     flight.recovering=false
     man_tree.set("parameters/getup/speed/scale",2.4)
  if round_done() and over_t>.4 and not caught:
@@ -1844,23 +1860,40 @@ func draw_game(move):
  if action in ["brace","sneak"]:veeran.position.y=-.038
  # Visual ground speed follows the player with short acceleration and braking ramps.
  var run_v=vel.length()*.02 if action=="loco" else 0.0
- if caught and action=="loco":run_v=minf(6.6,jump_from.distance_to(bull.position)/jump_duration)
+ var push=(vel-vel_prev)*2.4 if not caught and action=="loco" else Vector2.ZERO
+ vel_prev=vel
+ body_acc=body_acc.lerp(push.limit_length(26.0),.11)
+ if caught and action=="loco":run_v=minf(8.5,jump_from.distance_to(bull.position)/jump_duration)
  vis_v=lerpf(vis_v,run_v,.18)
  # Clip blend points sit at the clips' native speeds, so only the over-sprint range needs a time scale.
- var pace=clampf(vis_v/6.6,1.0,1.18)
+ var pace=clampf(vis_v/6.6,1.0,1.32)
  man_tree.set("parameters/loco/space/blend_position",vis_v)
  man_tree.set("parameters/loco/speed/scale",pace)
  if action!=man_state:
   man_motion.travel(action)
   man_state=action
  var yaw_prev=veeran.rotation.y
- veeran.rotation.y=lerp_angle(veeran.rotation.y,atan2(aim.x,aim.y),.55 if action=="dodge" or caught else .16)
+ if caught or action=="dodge":veeran.rotation.y=lerp_angle(yaw_prev,atan2(aim.x,aim.y),.55 if caught else .24)
+ else:veeran.rotation.y=yaw_prev+clampf(wrapf(atan2(aim.x,aim.y)-yaw_prev,-PI,PI)*.16,-TURN_MAX/120.0,TURN_MAX/120.0)
  turn_rate=lerpf(turn_rate,wrapf(veeran.rotation.y-yaw_prev,-PI,PI)*120.0,.2)
  if not caught:rider_roll=lerpf(rider_roll,0.0,.1)
  veeran.rotation.z=lerpf(veeran.rotation.z,rider_roll+clampf(-turn_rate*.045,-.22,.22)*clampf(vis_v/3.0,0,1),.15)
  var lean=.235 if action=="hold" else (.11 if action=="brace" else (.2 if action=="dodge" else (.07+.10*clampf((vis_v-3.0)/4.0,0,1))*clampf(vis_v/1.5,0,1)))
  if focusing:lean=.13 if cut_t<=0 else .21
+ if action=="loco" and not caught:
+  # Forward into a push, back against a brake, inward in a turn.
+  var ahead=Vector2(sin(veeran.rotation.y),cos(veeran.rotation.y))
+  lean+=clampf(body_acc.dot(ahead)*.013,-.30,.16)
+  veeran.rotation.z=lerpf(veeran.rotation.z,clampf(-body_acc.dot(Vector2(ahead.y,-ahead.x))*.012,-.26,.26),.10)
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
+ if stumble_pose==null:
+  stumble_pose=StumblePose.new()
+  var man_skel=hand_ik.get_skeleton()
+  man_skel.add_child(stumble_pose)
+  man_skel.move_child(stumble_pose,hand_ik.get_index())
+ var reel=stumble if action=="loco" and not caught else 0.0
+ stumble_pose.amount=lerpf(stumble_pose.amount,smoothstep(0.0,.7,reel),.14)
+ stumble_pose.phase+=TAU*1.9/120.0
  if flight.active:
   flight.update(self)
   rig.frame_flight(flight,bull.position,hvw)
