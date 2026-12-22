@@ -1,6 +1,6 @@
 extends SceneTree
 # Player rig checks: skeleton unchanged, skin weights, fingers and toes follow their bones, feet flat, clips play.
-# New player: add VV_PLAYER=v3. It has 6 more bones for the scarf tails.
+# The player has 6 more bones for the scarf tails. VV_PLAYER=old tests the player before it.
 # Run: VV_NO_SAVE=1 godot --headless --path . --fixed-fps 60 -s tests/rig_player.gd
 var fails:=[]
 var sk:Skeleton3D

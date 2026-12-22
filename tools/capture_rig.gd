@@ -61,7 +61,7 @@ func fist(d:float):
 
 func _initialize():run.call_deferred()
 func stage():
-	var we:=WorldEnvironment.new();var e:=Environment.new();e.background_mode=Environment.BG_COLOR;e.background_color=Color("a9a39a");e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;e.ambient_light_color=Color("fff1dc");e.ambient_light_energy=1.5 if OS.get_environment("VV_PLAYER")!="v3" else .75;we.environment=e;root.add_child(we)
+	var we:=WorldEnvironment.new();var e:=Environment.new();e.background_mode=Environment.BG_COLOR;e.background_color=Color("a9a39a");e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;e.ambient_light_color=Color("fff1dc");e.ambient_light_energy=1.5 if OS.get_environment("VV_PLAYER")=="old" else .75;we.environment=e;root.add_child(we)
 	for d in [[Vector3(-38,60,0),1.0,true],[Vector3(-15,150,0),.5,false]]:
 		var l:=DirectionalLight3D.new();l.rotation_degrees=d[0];l.light_energy=d[1];l.shadow_enabled=d[2];root.add_child(l)
 	var f:=MeshInstance3D.new();var pm:=PlaneMesh.new();pm.size=Vector2(60,60);var m:=StandardMaterial3D.new();m.albedo_color=Color("6f5236");m.roughness=1;pm.material=m;f.mesh=pm;root.add_child(f)

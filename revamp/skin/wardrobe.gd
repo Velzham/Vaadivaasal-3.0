@@ -258,7 +258,9 @@ static func _add_sash(skel: Skeleton3D) -> void:
 		tail.position = Vector3(0.12 + 0.035 * k, -0.13, 0.115 - 0.03 * k)
 		tail.rotation = Vector3(-0.12, 0.5, 0.1 - 0.22 * k)
 		n.add_child(tail)
-	CharacterSkin._attach(skel, "pelvis", n, Transform3D(Basis.IDENTITY, Vector3(0, 1.0, 0.005)))
+	# The vest of the new player is wider than the old body.
+	var fit := Basis.from_scale(Vector3(1.17, 1.0, 1.24)) if skel.has_meta("palm") else Basis.IDENTITY
+	CharacterSkin._attach(skel, "pelvis", n, Transform3D(fit, Vector3(0, 1.0, 0.005)))
 
 static func _add_wraps(skel: Skeleton3D) -> void:
 	for side in ["_l", "_r"]:

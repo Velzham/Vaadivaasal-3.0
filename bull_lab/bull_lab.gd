@@ -177,7 +177,7 @@ func _place_bull():
 	bull.rotation=Vector3(0,motor.yaw,0)
 
 func _spawn_human():
-	human=load("res://rigs/player_rig.glb").instantiate()
+	human=load(PlayerV3.path()).instantiate()
 	add_child(human)
 	CharacterSkin.apply_player(human)
 	human_anim=human.find_child("AnimationPlayer",true,false)

@@ -1,6 +1,6 @@
 class_name PlayerV3
 extends RefCounted
-# New player, not approved yet. The game loads it only with VV_PLAYER=v3.
+# The player (approved 22 Dec 2026). VV_PLAYER=old loads the player before it.
 # glTF cannot carry the low shine of the materials, the knuckle positions or the scarf springs, so set them here.
 const OLD:="res://rigs/player_rig.glb"
 const NEW:="res://rigs/player_v3_rig.glb"
@@ -14,7 +14,7 @@ const KNUCKLES:={
 	"thumb":[Vector3(.3489,.8031,.0501),Vector3(.3226,.7897,.0706),Vector3(.2997,.7603,.092)]}
 
 static func path()->String:
-	return NEW if OS.get_environment("VV_PLAYER")=="v3" else OLD
+	return OLD if OS.get_environment("VV_PLAYER")=="old" else NEW
 
 static func dress(root:Node3D)->bool:
 	if root.find_child("VV_Shorts",true,false)==null:return false

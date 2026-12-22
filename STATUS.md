@@ -83,7 +83,7 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - Head round 3 (last): `art/veeran_v3/round3/`. Better than round 2 in all views. Vi ordered Step 2 to start without waiting. Outline check: `overlay.png`. Vertex order, faces and UV are equal to round 1. The body below the neck is equal.
 - Head polish pass (later): chin is slightly narrow from the front; cheek paint is slightly blotchy in direct sun; the neck front is a few mm forward of the side reference; the headband knot is small.
 - Head polish pass, more: hair is less full than the reference; upper lids look sleepy; one nape tip shows beside the neck from the front.
-- Step 2 DONE, waits for Vi: `rigs/player_v3_rig.glb` (body, vest, shorts, bracelet, scarf). Build files and sheets: `art/veeran_v3/step2/`. The game still loads the old player. See the new one: `VV_PLAYER=v3 godot --path .`. 45,654 triangles, 4.9 MB.
+- APPROVED by Vi and now the default (22 Dec 2026): `rigs/player_v3_rig.glb` (body, vest, shorts, bracelet, scarf). Build files and sheets: `art/veeran_v3/step2/`. `VV_PLAYER=old` loads the old player. 45,654 triangles, 4.9 MB.
 - The 65 bones keep name, parent and rest pose. 6 scarf bones are added below Head. `rigs/player_v3.gd` sets shine, knuckles, palm point and scarf springs.
 - Clip fix (new file only): 12 of 13 clips rolled both arms 180 degrees about their own axis. The roll is removed. Joint positions are equal to the source.
 - Grip fix (new hand only): `arm_ik.gd` turned the palms away from the bull and aimed the wrist at the hump. The new hand aims its palm and faces the hump. The old player keeps the old behaviour.

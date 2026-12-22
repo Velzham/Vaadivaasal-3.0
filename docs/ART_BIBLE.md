@@ -77,22 +77,24 @@ Stylised 3D animated-film look for both bull and player:
   shading, smooth matte forms, stylised painted shadow/highlight bands.
   No photorealistic pores, wrinkles or gritty detail, and no blotchy/camo
   speckle. This is a texture STYLE for both bull and player; character
-  design is unchanged (player muscular/moustache/zebra bandana/black
-  tank+shorts, no forehead marking, normal ears; bull dark Kangayam with
+  design is in the entries below (no forehead marking, normal ears; bull dark Kangayam with
   garland/bells). (Texture of the skin, not the colour of the skin.)
 - **Eyes:** large, expressive; blink and look-at are part of the style.
 - **Forms:** chunky, readable silhouettes at gameplay distance and speed.
-- **Player (Veeran):** per Vi's reference photo (21 Dec 2026,
-  `docs/northstar/player-reference.jpg`, supersedes the earlier curly-hair /
-  cream-shirt / white-shorts / orange-towel look): muscular adult Tamil
-  player, moustache, black-white zebra bandana headband (knot + tails at
-  back), black sleeveless tank, black shorts, barefoot, dust on clothes and
-  skin, thin necklace, wrist band. Heroic, not cute-kid (that is
-  kuralkalam). **Normal human ears. No forehead marking / tilak.** In key
+- **Player (Veeran):** approved by Vi on 22 Dec 2026, supersedes the
+  moustache / zebra bandana / black kit look. Athletic young Tamil player.
+  Dark curly hair with upturned tips. Red headband that slopes from the
+  forehead to the back of the head, with a knot and two red scarf tails that
+  swing. White vest. Red shorts with white side and hem stripes. Dark bead
+  bracelet on the right wrist. Barefoot. No moustache. Thick dark brows and
+  brown eyes: focused and brave, not angry and not blank. Heroic, not
+  cute-kid (that is kuralkalam). The white vest and the red headband are the
+  signals that make the player readable at arena-camera distance. Model:
+  `rigs/player_v3_rig.glb`; references: `art/veeran_v2/refs/`. **Normal human ears. No forehead marking / tilak.** In key
   art and gameplay he **runs beside the bull catching the hump (or horn)** —
   he does not ride the bull (Vi, 21 Dec 2026). Skin texture stays stylised
   animated-film (smooth matte, soft subsurface, expressive eyes), never
-  photoreal like the reference photo itself.
+  photoreal.
 - **Bull (Kangayam):** dark smooth hide with soft sheen, large curved horns,
   marigold/kumkum garland, painted horn accents in palette signal colours.
   Each seeded bull differs visibly: coat, markings, horn shape, build,
@@ -206,3 +208,4 @@ Reference image (original design, single front figure)
   anatomy/animate -> Godot 4 .glb (see "Standard asset pipeline"
   section). Proven free on Veeran same day; Kangayam bull next,
   rigged onto the existing 62-bone rig.
+- 22 Dec 2026 — Vi approved the new player as the default: curly hair, red headband with scarf tails, white vest, red shorts with white stripes, bead bracelet, no moustache. It is one MPFB (CC0) body with own-made clothes, hair and paint. No TRELLIS mesh or texture is used for the player.
