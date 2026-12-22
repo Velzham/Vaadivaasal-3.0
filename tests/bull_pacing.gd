@@ -113,6 +113,7 @@ func drive_player(br,dt):
 	p+=v*dt
 	p=Vector2(clampf(p.x,BullBrain.GATE_X+40.0,780.0),clampf(p.y,BullBrain.Y_MIN+20.0,BullBrain.Y_MAX-20.0))
 	a.vel=v
+	a.walked+=v.length()*dt*.02   # he walks: the pinned rule must not see him as motionless
 	a.p=p
 
 func _finalize():

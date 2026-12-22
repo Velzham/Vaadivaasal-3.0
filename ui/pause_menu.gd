@@ -5,6 +5,7 @@ extends Control
 var on_resume: Callable
 var on_restart: Callable
 var on_home: Callable
+var ranked := false   # a ranked bout has no restart, and leaving it is a loss
 var _subview: String = "main" # main | controls | settings | confirm_restart | confirm_home
 
 func setup(resume_cb: Callable, restart_cb: Callable, home_cb: Callable):
@@ -55,7 +56,7 @@ func _rebuild():
 		"controls": _controls(v)
 		"settings": _settings(v)
 		"confirm_restart": _confirm(v, "Start again?", "This attempt is lost. The bout begins again at the gate.", "Restart", on_restart)
-		"confirm_home": _confirm(v, "Leave the arena?", "This attempt does not count. A tournament waits for you at the same bout.", "Leave", on_home)
+		"confirm_home": _confirm(v, "Leave the arena?", "This is a ranked bout. If you leave now, the bull wins." if ranked else "This attempt does not count. A tournament waits for you at the same bout.", "Leave", on_home)
 
 func _title(v: VBoxContainer, text: String):
 	var l := RevampUI.line(text, 34, "crimson", true)
@@ -76,7 +77,8 @@ func _main(v: VBoxContainer):
 	_add(v, "Resume", func(): on_resume.call(), true, "play")
 	_add(v, "Controls", func(): _open("controls"), false, "help")
 	_add(v, "Settings", func(): _open("settings"), false, "gear")
-	_add(v, "Restart", func(): _open("confirm_restart"), false, "restart")
+	if not ranked:
+		_add(v, "Restart", func(): _open("confirm_restart"), false, "restart")
 	_add(v, "Back to Training" if _drill() else "Home", func(): _open("confirm_home"), false, "train" if _drill() else "home")
 
 func _controls(v: VBoxContainer):

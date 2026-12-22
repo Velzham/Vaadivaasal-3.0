@@ -12,6 +12,14 @@
   "drain_shaken_per_second": 0.02,
   "drain_missed_lean": 0.15,
   "drain_missed_taps": 0.15,
+  "bout_seconds": 180.0,
+  "pinned": {
+    "notes": "A rider who is knocked down again before he has walked this far is pinned. At back_off_falls the bull walks away, then attacks again. At leave_falls he leaves.",
+    "walk_metres": 1.0,
+    "back_off_falls": 2,
+    "back_off_metres": 4.0,
+    "leave_falls": 4
+  },
   "legal_zone_exit_metres": 8.6,
   "escape_view_seconds": 4.0,
   "hold": {

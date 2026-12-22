@@ -70,6 +70,10 @@ Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 - Balance after 2 tuning rounds (the limit), 96 AI bouts, 24 per temperament, with the final player movement: 3 jumps 26, grip broken 25, 15 m 22, 30 s 10, left zone 9, failed counters 4. Largest share 27%. Wins by catcher skill: weak 9 of 32, middle 20 of 32, strong 29 of 32. Run: `BALANCE=12 SEED=0` and `SEED=5000` with `tests/arena_match.gd`.
 - Round 2 repaired a side effect: the tactics had removed the advantage of a clever bull. A clever bull now follows habit less (`clever_habit`). Riders who switch sides counter a dull bull 35%, a clever bull 30%. Before the tactics the gap was about 10 points.
 - Tests: only `arena_match` let_go changed (it fixes the run tactic, because a bull may now drag for the open side). `bull_tactics` and `bull_engine` are the original tests and PASS: their failures were a game fault, the lost advantage of a clever bull.
+- Pinned rider: a knockdown counts as pinned when he has not walked 1 m since the last one. At the 2nd fall in a row the bull walks 4 m off, then attacks again. At the 4th he leaves (`left_zone`). 18 of 18 motionless corner bouts end, in 34 to 55 s. Numbers: `pinned` in `data/match_rules.json`.
+- Bout time: `bout_seconds` 180. At zero the bull wins with reason `time_up`, also during a hold. The top clock counts down, with a call at 30 s.
+- Ranked (`ArenaMatch.begin(..., true)`): R does nothing and the pause menu has no Restart. Leaving, or closing the window, gives one result: bull, reason `quit`. A crash or forced kill gives no result. The old path without ArenaMatch still restarts.
+- LATER, in polish: `horn_counters_hit` and `knockdowns` in the result, ropes and horn paint, calf nudge clip, snort and field sounds.
 - Rear hold: the body follows the solved hump. Max palm error 9 mm.
 
 ## Where movement work stopped (22 Dec 2026)

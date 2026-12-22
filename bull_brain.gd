@@ -109,6 +109,9 @@ var rider_v=Vector2.ZERO   # perceived from sensed positions only
 var scores={}          # diagnostics: last utility scores
 var last_pick=""       # diagnostics: last option chosen by decide(), react_blind() or start_fight()
 var tactics:=BullTactics.new()
+var pinned:Dictionary=MatchRules.load_config().pinned
+var falls_here:=0      # knockdowns in a row of a rider who did not walk away
+var let_be:=""         # "back_off" or "escape", taken when the present move ends
 var holding:=HoldTactics.new()   # run, buck or fight while held
 var player_action:="idle"  # set by the arena each tick, read through the tactics reaction delay
 var _cur_move:=""
@@ -592,6 +595,11 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 		return react_blind(p)
 	var ag=ai.aggression()
 	var cun=ai.cunning()
+	if let_be!="" and st in ["stalk","assess","rest","search","display","windup","pivot","circle"]:
+		if let_be=="escape":begin_escape()
+		else:go("back_off",6.0)
+		note("pinned_"+let_be)
+		let_be=""
 	match st:
 		"emerge":
 			# Burst out of the Vaadivaasal.
@@ -966,6 +974,15 @@ func tick(dt:float,p:Vector2,knocked:bool,noise:float=0.0,lean:Vector2=Vector2.Z
 				face(0.0 if absf(h)<PI/2 else PI,3.0,dt)
 			if b.x>=tune.exit_x:
 				escaped=true
+		"back_off":
+			# Walk off toward the middle of the ring, then turn and look at him again.
+			var room=float(pinned.back_off_metres)*tune.px_per_m
+			face((p+(Vector2(420,245)-p).normalized()*room*1.15-b).angle(),2.4,dt)
+			drive(125.0*speed_mult,dt)
+			b+=hv()*spd*dt
+			move_clip()
+			clamp_inside()
+			if dp>=room or t<=0:go("assess",reaction+.8)
 		"calm":
 			drive(0.0,dt)
 			b+=hv()*spd*dt
@@ -1027,6 +1044,13 @@ func end_charge():
 	turn_dir=1.0 if ai.rng.randf()<.5 else -1.0
 	events.append("skid")
 	go("recover",.95+fatigue*.65)
+
+# A rider who stays where he fell is no fight. Give him room, and in the end leave him.
+func rider_fell(stayed:bool):
+	falls_here=falls_here+1 if stayed else 1
+	if falls_here>=int(pinned.leave_falls):let_be="escape"
+	elif falls_here>=int(pinned.back_off_falls):let_be="back_off"
+	else:let_be=""
 
 func begin_escape():
 	go("escape",.5)

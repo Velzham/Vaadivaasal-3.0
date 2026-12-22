@@ -106,6 +106,7 @@ var result_recorded=false
 var best_hold=0.0
 var grips=0
 var match_time=0.0
+var walked=0.0        # metres on his own feet since the last knockdown
 var moves_survived_total=0
 var prev_brain_survived=0
 var horn_counters_hit=0
@@ -507,7 +508,7 @@ func motion_tree(actor:Node3D,states:Dictionary):
     var an=AnimationNodeAnimation.new()
     an.animation=pair[0]
     player.get_animation(pair[0]).loop_mode=Animation.LOOP_LINEAR
-    space.add_blend_point(an,pair[1])
+    space.add_blend_point(an,pair[1],-1,pair[0])
    combo.add_node("space",space)
    combo.add_node("speed",AnimationNodeTimeScale.new())
    combo.connect_node("speed",0,"space")
@@ -970,7 +971,11 @@ func _ready():
  pause_overlay.setup(func():_toggle_pause(),func():
   get_tree().paused=false
   get_tree().reload_current_scene(),func():
-  leave_arena("home" if modes.drill=="" else "training"))
+  if ranked_bout():
+   forfeit()
+   leave_arena(bout.return_screen)
+  else:leave_arena("home" if modes.drill=="" else "training"))
+ pause_overlay.ranked=ranked_bout()
  overlay.add_child(pause_overlay)
  draw_game(Vector2.ZERO)
 
@@ -1224,8 +1229,21 @@ func _input(event):
     ready_to_start=false
     grip_press()
    if event.keycode==KEY_E:dodge_buf=.15
-  if event.keycode==KEY_R and not result_shown: get_tree().reload_current_scene()
+  if event.keycode==KEY_R and not result_shown and not ranked_bout():get_tree().reload_current_scene()
   if event.keycode==KEY_P or event.keycode==KEY_ESCAPE:_toggle_pause()
+
+func ranked_bout()->bool:
+ return bout!=null and bout.ranked
+
+# The player gives up a ranked bout: a loss, reported once. ArenaMatch.finish() ignores a second call.
+func forfeit():
+ if not ranked_bout() or not bout.result.is_empty():return
+ rules.quit()
+ if brain!=null:BullProfile.store(bout.bull_profile,brain,"escaped")
+ bout.finish(rules.result())
+
+func _notification(what):
+ if what==NOTIFICATION_WM_CLOSE_REQUEST:forfeit()
 
 func refereed()->bool:
  return modes.drill=="" and not practice_mode
@@ -1295,6 +1313,17 @@ func _physics_body(dt):
   started=true
   begin_emerge()
  match_time+=dt
+ if refereed():
+  var left=rules.time_left()
+  rules.clock(dt)
+  if left>30.0 and rules.time_left()<=30.0:announce("30 SECONDS","The bull wins when time runs out")
+  # A held rider is thrown off below. Otherwise the bull simply runs out.
+  if rules.reason=="time_up" and not caught and launch_t<=0:
+   outcome="escaped"
+   announce("TIME UP","The bull was not held")
+   brain.begin_escape()
+   draw_game(Vector2.ZERO)
+   return
  dash=maxf(0,dash-dt)
  if dash<=0 and not caught:stumble=maxf(0.0,stumble-dt/.75)
  cooldown=maxf(0,cooldown-dt)
@@ -1360,6 +1389,7 @@ func _physics_body(dt):
    if vel.dot(tv)<0 and vel.length()>60:rate=DEC*1.2
    rate*=1.0-.55*stumble
    vel=vel.move_toward(tv,rate*dt)
+   if move.length()>.1:walked+=vel.length()*.02*dt
   p=(p+vel*dt).clamp(Vector2(30,0),Vector2(830,490))
  # --- bull
  noise_r=clampf(vel.length()*(.4 if vel.length()<=130.0 else .62),0.0,260.0) if not caught else 0.0
@@ -1445,6 +1475,7 @@ func _physics_body(dt):
     brain.start_calm()
    elif stamina<=0 or (refereed() and rules.winner==MatchRules.BULL):
     if rules.reason=="failed_counters":announce("THROWN OFF","%d counters missed"%rules.failed_counters)
+    elif rules.reason=="time_up":announce("TIME UP","The bull was not held long enough")
     elif rules.reason=="left_zone":announce("OVER THE LINE","The bull is out of the zone")
     else:announce("GRIP LOST","Veeran falls clear")
     thrown=true
@@ -1618,6 +1649,8 @@ func show_result():
   defeat_reason=WIN_TEXT.get(rules.reason,"")
  elif rules.reason=="failed_counters":
   defeat_reason="%d power moves went unanswered and the bull broke free."%rules.failed_counters
+ elif rules.reason=="time_up":
+  defeat_reason="Time ran out and the bull was still free."
  elif rules.reason=="grip_broken":
   defeat_reason="The bull broke the grip and ran clear."
  elif thrown_count>0:
@@ -1956,7 +1989,8 @@ func draw_game(move):
  touch.horn_mode=caught
  touch.dodge_ready=horn_open() if caught else cooldown<=0
  touch.queue_redraw()
- hud.text="● LIVE   %s    |    %s    |    %02d:%02d" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),int(match_time)/60,int(match_time)%60]
+ var clock_s=ceili(rules.time_left()) if refereed() else int(match_time)
+ hud.text="● LIVE   %s    |    %s    |    %02d:%02d" % [active_event_title,"TRAINING" if modes.drill!="" else ("LET NO ONE HOLD ON" if modes.owner_mode() else "HOLD THE BULL"),clock_s/60,clock_s%60]
  var hint=HINTS.get(st,"")
  if hunting and st=="display" and brain.root_mode:hint="ROOTING! A charge is coming. Get ready to dodge"
  if sneaking and not caught:hint="Sneaking • Approach the flank"
@@ -1979,7 +2013,7 @@ func draw_game(move):
  if ready_to_start:hint=("SPACE   Open the gate" if modes.drill=="" else "SPACE   Start the drill") if not touch.visible else "Touch a control to start"
  var special=modes.hint() if modes.special() and not ready_to_start else ""
  if special!="":hint=special
- cue.text=hint if special!="" or touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause      R   Retry"
+ cue.text=hint if special!="" or touch.visible or caught or focusing else "WASD Move   SHIFT Sprint   C Sneak   E Dodge           •           "+hint+"           •           P   Pause"+("" if ranked_bout() else "      R   Retry")
 
 func tally()->String:
  var c=rules.cfg
@@ -1991,7 +2025,7 @@ func lean_word(v:Vector2)->String:
  if absf(v.x)>absf(v.y):return "RIGHT" if v.x>0 else "LEFT"
  return "DOWN" if v.y>0 else "UP"
 
-const HINTS={"horn_lift":"Horns dropping! Step sideways","shoulder_check":"Shoulder check! Back away","short_rush":"Short rush! Sidestep","emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!","intimidate":"It is trying to scare you. Keep your nerve","circle":"It circles you. Face it, then dodge the charge","kick_setup":"It is lining up a kick. Move sideways!","kick":"Hind kick! Step out from behind it","toss":"Tossed!"}
+const HINTS={"horn_lift":"Horns dropping! Step sideways","shoulder_check":"Shoulder check! Back away","short_rush":"Short rush! Sidestep","emerge":"The bull is released","brake":"The bull is released","assess":"It is looking for you","stalk":"It is stalking you. Keep clear of the horns","display":"It is about to charge","windup":"Dodge! It charges","charge":"Sidestep, then get beside it","hook":"Horn hook!","recover":"It missed. Get on its side now","escape":"It is running! Catch it before it leaves","carry":"","calm":"","back_off":"It gives you room. Get up and move","pivot":"It is turning on you","search":"It lost you. Stay low (C / Ctrl) and come at its blind side","counter":"It spun on you!","intimidate":"It is trying to scare you. Keep your nerve","circle":"It circles you. Face it, then dodge the charge","kick_setup":"It is lining up a kick. Move sideways!","kick":"Hind kick! Step out from behind it","toss":"Tossed!"}
 
 # --- Rider launches: toss (charge gore), flick (hook gore) and hind-leg kick. See bull_moves.gd.
 # dur is the flight, lie is time on the ground before the existing GetUp, dist is metres x 50 px, height is metres.
@@ -2023,6 +2057,8 @@ func launch_rider(kind:String):
  fall_t=launch_dur+c.lie
  thrown=kind!="flick"
  knockdowns+=1
+ brain.rider_fell(walked<float(rules.cfg.pinned.walk_metres))
+ walked=0.0
  vel=Vector2.ZERO
  shake=.09 if kind=="toss" else .06
  BullMoves.rider_down(brain,fall_t+.7)
@@ -2122,6 +2158,7 @@ func broadcast_tick(dt:float):
  banner_bar.position.x=lerpf(-470.0,0.0,smoothstep(0.0,.25,2.2-banner_t)) if banner_t>.35 else banner_bar.position.x
  flash.color=Color(1,.7,.25,power.screen_flash*.6*GameState.flash_scale())
 func _exit_tree():
+ forfeit()
  if practice_mode and brain!=null:BullProfile.store(GameState.assigned_bull(),brain,"practice")
  Engine.time_scale=1.0
  if get_tree():get_tree().paused=false

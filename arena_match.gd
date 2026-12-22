@@ -10,7 +10,8 @@ extends RefCounted
 #       arena_id      EventDef id in data/events, for example "village_open"
 #       ranked        true: the bull keeps what it learned (written to bull_profile.engine). false: friendly match
 # out:  winner            "veeran" or "bull"
-#       reason            "grip_metres", "grip_seconds", "jumps", "left_zone", "grip_broken", "failed_counters"
+#       reason            "grip_metres", "grip_seconds", "jumps", "left_zone", "grip_broken", "failed_counters",
+#                         "time_up" (the bout time ran out), "quit" (the player left a ranked bout)
 #       grip_seconds      longest single grip
 #       grip_metres       bull travel during the longest single grip
 #       jumps_survived    most bucks and rears countered in one grip
@@ -19,7 +20,8 @@ extends RefCounted
 # The arena pays no reward and saves nothing for a match from begin(). The caller does that with the result.
 # The result comes once, when the match is over and the bull has run out, just before the arena closes.
 # The scene change frees the caller's screen. Connect an autoload, or read ArenaMatch.last_result in the next screen.
-# If the player leaves or restarts from the pause menu, there is no result.
+# A ranked match cannot be restarted. If the player leaves it, or closes the game, that is a loss with reason "quit".
+# A friendly match can be restarted or left. Then there is no result.
 signal finished(result:Dictionary)
 
 const DEFAULTS:={"id":0,"name":"","breed":"Kangayam","personality":"balanced","udal":50,"iyal":50,"arivu":50,"uravu":40,
