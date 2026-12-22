@@ -125,7 +125,7 @@ Step 3 has not started. No clip, blend or IK timing was changed. One fix only: `
 - Repaired: left horn tip followed the neck, right ear followed the shoulder, flank, armpit, brisket, hump and dewlap weights. Over 50 clips the over-stretched or collapsed triangles fell from 47,010 to 9,192.
 - Joint limit: the hock can no longer pass straight, in `bull_rig.gd` (ground) and `bull_emphasis.gd` (catch clips).
 - Gate: `tests/rig_bull.gd` PASS. Stills: `docs/rig_review/`.
-- Known clip faults (movement step, not rig): `gate_leap` folds the pelvis inside out, `kick_hind` pushes the far stifle through the flank. The mesh has a dent behind the right ear. The garland is a rigid ring.
+- Known clip faults (movement step, not rig): `gate_leap` folds the pelvis inside out, `kick_hind` pushes the far stifle through the flank. The mesh has a dent behind the right ear. The garland was a rigid ring; see "Garland, tail and dewlap".
 - The runner now fails a test when any game script does not compile, and stops a test after 100 s.
 
 ### Player rig
