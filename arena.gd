@@ -588,7 +588,7 @@ var last_heading=0.0
 var body_lag=0.0
 var recovering_step=false
 var stumble=0.0       # 1 almost down, 0 steady. Set by a loose release, a grazed dodge and the first steps after a fall
-var stumble_pose:StumblePose
+var run_pose:RunPose
 var body_acc=Vector2.ZERO   # smoothed, m/s2: he leans against his own push and brake
 var vel_prev=Vector2.ZERO
 var release_offset=Vector3.ZERO
@@ -1866,7 +1866,10 @@ func draw_game(move):
  if caught and action=="loco":run_v=minf(8.5,jump_from.distance_to(bull.position)/jump_duration)
  vis_v=lerpf(vis_v,run_v,.18)
  # Clip blend points sit at the clips' native speeds, so only the over-sprint range needs a time scale.
- var pace=clampf(vis_v/6.6,1.0,1.32)
+ var gallop=clampf((vis_v-5.7)/.9,0,1)   # share of the sprint clip, whose planted feet move at 7.4 m/s
+ var need=lerpf(1.0,vis_v/7.4,gallop)
+ var pace=need if need<1.0 else minf(sqrt(need),1.3)
+ # Above the clip speed, share the rest equally: longer stride and faster steps. Playback stays under 1.3.
  man_tree.set("parameters/loco/space/blend_position",vis_v)
  man_tree.set("parameters/loco/speed/scale",pace)
  if action!=man_state:
@@ -1886,14 +1889,17 @@ func draw_game(move):
   lean+=clampf(body_acc.dot(ahead)*.013,-.30,.16)
   veeran.rotation.z=lerpf(veeran.rotation.z,clampf(-body_acc.dot(Vector2(ahead.y,-ahead.x))*.012,-.26,.26),.10)
  veeran.rotation.x=lerpf(veeran.rotation.x,lean,.12)
- if stumble_pose==null:
-  stumble_pose=StumblePose.new()
+ if run_pose==null:
+  run_pose=RunPose.new()
   var man_skel=hand_ik.get_skeleton()
-  man_skel.add_child(stumble_pose)
-  man_skel.move_child(stumble_pose,hand_ik.get_index())
+  man_skel.add_child(run_pose)
+  man_skel.move_child(run_pose,hand_ik.get_index())
  var reel=stumble if action=="loco" and not caught else 0.0
- stumble_pose.amount=lerpf(stumble_pose.amount,smoothstep(0.0,.7,reel),.14)
- stumble_pose.phase+=TAU*1.9/120.0
+ run_pose.amount=lerpf(run_pose.amount,smoothstep(0.0,.7,reel),.14)
+ run_pose.stride=maxf(1.0,pace) if action=="loco" and not caught else 1.0
+ run_pose.sprint=gallop if action=="loco" and not caught else 0.0
+ run_pose.plant=1.0 if action=="loco" and not caught and dash<=0 else 0.0
+ run_pose.phase+=TAU*1.9/120.0
  if flight.active:
   flight.update(self)
   rig.frame_flight(flight,bull.position,hvw)

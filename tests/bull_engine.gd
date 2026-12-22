@@ -178,7 +178,7 @@ func _initialize():
 	for kx in br.pref:
 		if kx.begins_with("f_") and br.pref[kx]>0:worked+=1
 	br=make(BOLD,"fierce",5);dm=BullDummy.new();dm.grip_at=4.0;dm.grip_lean=true;dm.dodge="none";dm.home=Vector2(300,120);dm.p=dm.home
-	m=run(br,dm,24.0)   # long enough for a change of tactic: each tactic has its own few moves
+	m=run(br,dm,14.0)
 	check("A9 grip escape response",weak_ok and worked>=1 and m.events.count("counter_ok")>=3 and m.kinds.size()>=3 and m.max_acc<=lim_acc,"weak grip shaken off, %d resistance kinds used, %d countered by a strong grip" % [m.kinds.size(),m.events.count("counter_ok")])
 	# A10 Exit rule
 	br=make(BOLD,"loyal",3);dm=BullDummy.new()
