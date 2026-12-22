@@ -1,54 +1,56 @@
 # Vaadivaasal 3.0 — Current Status (single source of truth)
 
-Updated 21 December 2026. Everything below the "History" heading is an
-append-only log from older branches/worktrees — do not treat it as current.
+Updated 22 December 2026. Everything below the "History" heading is an
+append-only log. Do not treat it as current.
 
-## What this repo is
-- `Velzham/Vaadivaasal-3.0`, cloned from `VaadiVaasal_GD2` branch
-  `codex/bull-reaction-grass-training` @ `06d0d4f` (now `main` here).
-- Local worktree: `/Volumes/ViKiSSD/VELAPPS/VaadiVaasal-3.0` on Katana.
-- Godot 4.8, GDScript, `gl_compatibility`, 1280x720, 120 physics ticks/sec.
-- Goal: consolidate, do not rewrite. Audit: three parallel systems (arena
-  BullAI/Brain/Tactics in px, lab BullMind/Motor in metres, motion lab)
-  held together by `arena.gd` (1,869 lines). P1 will split arena, add
-  enums/InputMap/units, and merge-or-freeze the lab stack.
+## Goal
+Finish the complete Mac game in one session (Vi, 22 Dec 2026). Track: 3D, Godot 4.8.
+Branch `revamp/arena-northstar`. Commit locally. Vi pushes.
 
-## Current branch
-- `fix/p0-consolidation` (P0: test exit codes + runner, arena startup race,
-  clip/asset guards, export presets incl. licences + iOS, this STATUS top).
+## Steps
+- [x] 1 Placeholder list
+- [ ] 2 Full loop
+- [ ] 3 Natural movement
+- [ ] 4 Sandai prices
+- [ ] 5 Remaining placeholders
+- [ ] 6 Mac build
+- [ ] 7 Bull texture and player face attempts (separate commits, not default)
+
+## Placeholders, stubs and dead buttons (audit at `1b693e0`)
+| # | Where | Problem | State |
+|---|-------|---------|-------|
+| 1 | All revamp screens | Read `RevampData` dummy data. Real `GameState` save, coins, XP and bulls are not used | OPEN |
+| 2 | All revamp screens | Concept art behind the UI has painted fake UI (12,480 coins, LVL 27) | OPEN |
+| 3 | Choose Calf | Emoji cards, not calves. Choice saves a seed only, in a second save file | OPEN |
+| 4 | Home | Fixed profile, gems with no use, fixed daily quest 3/8 | OPEN |
+| 5 | Training | Four drills open the same normal bout. No drill, no result, "Best —" | OPEN |
+| 6 | Arena Select | Locks are fixed. Fee and reward are not applied. Owner mode does nothing | OPEN |
+| 7 | Gameplay screen | Fake HUD: fixed timer, score, stamina, combo | OPEN |
+| 8 | Arena | Win and loss both open an old teal overlay, then a fixed victory screen | OPEN |
+| 9 | Victory | Fixed 3 stars, 00:47, 12,450, +850, +1,200. Shown after a loss too | OPEN |
+| 10 | Pause | Router pause screen has fixed numbers. Arena pause is the old teal overlay | OPEN |
+| 11 | Sandai | BUY and SELL disabled. Random price. Accessories cannot be bought | OPEN |
+| 12 | Bull Profile | Splash art in place of the bull. Fixed badges, history, accessories | OPEN |
+| 13 | Player Profile | Career zeros, "Badges 0 / 20", fixed achievements | OPEN |
+| 14 | Settings | Music, sound, haptics, quality and language are text only. Palette is not saved | OPEN |
+| 15 | Next day | Not reachable. Energy could never refill | OPEN |
+| 16 | How to Play | Baked button in splash art, no screen | OPEN |
+| 17 | Export | No macOS preset | OPEN |
+
+## Test baseline (22 Dec 2026, before changes)
+22 pass. 2 known failures: `moves` MODE=toss "bull attacks again", `grip` side-lock gate.
+
+## Decisions in this session
+- `GameState` is the only save. `revamp_journey.cfg` is retired (read once for old players).
 
 ## How to run
-- Play: open in Godot 4.8, main scene `screens/splash.tscn`.
-- Tests: `tools/run_tests.sh` (imports first, sets `VV_NO_SAVE=1`, real exit
-  codes; capture harnesses bull_review/visual_playthrough/perf_baseline are
-  skipped unless named explicitly; bull_dummy is a helper, not a test).
-- Fresh clones must import once (`godot --headless --path . --import`) or
-  `class_name` types fail to parse in tests.
+- Play: `godot --path .` (main scene `revamp/main.tscn`).
+- Tests: `tools/run_tests.sh`. Use `VV_SAVE_PATH` or `VV_NO_SAVE=1` in tests to protect the real save.
 
-## Known issues / decisions needed
-- **Kangayam.glb (16 MB) has zero code references**; the game loads
-  Stride03.glb (29 MB) and export excludes `Kangayam*`. DECISION NEEDED
-  (Vi): is Kangayam the future hero mesh (plan swap + rig/clip verification)
-  or dead weight (remove + duplicate textures)? Not deleted in P0.
-- Fatigue check 5 (`tests/bull_engine.gd`): historically failing on
-  `feature/bull-engine-living` (late charge top 7.40 vs 7.41 limit);
-  PASSES on this branch (P0 run 21 Dec 2026: tired top 6.8 m/s, charge
-  tops 8.1 -> 7.1 m/s). No tuning changed.
-- P0 suite 21 Dec 2026 (`tools/run_tests.sh`, Godot 4.8 headless):
-  19 pass, 2 fail, 1 helper + 3 capture harnesses skipped.
-  Pre-existing failures on `main` @ 06d0d4f (verified with and without P0
-  arena changes): `moves` MODE=toss "bull attacks again"; `grip` both
-  flanks (metrics in range; horn_samples/side_lock gate fails — investigate
-  in P1, do not loosen silently).
-- 50-70 ms first-use shader hitches (prewarm is P1).
-- Human play + physical Android/iOS performance NOT RUN.
-- Export: Android + iOS presets; licences/ now included; tests/build/tools
-  and lab scenes/review excluded. NOTE: `bull_lab/bull_rig.gd`,
-  `bull_params.gd` and motion_lab pose/profile scripts ARE used by the game
-  (class_name / .tres references) and must stay in export until P1 moves them.
-- Licence register incomplete: only Quaternius CC0 on file; TRELLIS clips,
-  Veeran, Stride03/Kangayam origin and fonts need records before release.
-- Provisional economy/design values; throw/hold rules OPEN (arena.gd).
+## Known issues
+- Kangayam.glb (16 MB) has no code references. Not deleted. Vi decides.
+- Licence register is incomplete. See docs/ASSET_LICENCES.md.
+- Android and iOS are out of scope for this session.
 
 ---
 ## History (older branches — not current truth)
