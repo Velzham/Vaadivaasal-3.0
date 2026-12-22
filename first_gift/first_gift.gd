@@ -9,6 +9,8 @@ var pitch := 0.0
 var rise := 0.0
 var finger := -1
 var pointer_down := false
+var animals: Array[Node3D] = []
+var heads: Array[Node3D] = []
 var speed := 0.0
 
 func _ready() -> void:
@@ -38,6 +40,8 @@ func _ready() -> void:
 	for i in 20:
 		var a := i * TAU / 20
 		shape(self, Vector3(sin(a), 0, cos(a)) * 62, Vector3(33, 6 + i % 5, 25), "829264")
+	calf("kangayam", Vector3(-0.22, 0, -1.42), "e5d9bb")
+	calf("pulikulam", Vector3(2.5, 0, -4.8), "433936")
 	eyelids.color = Color.BLACK
 	eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(eyelids)
@@ -100,3 +104,51 @@ func _process(delta: float) -> void:
 		camera.position = next.limit_length(43)
 	camera.position.y = 0.32 + sit * 0.72 + rise * 0.54
 	camera.rotation = Vector3(lerpf(0.27, -0.26, sit) + pitch, yaw, (1.0 - sit) * -0.32)
+	for i in 2:
+		move_calf(i, delta)
+
+func calf(id: String, pos: Vector3, coat: String) -> void:
+	var body := Node3D.new()
+	body.name = id
+	body.position = pos
+	add_child(body)
+	animals.append(body)
+	shape(body, Vector3(0, 0.59, 0), Vector3(0.48, 0.5, 1.0), coat)
+	shape(body, Vector3(0, 0.79, 0.21), Vector3(0.33, 0.23, 0.34), coat)
+	shape(body, Vector3(0, 0.7, 0.36), Vector3(0.32, 0.4, 0.42), coat)
+	var head := Node3D.new()
+	body.add_child(head)
+	heads.append(head)
+	head.position = Vector3(0, 0.79, 0.54)
+	shape(head, Vector3.ZERO, Vector3(0.34, 0.39, 0.39), coat)
+	shape(head, Vector3(0, -0.1, 0.16), Vector3(0.28, 0.16, 0.17), "6d5449")
+	for side in [-1, 1]:
+		for end in [-1, 1]:
+			var foot := Vector3(side * 0.135, 0, end * 0.28)
+			shape(body, foot + Vector3.UP * 0.26, Vector3(0.088, 0.47, 0.1), coat, true)
+			shape(body, foot + Vector3.UP * 0.04, Vector3(0.1, 0.08, 0.13), "38312a", true)
+		shape(head, Vector3(side * 0.21, 0.08, 0), Vector3(0.23, 0.09, 0.12), coat).rotation.z = -side * 0.32
+		shape(head, Vector3(side * 0.106, 0.04, 0.138), Vector3.ONE * 0.061, "171310")
+		shape(head, Vector3(side * 0.065, -0.09, 0.234), Vector3.ONE * 0.033, "271e19")
+
+func move_calf(i: int, delta: float) -> void:
+	var body := animals[i]
+	var head := heads[i]
+	if i == 0 and age < 3:
+		var nudge := pow(sin(age * 4.0), 2.0) * (1 - smoothstep(1.6, 2.9, age))
+		head.position.y = 0.79 - 0.31 * (1 - smoothstep(1.4, 2.9, age))
+		head.position.z = 0.54 + 0.21 * nudge
+		body.rotation.y = 0.16
+		return
+	var offset := camera.position.slide(Vector3.UP) - body.position
+	if offset.length() > 0.1:
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(offset.x, offset.z), delta * 3)
+	head.position.y = 0.79 + sin(age * (2 if i == 0 else 4)) * 0.025
+	if i == 0 and offset.length() > 1.55 and offset.length() < 2.8:
+		body.position += offset.normalized() * delta * 0.28
+	elif i == 1:
+		head.rotation.z = sin(age * 2) * 0.19
+		if offset.length() > 3:
+			body.position.x = 2.5 + 0.32 * sin(age * 1.8)
+		elif offset.length() < 1.35:
+			body.position -= offset.normalized() * delta * 0.7
